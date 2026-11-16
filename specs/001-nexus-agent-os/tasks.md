@@ -210,10 +210,10 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Frontend (US1)
 
-- [ ] T112 [P] [US1] Implement providers settings UI (list, add credential with write-only secret field, masked `••••abcd`, status `valid|invalid|unverified`, "sends data to external service" notice before first use per FR-011, verify, delete showing affected agents) in `apps/web/src/features/providers/`
-- [ ] T113 [P] [US1] Implement agents UI (list with status chips, create/edit form via react-hook-form + contracts schemas: name, description, instructions, provider, model, model settings, memory mode, limits, tool selection with global-vs-resource distinction; enable/disable dialog with cancel/let-finish choice; delete) in `apps/web/src/features/agents/`
-- [ ] T114 [US1] Implement the run-task dialog and executions detail page: task input, immediate navigation to execution id, state/activity indicator (thinking / requesting tool / executing / waiting / finished), live timeline from WS `execution:<id>` with `seq` de-dup and backfill, separate `tool.requested` and `tool.succeeded|failed` entries, result, timestamps, duration, steps, cancel button, in `apps/web/src/features/executions/`
-- [ ] T115 [US1] Wire TanStack Query cache updates from WS `executions` and `execution:<id>` topics and handle all loading/empty/error states for providers/agents/executions views in `apps/web/src/features/executions/live-cache.ts`
+- [X] T112 [P] [US1] Implement providers settings UI (list, add credential with write-only secret field, masked `••••abcd`, status `valid|invalid|unverified`, "sends data to external service" notice before first use per FR-011, verify, delete showing affected agents) in `apps/web/src/features/providers/`
+- [X] T113 [P] [US1] Implement agents UI (list with status chips, create/edit form via react-hook-form + contracts schemas: name, description, instructions, provider, model, model settings, memory mode, limits, tool selection with global-vs-resource distinction; enable/disable dialog with cancel/let-finish choice; delete) in `apps/web/src/features/agents/`
+- [X] T114 [US1] Implement the run-task dialog and executions detail page: task input, immediate navigation to execution id, state/activity indicator (thinking / requesting tool / executing / waiting / finished), live timeline from WS `execution:<id>` with `seq` de-dup and backfill, separate `tool.requested` and `tool.succeeded|failed` entries, result, timestamps, duration, steps, cancel button, in `apps/web/src/features/executions/`
+- [X] T115 [US1] Wire TanStack Query cache updates from WS `executions` and `execution:<id>` topics and handle all loading/empty/error states for providers/agents/executions views in `apps/web/src/features/executions/live-cache.ts`
 
 **Checkpoint**: US1 independently functional — V1 passes with the scripted provider; SC-003 (state clarity) and SC-008 (cancel ≤ 5 s) automated checks green.
 

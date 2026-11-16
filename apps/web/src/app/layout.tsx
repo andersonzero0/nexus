@@ -7,6 +7,9 @@ import type { ConnectionState } from "../shared/ws/client";
 
 const NAV = [
   { to: "/", label: "Home" },
+  { to: "/agents", label: "Agents" },
+  { to: "/executions", label: "Executions" },
+  { to: "/providers", label: "Providers" },
   { to: "/settings", label: "Settings" },
 ] as const;
 

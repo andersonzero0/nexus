@@ -4,6 +4,9 @@ import { getThemePreference, setThemePreference, type ThemePreference } from "..
 import { EmptyState, PageLayout } from "../shared/ui/states";
 import { AppLayout } from "./layout";
 import { useState } from "react";
+import { AgentsPage } from "../features/agents/agents-page";
+import { ExecutionPage, ExecutionsPage } from "../features/executions/execution-page";
+import { ProvidersPage } from "../features/providers/providers-page";
 
 const rootRoute = createRootRoute({ component: AppLayout });
 
@@ -49,7 +52,12 @@ const SettingsPage = () => (
 const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: HomePage });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
 
-const routeTree = rootRoute.addChildren([indexRoute, settingsRoute]);
+const providersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/providers", component: ProvidersPage });
+const agentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/agents", component: AgentsPage });
+const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: ExecutionsPage });
+const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: ExecutionPage });
+
+const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

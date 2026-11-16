@@ -1,0 +1,59 @@
+import type { Activity, ExecutionEvent } from "@nexus/contracts";
+
+export const ACTIVITY_LABEL: Record<Activity, string> = {
+  idle: "Idle",
+  thinking: "Thinking",
+  requesting_tool: "Requesting tool",
+  executing: "Executing",
+  waiting_for_approval: "Waiting for approval",
+  waiting_for_resource: "Waiting for a resource",
+  held_by_user: "Held by user",
+  finished: "Finished",
+};
+
+/** One-line human summary per event type. Tool request and tool outcome are separate entries (never merged). */
+export function describeEvent(e: ExecutionEvent): { title: string; detail?: string; tone: "neutral" | "success" | "danger" | "warning" } | null {
+  switch (e.type) {
+    case "execution.state_changed": return { title: `State: ${e.payload.to.replaceAll("_", " ")}`, ...(e.payload.reason ? { detail: e.payload.reason } : {}), tone: e.payload.to === "failed" ? "danger" : e.payload.to === "completed" ? "success" : "neutral" };
+    case "execution.queued_waiting": return { title: `Waiting for ${e.payload.resourceName}`, tone: "warning" };
+    case "step.started": return { title: `Step ${String(e.payload.index + 1)} started`, tone: "neutral" };
+    case "model.call_started": return { title: `Model call · ${e.payload.modelId}`, tone: "neutral" };
+    case "model.retry_scheduled": return { title: `Retry ${String(e.payload.attempt)} in ${String(e.payload.delayMs)} ms`, detail: e.payload.error.message, tone: "warning" };
+    case "model.call_completed": return { title: `Model replied (${e.payload.stopReason})`, detail: `${String(e.payload.usage.inputTokens)} in / ${String(e.payload.usage.outputTokens)} out tokens`, tone: "neutral" };
+    case "model.refused": return { title: "Model refused", tone: "warning" };
+    case "agent.message": return { title: "Agent", detail: e.payload.text, tone: "neutral" };
+    case "tool.requested": return { title: `Requested tool ${e.payload.toolKey}`, detail: JSON.stringify(e.payload.paramsMasked), tone: "neutral" };
+    case "tool.denied": return { title: "Tool denied", detail: e.payload.reason, tone: "danger" };
+    case "tool.executing": return { title: "Tool executing", tone: "neutral" };
+    case "tool.succeeded": return { title: "Tool succeeded", detail: e.payload.resultSummary, tone: "success" };
+    case "tool.failed": return { title: "Tool failed", detail: e.payload.error.message, tone: "danger" };
+    case "tool.outcome_unknown": return { title: "Tool outcome unknown", tone: "warning" };
+    case "limit.reached": return { title: `Limit reached: ${e.payload.limit.replace("_", " ")}`, tone: "warning" };
+    case "execution.result": return { title: "Result", detail: e.payload.result, tone: "success" };
+    case "execution.error": return { title: `Error ${e.payload.code}`, detail: e.payload.message, tone: "danger" };
+    case "warning": return { title: `Warning ${e.payload.code}`, detail: e.payload.message, tone: "warning" };
+    default: return null;
+  }
+}
+
+const TONE_CLS = { neutral: "border-separator", success: "border-success", danger: "border-danger", warning: "border-warning" } as const;
+
+export function Timeline({ events }: { events: readonly ExecutionEvent[] }) {
+  return (
+    <ol aria-label="Execution timeline" className="flex flex-col gap-2" data-testid="timeline">
+      {events.map((e) => {
+        const d = describeEvent(e);
+        if (!d) return null;
+        return (
+          <li key={e.seq} data-seq={e.seq} data-type={e.type} className={`border-l-4 pl-3 ${TONE_CLS[d.tone]}`}>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="font-medium">{d.title}</span>
+              <time className="text-xs text-muted" dateTime={e.at}>{new Date(e.at).toLocaleTimeString()}</time>
+            </div>
+            {d.detail ? <p className="whitespace-pre-wrap break-words text-sm text-muted">{d.detail}</p> : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
