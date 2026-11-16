@@ -258,11 +258,11 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Desktop image and env-agent (US2)
 
-- [ ] T135 [US2] Finalize the desktop image in `images/desktop-linux/` (Dockerfile FROM baseimage-selkies pinned by tag + digest; XFCE, Chromium launched on the Selkies display with remote debugging on `127.0.0.1:9222`, xdotool, env-agent started as a service; hardening env `HARDEN_DESKTOP=true`, `SELKIES_ENABLE_CLIPBOARD=false`, `SELKIES_FILE_TRANSFERS=none`, audio/webcam/microphone/gamepad disabled) applying the S3 sandbox decision (depends on T022)
+- [X] T135 [US2] Finalize the desktop image in `images/desktop-linux/` (Dockerfile FROM baseimage-selkies pinned by tag + digest; XFCE, Chromium launched on the Selkies display with remote debugging on `127.0.0.1:9222`, xdotool, env-agent started as a service; hardening env `HARDEN_DESKTOP=true`, `SELKIES_ENABLE_CLIPBOARD=false`, `SELKIES_FILE_TRANSFERS=none`, audio/webcam/microphone/gamepad disabled) applying the S3 sandbox decision (depends on T022)
 - [X] T136 [US2] Implement env-agent core in `images/env-agent/src/{server.ts,auth.ts,health.ts}`: listens `0.0.0.0:7801`, bearer token on every request with constant-time compare, Zod-validated I/O, `GET /health` `{ ready, display, resolution, chromium }`
 - [X] T137 [US2] Implement env-agent desktop endpoints in `images/env-agent/src/desktop.ts`: `POST /desktop/screenshot` (X11 capture → WebP, `scale` 0.25..1, `X-Width`/`X-Height`), `GET /desktop/cursor`, `POST /desktop/input` via xdotool (move/click/drag/scroll/key/type; bounded to screen; ≤ 50 actions/s; text ≤ 10,000 chars)
 - [X] T138 [US2] Implement env-agent browser endpoints in `images/env-agent/src/browser.ts`: `WS /browser/cdp` bidirectional proxy to `127.0.0.1:9222`, `POST /browser/ensure`
-- [ ] T139 [US2] Add `pnpm images:build desktop-linux` wiring (build + digest capture written to the template manifest) in `images/desktop-linux/build.sh` and root `package.json`
+- [X] T139 [US2] Add `pnpm images:build desktop-linux` wiring (build + digest capture written to the template manifest) in `images/desktop-linux/build.sh` and root `package.json`
 
 ### Environment runtime (US2)
 

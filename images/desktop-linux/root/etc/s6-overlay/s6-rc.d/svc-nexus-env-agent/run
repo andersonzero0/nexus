@@ -1,0 +1,15 @@
+#!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+# NEXUS env-agent (T135/T136): the only way into this container for the control plane. Runs unprivileged on the
+# Selkies display; the token comes from the container env injected by the environment runtime.
+if [[ -z "${NEXUS_ENV_AGENT_TOKEN}" ]]; then
+  echo "[nexus-env-agent] NEXUS_ENV_AGENT_TOKEN is not set; refusing to start" >&2
+  sleep 5
+  exit 1
+fi
+
+# wait for X so /health reports a real display
+while ! xset q &>/dev/null; do sleep .5; done
+
+export DISPLAY=":1"
+exec s6-setuidgid abc /usr/local/bin/node /opt/nexus/env-agent.mjs
