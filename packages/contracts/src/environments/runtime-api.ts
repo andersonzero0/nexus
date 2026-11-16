@@ -3,6 +3,11 @@ import { ResolutionSchema } from "./manifest.js";
 import { ImageStatusSchema } from "./rest.js";
 
 /** Control Plane → Environment Runtime (contracts/environment-runtime.md §A). The runtime has NO way to change container invariants. */
+/** Locations (relative to `$NEXUS_DATA`) shared by the environment runtime (server) and the control plane (client). */
+export const ENV_RUNTIME_SOCKET_RELATIVE = "run/env-runtime.sock";
+export const ENV_RUNTIME_TOKEN_RELATIVE = "secrets/env-runtime.token";
+export const ENV_RUNTIME_API_BASE = "/v1";
+
 export const ENV_RUNTIME_PORT_INTERNAL = { envAgent: 7801, stream: 3000 } as const;
 
 export const RuntimeCapacitySchema = z.object({

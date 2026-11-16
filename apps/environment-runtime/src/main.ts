@@ -1,7 +1,11 @@
 // Environment runtime entry point. Sole holder of the Docker socket (research R1).
-// HTTP over Unix socket $NEXUS_DATA/run/env-runtime.sock is added in User Story 2.
-console.warn("nexus environment-runtime: server not implemented yet");
+import { loadRuntimeConfig } from "./config.js";
+import { startEnvironmentRuntime } from "./runtime.js";
 
-// Placeholder keep-alive so `pnpm dev` (turbo persistent tasks) does not report this unit as crashed.
-// Replaced by the real worker/server when this unit is implemented.
-setInterval(() => undefined, 2 ** 30);
+const log = (line: string): void => { process.stderr.write(`${line}\n`); };
+const runtime = await startEnvironmentRuntime(loadRuntimeConfig(), {}, log);
+log(`nexus environment-runtime listening on ${runtime.socketPath}`);
+
+const stop = (): void => { void runtime.close().finally(() => process.exit(0)); };
+process.once("SIGINT", stop);
+process.once("SIGTERM", stop);
