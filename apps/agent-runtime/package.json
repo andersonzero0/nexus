@@ -9,7 +9,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "spike:s1": "tsx spikes/s1-mastra/run.ts"
   },
   "dependencies": {
     "@nexus/contracts": "workspace:*",

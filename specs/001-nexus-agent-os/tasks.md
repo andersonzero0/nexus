@@ -54,8 +54,8 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Validation spikes (research R21 — run before dependent work; each records outcome and applied fallback)
 
-- [ ] T018 [P] Spike S1 (Mastra engine) in `apps/agent-runtime/spikes/s1-mastra/`: prove client-executed tools, abort, per-step usage, Anthropic options (adaptive thinking, effort, fallbacks), refusal stop reason, and raw request/response capture; write findings to `apps/agent-runtime/spikes/s1-mastra/RESULT.md` and, if it fails, flag fallback to direct-SDK adapters
-- [ ] T019 Write ADR-0002 (Mastra in client-tool mode behind `ReasoningEngine`; NEXUS-owned durable step loop, or fallback result from S1) in `docs/adr/0002-reasoning-engine.md` (depends on T018)
+- [X] T018 [P] Spike S1 (Mastra engine) in `apps/agent-runtime/spikes/s1-mastra/`: prove client-executed tools, abort, per-step usage, Anthropic options (adaptive thinking, effort, fallbacks), refusal stop reason, and raw request/response capture; write findings to `apps/agent-runtime/spikes/s1-mastra/RESULT.md` and, if it fails, flag fallback to direct-SDK adapters
+- [X] T019 Write ADR-0002 (Mastra in client-tool mode behind `ReasoningEngine`; NEXUS-owned durable step loop, or fallback result from S1) in `docs/adr/0002-reasoning-engine.md` (depends on T018)
 - [ ] T020 Build a prototype desktop image `images/desktop-linux/Dockerfile` (FROM `ghcr.io/linuxserver/baseimage-selkies` pinned by tag + digest, XFCE, Chromium, xdotool) sufficient for spikes S2–S4
 - [ ] T021 [P] Spike S2 (Selkies proxy) in `apps/control-plane/spikes/s2-selkies-proxy/`: prove HTTP + WebSocket proxy through the control plane, view-only vs control tokens, on-demand encoding, quality mapping; record result and fallback (basic-auth view-only/control passwords) in `RESULT.md` there (depends on T020)
 - [ ] T022 [P] Spike S3 (Chromium CDP) in `images/desktop-linux/spikes/s3-cdp/`: prove sandboxed Chromium on the Selkies display and Playwright `connectOverCDP` through an env-agent WS proxy; record result and fallback (`--no-sandbox` with documented residual risk) in `RESULT.md` there (depends on T020)
