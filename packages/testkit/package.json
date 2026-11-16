@@ -26,6 +26,7 @@
     "vitest": "^3.2.0"
   },
   "dependencies": {
+    "@nexus/contracts": "workspace:*",
     "@testcontainers/postgresql": "^11.0.0",
     "@testcontainers/redis": "^11.0.0",
     "testcontainers": "^11.0.0",

@@ -426,6 +426,9 @@ importers:
 
   packages/testkit:
     dependencies:
+      '@nexus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@testcontainers/postgresql':
         specifier: ^11.0.0
         version: 11.14.0(bare-buffer@3.7.2)
