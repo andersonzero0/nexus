@@ -213,6 +213,7 @@ Only exists for `memory_mode = persistent`. User can list and clear (one or all)
 
 ```text
 creating ──ok──▶ running            creating ──error──▶ failed
+creating ──created, startNow=false──▶ stopped
 running ──stop──▶ stopping ──▶ stopped
 stopped ──start──▶ starting ──ok──▶ running      starting ──error──▶ failed
 running ──restart──▶ restarting ──▶ running | failed

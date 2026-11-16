@@ -6,7 +6,7 @@ import { DomainError } from "../errors.js";
  * `deleting` has no successor: the row is removed once the runtime confirms.
  */
 export const ENVIRONMENT_TRANSITIONS: Readonly<Record<EnvironmentState, readonly EnvironmentState[]>> = {
-  creating: ["running", "failed"],
+  creating: ["running", "stopped", "failed"], // `stopped`: created with startNow=false
   running: ["stopping", "restarting", "failed", "deleting"],
   stopping: ["stopped"],
   stopped: ["starting", "deleting"],

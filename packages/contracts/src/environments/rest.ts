@@ -71,3 +71,4 @@ export const EnvironmentDetailSchema = EnvironmentSchema.extend({
 export type EnvironmentDetail = z.infer<typeof EnvironmentDetailSchema>;
 
 export const EnvironmentLogsSchema = z.object({ lines: z.array(z.string()) });
+export type EnvironmentLogs = z.infer<typeof EnvironmentLogsSchema>;

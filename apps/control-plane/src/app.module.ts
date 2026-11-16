@@ -21,6 +21,8 @@ import { InternalApiModule } from "./modules/internal-api/internal-api.module.js
 import { OpenApiModule } from "./modules/openapi/openapi.module.js";
 import { ProvidersModule } from "./modules/providers/providers.module.js";
 import { MemoryModule } from "./modules/memory/memory.module.js";
+import { EnvironmentsModule } from "./modules/environments/environments.module.js";
+import { ResourcesModule } from "./modules/resources/resources.module.js";
 import { ToolsModule } from "./modules/tools/tools.module.js";
 import type { Pool } from "pg";
 
@@ -74,6 +76,8 @@ export class AppModule {
         ToolsModule,
         AgentsModule,
         MemoryModule,
+        ResourcesModule,
+        EnvironmentsModule,
         ExecutionsModule,
         GatewayModule,
         InternalApiModule,

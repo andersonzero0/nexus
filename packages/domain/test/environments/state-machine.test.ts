@@ -5,6 +5,7 @@ import { ENVIRONMENT_TRANSITIONS, canTransitionEnvironment, resourcesAvailableIn
 
 const ALLOWED: Array<[string, string]> = [
   ["creating", "running"],
+  ["creating", "stopped"],
   ["creating", "failed"],
   ["running", "stopping"],
   ["stopping", "stopped"],
