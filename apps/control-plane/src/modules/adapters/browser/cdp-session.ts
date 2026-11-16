@@ -41,14 +41,20 @@ export class CdpSession {
     private readonly onClosed: () => void,
   ) {}
 
-  /** Serializes operations on one browser (the resource is exclusive anyway; this protects against overlapping calls). */
-  run<T>(restrictions: GrantRestrictions, fn: (page: Page) => Promise<T>): Promise<T> {
+  /**
+   * Serializes operations on one browser (the resource is exclusive anyway; this protects against overlapping calls).
+   * `restrictions === undefined` keeps whatever policy the last operation installed (used by captures, which must
+   * neither loosen nor replace the agent's restrictions).
+   */
+  run<T>(restrictions: GrantRestrictions | undefined, fn: (page: Page) => Promise<T>): Promise<T> {
     const next = this.queue.then(async () => {
-      this.restrictions = restrictions;
-      this.blocked.length = 0;
+      if (restrictions !== undefined) {
+        this.restrictions = restrictions;
+        this.blocked.length = 0;
+      }
       clearTimeout(this.idleTimer);
       try {
-        await this.pushPolicy(policyOf(restrictions));
+        if (restrictions !== undefined) await this.pushPolicy(policyOf(restrictions));
         const ctx = await this.ensureContext();
         return await fn(await this.currentPage(ctx));
       } finally {

@@ -29,6 +29,13 @@ const RESOURCE_OP_TIMEOUT_MS = 60_000;
 const TRUNCATION_MARKER = "\n…[output truncated]";
 
 type InvocationRow = typeof toolInvocations.$inferSelect;
+
+/** Key-order independent form for comparing JSON values. */
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, canonical(x)]));
+  return v;
+}
 type ToolRow = typeof tools.$inferSelect;
 
 interface Prepared {
@@ -279,14 +286,44 @@ export class GatewayService {
    * A `held` call is re-authorized with CURRENT state when the runner replays it (after the user hands control back or
    * the resource returns): still held → `held` again; allowed → execute; denied → `denied`.
    */
+  /** Compares the replayed input with the stored (masked, redacted) parameters of the original request. */
+  private async sameInput(inv: InvocationRow, tool: ToolRow, input: Record<string, unknown>): Promise<boolean> {
+    const mine = this.redaction.redactJson(maskPointers(input, tool.sensitiveParams));
+    let stored: unknown = inv.params;
+    if (inv.paramsBlobId) {
+      try {
+        stored = JSON.parse((await this.blobs.get(inv.paramsBlobId)).data.toString("utf8")) as unknown;
+      } catch {
+        return false;
+      }
+    }
+    return JSON.stringify(canonical(mine)) === JSON.stringify(canonical(stored));
+  }
+
   private async resumeHeld(execRow: ExecutionRow, inv: InvocationRow, req: ToolCallRequest): Promise<ToolCallResponse> {
     const step = await this.events.run(async (ctx): Promise<{ response?: ToolCallResponse; run?: NonNullable<Prepared["run"]> }> => {
       const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, execRow.id)).for("update").limit(1))[0];
       const tool = (await ctx.tx.select().from(tools).where(eq(tools.key, inv.toolKey)).limit(1))[0];
       const current = (await ctx.tx.select().from(toolInvocations).where(eq(toolInvocations.id, inv.id)).for("update").limit(1))[0];
       if (!exec || !tool || current?.status !== "held") return { response: current ? await this.respond(current) : { status: "failed", invocationId: inv.id, error: { code: "NOT_FOUND", message: "Tool call not found" } } };
+      const stop = async (status: "failed" | "denied" | "cancelled", code: string, message: string): Promise<{ response: ToolCallResponse }> => {
+        await ctx.tx.update(toolInvocations).set({ status: status === "failed" ? "failed" : status === "cancelled" ? "cancelled" : "denied", ...(status === "failed" ? { error: { code, message } } : { decision: "denied", decisionReason: message }), endedAt: new Date() }).where(eq(toolInvocations.id, inv.id));
+        if (status === "failed") await ctx.emit(exec.id, { type: "tool.failed", actor: "platform", toolInvocationId: inv.id, payload: { durationMs: 0, error: { code, message } } });
+        if (status === "denied") await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", toolInvocationId: inv.id, payload: { reason: message, code } });
+        return { response: status === "failed" ? { status: "failed", invocationId: inv.id, error: { code, message } } : status === "denied" ? { status: "denied", invocationId: inv.id, reason: message } : { status: "cancelled", invocationId: inv.id } };
+      };
+      // The same gates as `prepare`, re-run on every replay: nothing about the original decision is trusted.
       if (exec.state !== "running") return { response: { status: "failed", invocationId: inv.id, error: { code: "INVALID_TRANSITION", message: `Execution is ${exec.state}` } } };
+      if (exec.cancelRequestedAt) return stop("cancelled", "CANCELLED", "cancelled");
+      const hit = evaluateLimits({ limits: exec.limits, stepsCompleted: exec.stepCount, startedAt: exec.startedAt ?? exec.createdAt, now: new Date(), spendUsd: exec.usage.estCostUsd ?? 0 });
+      if (hit && hit.limit !== "max_steps") return stop("failed", "LIMIT_REACHED", `Limit reached: ${hit.limit}`);
+      const assigned = (await ctx.tx.select().from(agentToolAssignments).where(and(eq(agentToolAssignments.agentId, exec.agentId), eq(agentToolAssignments.toolId, tool.id))).limit(1))[0];
+      if (!tool.enabled || !assigned) return stop("denied", "TOOL_NOT_ASSIGNED", `tool ${tool.key} is not available to this agent`);
       const input = (req.input ?? {}) as Record<string, unknown>;
+      const validate = this.validatorFor(tool);
+      if (!validate(input)) return stop("failed", "INVALID_INPUT", "input does not match the tool schema");
+      // A held call may only resume with the input it was first requested with (what was authorized is what runs).
+      if (!(await this.sameInput(current, tool, input))) return stop("denied", "INPUT_CHANGED", "the replayed call does not match the original request");
       const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId: current.resourceId, input });
       if (decision.kind === "hold") return { response: { status: "held", invocationId: inv.id, reason: decision.reason, retryAfterMs: 1000 } };
       if (decision.kind === "deny") {

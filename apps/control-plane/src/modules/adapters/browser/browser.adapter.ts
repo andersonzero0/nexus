@@ -140,8 +140,8 @@ export class BrowserAdapter implements ResourceAdapter {
 
   async capture(ctx: AdapterContext, resource: ResourceRecord): Promise<CapturedImage> {
     const session = await this.session(ctx, resource);
-    // A capture must never be blocked by (or alter) the agent's restrictions: it does not navigate.
-    const png = await session.run({}, (page) => page.screenshot({ type: "png", timeout: 15_000 }));
+    // A capture does not navigate and must not change the agent's restrictions: it runs under the ones already installed.
+    const png = await session.run(undefined, (page) => page.screenshot({ type: "png", timeout: 15_000 }));
     return { data: png, contentType: "image/png", ...pngSize(png) };
   }
 

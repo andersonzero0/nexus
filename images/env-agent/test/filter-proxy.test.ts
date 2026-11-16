@@ -105,6 +105,29 @@ describe("FilterProxy", () => {
     }
   });
 
+  it("decides on the resolved address: every spelling of loopback reaches no control port and no internal host", async () => {
+    proxy.setPolicy({ allowInternal: true });
+    for (const spelling of ["0x7f.0.0.1", "2130706433", "127.1", "0.0.0.0", "[::ffff:127.0.0.1]", "[::1]", "localhost", "localhost.", "LOCALHOST"]) {
+      for (const port of [9222, 7801, 8899]) {
+        expect((await connectVia(`${spelling}:${String(port)}`)).status, `connect ${spelling}:${String(port)}`).toBe(403);
+        expect((await viaProxy(`http://${spelling}:${String(port)}/json/version`)).status, `http ${spelling}:${String(port)}`).toBe(403);
+      }
+    }
+    // without the opt-in none of those spellings is reachable at all, even for a port that is not protected
+    proxy.setPolicy({});
+    for (const spelling of ["0x7f.0.0.1", "2130706433", "localhost", "[::ffff:127.0.0.1]"]) {
+      expect((await connectVia(`${spelling}:${String(echoPort)}`)).status, spelling).toBe(403);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("a name that does not resolve is refused instead of being passed through", async () => {
+    proxy.setPolicy({});
+    const r = await viaProxy(`http://127.0.0.1.nip.invalid:${String(upstreamPort)}/`);
+    expect(r.status).toBe(403);
+    expect(seen).toEqual([]);
+  });
+
   it("rejects non-absolute proxy requests and setPolicy clears the blocked log", async () => {
     const r = await new Promise<number>((resolve, reject) => {
       const req = request({ host: "127.0.0.1", port: proxyPort, path: "/relative" }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });

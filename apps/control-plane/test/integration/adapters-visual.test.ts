@@ -22,7 +22,9 @@ const desk = new DesktopAdapter();
 
 const resource = (type: "browser" | "desktop"): ResourceRecord => ({ id: "00000000-0000-4000-8000-000000000001", type, name: type, ownerId: "o", environmentId: "e1", config: {} });
 const ctx = (): AdapterContext => ({ environments: { endpointsFor: () => Promise.resolve({ envAgentUrl: desktop.envAgentUrl }), agentToken: () => Promise.resolve(desktop.token) } });
-const allow: GrantRestrictions = { urlAllow: ["allowed.example"] };
+// The fixture aliases resolve to the docker bridge gateway (an internal address), so the grant opts in explicitly;
+// the forbidden host stays denied BY NAME.
+const allow: GrantRestrictions = { urlAllow: ["allowed.example"], allowInternal: true };
 const url = (host: string, path: string): string => `http://${host}:${String(fixture.port)}${path}`;
 const op = (toolKey: string, input: Record<string, unknown>, restrictions: GrantRestrictions = allow, type: "browser" | "desktop" = "browser"): AuthorizedOperation => ({
   invocationId: "i", executionId: "x", agentId: "a", resource: resource(type), toolKey,
@@ -111,7 +113,7 @@ describe.skipIf(!desktopImageBuilt)("browser adapter against the real desktop im
       expect(forbiddenHits()).toEqual([]);
     });
     it("with no restriction on that host (control experiment) the same page DOES reach it", async () => {
-      await nav("/redir", { urlAllow: ["allowed.example", "forbidden.example"] });
+      await nav("/redir", { urlAllow: ["allowed.example", "forbidden.example"], allowInternal: true });
       await settle(500);
       expect(forbiddenHits().length).toBeGreaterThan(0);
     });
@@ -159,7 +161,7 @@ describe.skipIf(!desktopImageBuilt)("gateway: resource tools, after-action captu
     rt.endpoints = { envAgentUrl: desktop.envAgentUrl, streamUrl: desktop.envAgentUrl.replace(":7801", ":3000") };
     const provider = await scriptedProvider(c);
     const agent = await createAgent(c, provider, { toolKeys: ["desktop.screenshot", "desktop.mouse", "desktop.keyboard", "browser.navigate", "browser.read_page", "browser.click", "browser.type", "clock.now"] });
-    grantIds = await seedDesktopAndBrowserGrants(h.sql, { ownerId: env.ownerId, agentId: agent.id, desktopResourceId: env.desktop.id, browserResourceId: env.browser.id, restrictions: { urlAllow: ["allowed.example"] } });
+    grantIds = await seedDesktopAndBrowserGrants(h.sql, { ownerId: env.ownerId, agentId: agent.id, desktopResourceId: env.desktop.id, browserResourceId: env.browser.id, restrictions: { urlAllow: ["allowed.example"], allowInternal: true } });
     executionId = await submit(c, agent.id);
     const { bundle, stepId } = await claimAndStartStep(h, executionId);
     call = (id, tool, input) => h.internal<ToolCallResponse>("POST", `/executions/${executionId}/tool-calls`, { idempotencyKey: `${executionId}:${id}`, stepId, toolCallId: id, toolKey: tool, input }, bundle.executionToken);
@@ -197,6 +199,36 @@ describe.skipIf(!desktopImageBuilt)("gateway: resource tools, after-action captu
     expect((await events()).filter((e) => e.type === "visual.captured").length).toBe(before);
   }, 60_000);
 
+  it("captures REST: list correlates to events, images are served, screenshot fallback works", async () => {
+    const raw = (path: string, cookie: string | null = c.sessionCookie ?? null): Promise<Response> => fetch(`${h.baseUrl}${path}`, { headers: cookie ? { cookie } : {} });
+    const list = (await c.get<Array<{ id: string; toolInvocationId: string | null; eventSeq: number | null; phase: string; width: number; height: number; resourceId: string }>>(`/executions/${executionId}/captures`)).body;
+    expect(list.length).toBeGreaterThanOrEqual(3);
+    const evs = await events();
+    for (const cap of list) {
+      expect(cap.phase).toBe("after_action");
+      expect(cap.toolInvocationId).not.toBeNull();
+      expect(evs.find((e) => e.seq === cap.eventSeq)?.visualCaptureId).toBe(cap.id);
+    }
+    const img = await raw(`/captures/${list[0]?.id ?? ""}/image`);
+    expect(img.status).toBe(200);
+    expect(img.headers.get("content-type")).toMatch(/^image\//);
+    expect(img.headers.get("cache-control")).toContain("no-store");
+    expect((await img.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+
+    expect((await raw(`/captures/${list[0]?.id ?? ""}/image`, null)).status).toBe(401);
+    expect((await raw(`/captures/00000000-0000-4000-8000-000000000000/image`)).status).toBe(404);
+    expect((await raw(`/captures/nope/image`)).status).toBe(400);
+    expect((await c.get(`/executions/00000000-0000-4000-8000-000000000000/captures`)).status).toBe(404);
+
+    const shot = await raw(`/environments/${env.id}/screenshot`);
+    expect(shot.status).toBe(200);
+    expect(shot.headers.get("content-type")).toBe("image/webp");
+    expect((await shot.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+    await h.sql.query("UPDATE nexus.environments SET status = 'stopped' WHERE id = $1", [env.id]);
+    expect((await raw(`/environments/${env.id}/screenshot`)).status).toBe(409);
+    await h.sql.query("UPDATE nexus.environments SET status = 'running' WHERE id = $1", [env.id]);
+  }, 60_000);
+
   it("a URL outside the grant is refused by the adapter and the forbidden host is not contacted", async () => {
     const before = forbiddenHits().length;
     const r = await call("bad1", "browser.navigate", { url: url("forbidden.example", "/hit-gateway") });
@@ -220,5 +252,28 @@ describe.skipIf(!desktopImageBuilt)("gateway: resource tools, after-action captu
     expect((await call("h1", "desktop.screenshot", {})).body).toMatchObject({ status: "held" });
     await h.sql.query("UPDATE nexus.resources SET status = 'available' WHERE id = $1", [env.desktop.id]);
     expect((await call("h1", "desktop.screenshot", {})).body).toMatchObject({ status: "succeeded" });
+  }, 60_000);
+
+  it("a held call cannot be resumed with different input, a missing tool assignment or invalid input", async () => {
+    await h.sql.query("UPDATE nexus.resources SET status = 'unavailable' WHERE id = $1", [env.desktop.id]);
+    expect((await call("h2", "desktop.mouse", { action: "click", x: 5, y: 5 })).body).toMatchObject({ status: "held" });
+    await h.sql.query("UPDATE nexus.resources SET status = 'available' WHERE id = $1", [env.desktop.id]);
+    // same idempotency key, different coordinates: refused, nothing is executed
+    expect((await call("h2", "desktop.mouse", { action: "click", x: 600, y: 600 })).body).toMatchObject({ status: "denied" });
+    const evs = JSON.stringify(await events());
+    expect(evs).not.toContain('"x":600');
+    // the invocation is now terminal: a replay returns its recorded outcome, it is never run later
+    expect((await call("h2", "desktop.mouse", { action: "click", x: 5, y: 5 })).body).toMatchObject({ status: "denied" });
+
+    await h.sql.query("UPDATE nexus.resources SET status = 'unavailable' WHERE id = $1", [env.desktop.id]);
+    expect((await call("h3", "desktop.screenshot", {})).body).toMatchObject({ status: "held" });
+    await h.sql.query("UPDATE nexus.resources SET status = 'available' WHERE id = $1", [env.desktop.id]);
+    expect((await call("h3", "desktop.screenshot", { scale: 5 })).body).toMatchObject({ status: "failed", error: { code: "INVALID_INPUT" } });
+
+    await h.sql.query("UPDATE nexus.resources SET status = 'unavailable' WHERE id = $1", [env.desktop.id]);
+    expect((await call("h4", "desktop.screenshot", {})).body).toMatchObject({ status: "held" });
+    await h.sql.query("UPDATE nexus.resources SET status = 'available' WHERE id = $1", [env.desktop.id]);
+    await h.sql.query("DELETE FROM nexus.agent_tool_assignments WHERE tool_id = (SELECT id FROM nexus.tools WHERE key = 'desktop.screenshot')");
+    expect((await call("h4", "desktop.screenshot", {})).body).toMatchObject({ status: "denied" });
   }, 60_000);
 });

@@ -1,7 +1,8 @@
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { connect, type Socket } from "node:net";
+import { lookup } from "node:dns/promises";
+import { connect, isIP, type Socket } from "node:net";
 import { BROWSER_PROXY_PORT, ENV_RUNTIME_PORT_INTERNAL, type BrowserPolicy, type BrowserPolicyState } from "@nexus/contracts";
-import { checkUrlRestrictions } from "@nexus/domain";
+import { checkUrlRestrictions, isInternalHost } from "@nexus/domain";
 
 const MAX_BLOCKED_LOG = 50;
 const HOP_BY_HOP = new Set(["connection", "proxy-connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"]);
@@ -56,10 +57,47 @@ export class FilterProxy {
     return { policy: this.policy, blocked: [...this.blockedLog] };
   }
 
-  private verdict(rawUrl: string, port: number | undefined, hostname: string): { allowed: true } | { allowed: false; reason: string } {
-    const isLoopbackName = hostname === "localhost" || hostname === "[::1]" || /^127\./.test(hostname);
-    if (isLoopbackName && port !== undefined && this.protectedPorts.has(port)) return { allowed: false, reason: "this port belongs to the environment's control services" };
-    return checkUrlRestrictions(rawUrl, this.policy);
+  /** True for any spelling of the local machine: 127/8, 0.0.0.0/8, ::, ::1 and their IPv4-mapped forms. */
+  private static isLocalAddress(addr: string): boolean {
+    const a = addr.toLowerCase();
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a)?.[1];
+    const v4 = mapped ?? (isIP(a) === 4 ? a : undefined);
+    if (v4) {
+      const first = Number(v4.split(".")[0]);
+      return first === 127 || first === 0;
+    }
+    return a === "::" || a === "::1" || /^(0:){7}[01]$/.test(a) || /^::ffff:7f/.test(a) || /^::ffff:0:/.test(a);
+  }
+
+  /**
+   * Decides on the RESOLVED address, not on how the host was spelled (`0x7f.1`, `2130706433`, `[::ffff:127.0.0.1]`,
+   * `localhost.`, a DNS name pointing at 127.0.0.1 …), and returns the address to connect to so the connection cannot be
+   * re-pointed after the check (no DNS rebinding window).
+   */
+  private async decide(rawUrl: string): Promise<{ allowed: true; address: string; port: number } | { allowed: false; reason: string }> {
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+    } catch {
+      return { allowed: false, reason: "not a valid URL" };
+    }
+    const byName = checkUrlRestrictions(url.href, this.policy);
+    if (!byName.allowed) return byName;
+    const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+    const bare = url.hostname.replace(/^\[|\]$/g, "");
+    let addrs: string[];
+    try {
+      addrs = isIP(bare) ? [bare] : (await lookup(bare, { all: true, order: "verbatim" })).map((a) => a.address);
+    } catch {
+      return { allowed: false, reason: `host ${url.hostname} could not be resolved` };
+    }
+    const first = addrs[0];
+    if (first === undefined) return { allowed: false, reason: `host ${url.hostname} did not resolve` };
+    for (const a of addrs) {
+      if (FilterProxy.isLocalAddress(a) && this.protectedPorts.has(port)) return { allowed: false, reason: "this port belongs to the environment's control services" };
+      if (this.policy.allowInternal !== true && isInternalHost(isIP(a) === 6 ? `[${a}]` : a)) return { allowed: false, reason: `host ${url.hostname} resolves to an internal address; this grant does not allow internal hosts` };
+    }
+    return { allowed: true, address: first, port };
   }
 
   private deny(url: string, reason: string): void {
@@ -75,23 +113,29 @@ export class FilterProxy {
       res.writeHead(400).end("proxy requests must use an absolute URL");
       return;
     }
-    const v = this.verdict(target.href, target.port ? Number(target.port) : undefined, target.hostname);
-    if (!v.allowed) {
-      this.deny(target.href, v.reason);
-      res.writeHead(403, { "content-type": "text/plain" }).end(`Blocked by NEXUS: ${v.reason}`);
+    if (target.protocol !== "http:") {
+      res.writeHead(400).end("only http: may be proxied this way");
       return;
     }
-    const headers: Record<string, string | string[] | undefined> = {};
-    for (const [k, val] of Object.entries(req.headers)) if (!HOP_BY_HOP.has(k)) headers[k] = val;
-    const upstream = httpRequest({ host: target.hostname.replace(/^\[|\]$/g, ""), port: target.port || 80, method: req.method, path: target.pathname + target.search, headers, timeout: CONNECT_TIMEOUT_MS }, (up) => {
-      const out: Record<string, string | string[] | undefined> = {};
-      for (const [k, val] of Object.entries(up.headers)) if (!HOP_BY_HOP.has(k)) out[k] = val;
-      res.writeHead(up.statusCode ?? 502, out);
-      up.pipe(res);
+    void this.decide(target.href).then((v) => {
+      if (!v.allowed) {
+        this.deny(target.href, v.reason);
+        res.writeHead(403, { "content-type": "text/plain" }).end(`Blocked by NEXUS: ${v.reason}`);
+        return;
+      }
+      const headers: Record<string, string | string[] | undefined> = {};
+      for (const [k, val] of Object.entries(req.headers)) if (!HOP_BY_HOP.has(k)) headers[k] = val;
+      // Connect to the address that was checked; the Host header still carries the name the page used.
+      const upstream = httpRequest({ host: v.address, port: v.port, method: req.method, path: target.pathname + target.search, headers, timeout: CONNECT_TIMEOUT_MS }, (up) => {
+        const out: Record<string, string | string[] | undefined> = {};
+        for (const [k, val] of Object.entries(up.headers)) if (!HOP_BY_HOP.has(k)) out[k] = val;
+        res.writeHead(up.statusCode ?? 502, out);
+        up.pipe(res);
+      });
+      upstream.on("timeout", () => { upstream.destroy(); });
+      upstream.on("error", () => { if (!res.headersSent) res.writeHead(502).end("upstream error"); else res.destroy(); });
+      req.pipe(upstream);
     });
-    upstream.on("timeout", () => { upstream.destroy(); });
-    upstream.on("error", () => { if (!res.headersSent) res.writeHead(502).end("upstream error"); else res.destroy(); });
-    req.pipe(upstream);
   }
 
   private tunnel(req: IncomingMessage, client: Socket, head: Buffer): void {
@@ -100,23 +144,28 @@ export class FilterProxy {
       client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
       return;
     }
-    const host = (m[1] ?? "").toLowerCase();
     const port = Number(m[2]);
-    const v = this.verdict(`https://${host}${port === 443 ? "" : `:${String(port)}`}/`, port, host);
-    if (!v.allowed) {
-      this.deny(`${host}:${String(port)}`, v.reason);
-      client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+    if (port < 1 || port > 65535) {
+      client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
       return;
     }
-    const upstream = connect({ host: host.replace(/^\[|\]$/g, ""), port, timeout: CONNECT_TIMEOUT_MS }, () => {
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head.length > 0) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
+    // The URL parser canonicalizes every spelling of an address (hex/octal/decimal IPv4, IPv4-mapped IPv6 …).
+    void this.decide(`https://${m[1] ?? ""}:${String(port)}/`).then((v) => {
+      if (!v.allowed) {
+        this.deny(`${m[1] ?? ""}:${String(port)}`, v.reason);
+        client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+        return;
+      }
+      const upstream = connect({ host: v.address, port: v.port, timeout: CONNECT_TIMEOUT_MS }, () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length > 0) upstream.write(head);
+        upstream.pipe(client);
+        client.pipe(upstream);
+      });
+      upstream.on("timeout", () => { upstream.destroy(); });
+      upstream.on("error", () => { client.destroy(); });
+      client.on("error", () => { upstream.destroy(); });
+      client.on("close", () => { upstream.destroy(); });
     });
-    upstream.on("timeout", () => { upstream.destroy(); });
-    upstream.on("error", () => { client.destroy(); });
-    client.on("error", () => { upstream.destroy(); });
-    client.on("close", () => { upstream.destroy(); });
   }
 }
