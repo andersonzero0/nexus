@@ -273,7 +273,7 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Control plane — environments, resources, adapters, streaming (US2)
 
-- [ ] T144 [US2] Implement the environment-runtime client (Unix socket, token, typed errors) in `apps/control-plane/src/modules/environments/runtime.client.ts`
+- [X] T144 [US2] Implement the environment-runtime client (Unix socket, token, typed errors) in `apps/control-plane/src/modules/environments/runtime.client.ts`
 - [ ] T145 [US2] Implement `environments` module for M1: template listing and `POST /environment-templates/:id/prepare`, `POST /environments` (generates env-agent token / stream password / master token, encrypts, capacity failure → environment `failed` with reason and NO resources, US5-AS5), `GET /environments[/:id]`, `POST …/start|stop` (stop without confirmation flow in M1 — superseded in US5), environment status sync from runtime events, in `apps/control-plane/src/modules/environments/`
 - [ ] T146 [US2] Implement resource registration on environment start per template manifest (`desktop`, `browser` for M1; `exclusive` true; capabilities from manifest) with `available` on `running` and `unavailable` when leaving `running` (grants retained), plus `GET /resources` and `GET /resources/:id` basic, in `apps/control-plane/src/modules/resources/`
 - [ ] T147 [US2] Implement the `leases` module (acquire exclusive leases before `queued → initializing`; waiting emits `execution.queued_waiting`/activity `waiting_for_resource`; wait limit from settings → `failed`; release on terminal states; retained through approval/pause) in `apps/control-plane/src/modules/leases/`

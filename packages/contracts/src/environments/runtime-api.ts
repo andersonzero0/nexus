@@ -38,12 +38,17 @@ export const EnvEndpointsSchema = z.object({ envAgentUrl: z.string(), streamUrl:
 export type EnvEndpoints = z.infer<typeof EnvEndpointsSchema>;
 
 export const RuntimeCreatedSchema = z.object({ containerId: z.string(), networkId: z.string() });
+export type RuntimeCreated = z.infer<typeof RuntimeCreatedSchema>;
 export const RuntimeStartedSchema = z.object({ endpoints: EnvEndpointsSchema });
 export const RuntimeStopSchema = z.object({ timeoutS: z.number().int().min(1).max(120).default(20) });
 
 export const RUNTIME_CONTAINER_STATES = ["created", "running", "exited", "dead", "missing"] as const;
 export const RuntimeStatusSchema = z.object({ state: z.enum(RUNTIME_CONTAINER_STATES), exitCode: z.number().int().optional(), oomKilled: z.boolean().optional() });
 export type RuntimeStatus = z.infer<typeof RuntimeStatusSchema>;
+
+export const RuntimeStatsSchema = z.object({ cpuPercent: z.number().nonnegative(), memoryBytes: z.number().nonnegative(), memoryLimitBytes: z.number().nonnegative(), at: z.string() });
+export type RuntimeStats = z.infer<typeof RuntimeStatsSchema>;
+export const RuntimeLogsSchema = z.object({ lines: z.array(z.string()) });
 
 export const ENV_RUNTIME_EVENT_KINDS = ["died", "oom", "started", "stopped", "health_failed", "image_progress"] as const;
 export const EnvRuntimeEventSchema = z.object({ environmentId: z.string().nullable(), kind: z.enum(ENV_RUNTIME_EVENT_KINDS), detail: z.record(z.string(), z.unknown()).optional() });
