@@ -118,3 +118,17 @@ describe("auth flow", () => {
     expect(rows.some((r) => r.action === "auth.login" && r.outcome === "denied")).toBe(true);
   });
 });
+
+describe("login rate limit under concurrency", () => {
+  it("concurrent wrong passphrases cannot exceed the failure limit (no TOCTOU bypass)", async () => {
+    const fresh = await startHarness(); // fresh app = fresh limiter
+    try {
+      await fresh.client().post("/auth/setup", { passphrase: PASS });
+      const results = await Promise.all(Array.from({ length: 20 }, (_, i) => fresh.client().post("/auth/login", { passphrase: `wrong-concurrent-${String(i)}` })));
+      expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(5);
+      expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(15);
+    } finally {
+      await fresh.stop();
+    }
+  }, 120_000);
+});

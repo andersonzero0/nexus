@@ -66,11 +66,14 @@ export class AuthService {
     if (wait > 0) {
       throw new NexusError("RATE_LIMITED", "Too many failed login attempts", { headers: { "Retry-After": String(wait) } });
     }
+    // Reserve the attempt as a provisional failure *synchronously*, before any await. Concurrent requests
+    // therefore each consume a slot and cannot all slip past the limit while the first verification runs.
+    // A successful login clears the reservations via `reset()`.
+    this.limiter.recordFailure();
     const user = (await this.db.select().from(localUsers).limit(1))[0];
     // Always run a verification so response time does not reveal whether a user exists.
     const ok = user ? await argon2.verify(user.passphraseHash, passphrase).catch(() => false) : (await argon2.hash(passphrase), false);
     if (!user || !ok) {
-      this.limiter.recordFailure();
       await this.audit.record({ actorKind: "user", action: "auth.login", targetKind: "user", targetId: user?.id ?? null, outcome: "denied" });
       throw new NexusError("UNAUTHENTICATED", "Invalid passphrase");
     }
