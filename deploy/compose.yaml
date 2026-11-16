@@ -1,0 +1,41 @@
+name: nexus-core
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: ${NEXUS_POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: nexus
+    ports:
+      - "127.0.0.1:${NEXUS_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - nexus-pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [nexus-core]
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${NEXUS_REDIS_PASSWORD}
+    command: ["redis-server", "--requirepass", "${NEXUS_REDIS_PASSWORD:?set in .env}", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${NEXUS_REDIS_PORT:-6379}:6379"
+    volumes:
+      - nexus-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [nexus-core]
+volumes:
+  nexus-pg:
+  nexus-redis:
+networks:
+  nexus-core:
+    name: nexus-core

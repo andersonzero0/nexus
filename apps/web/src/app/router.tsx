@@ -1,0 +1,60 @@
+import { Button } from "@heroui/react";
+import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { getThemePreference, setThemePreference, type ThemePreference } from "../shared/theme";
+import { EmptyState, PageLayout } from "../shared/ui/states";
+import { AppLayout } from "./layout";
+import { useState } from "react";
+
+const rootRoute = createRootRoute({ component: AppLayout });
+
+const HomePage = () => (
+  <PageLayout title="Home" description="Your agents, environments and executions will appear here.">
+    <EmptyState
+      title="Nothing here yet"
+      description="NEXUS is running. Agents, environments and live execution monitoring are added in the next steps."
+    />
+  </PageLayout>
+);
+
+function ThemeControl() {
+  const [pref, setPref] = useState<ThemePreference>(getThemePreference());
+  return (
+    <div role="group" aria-label="Theme" className="flex gap-2">
+      {(["system", "light", "dark"] as const).map((p) => (
+        <Button
+          key={p}
+          size="sm"
+          variant={pref === p ? "primary" : "secondary"}
+          aria-pressed={pref === p}
+          onPress={() => {
+            setThemePreference(p);
+            setPref(p);
+          }}
+        >
+          {p[0]?.toUpperCase()}
+          {p.slice(1)}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+const SettingsPage = () => (
+  <PageLayout title="Settings" description="Appearance and local preferences.">
+    <h2 className="mb-2 text-lg font-semibold">Appearance</h2>
+    <ThemeControl />
+  </PageLayout>
+);
+
+const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: HomePage });
+const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
+
+const routeTree = rootRoute.addChildren([indexRoute, settingsRoute]);
+
+export const router = createRouter({ routeTree, defaultPreload: "intent" });
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}

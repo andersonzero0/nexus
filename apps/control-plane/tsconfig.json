@@ -1,0 +1,17 @@
+{
+  "extends": "@nexus/config/tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "strictPropertyInitialization": false,
+    "noEmit": true
+  },
+  "include": [
+    "src",
+    "test",
+    "*.ts"
+  ]
+}

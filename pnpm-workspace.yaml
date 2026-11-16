@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "images/env-agent"
+
+onlyBuiltDependencies:
+  - argon2
+  - esbuild
+  - cpu-features
+  - ssh2
+  - msgpackr-extract

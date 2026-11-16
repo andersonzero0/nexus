@@ -1,0 +1,7 @@
+{
+  "name": "long-running",
+  "turns": [
+    { "text": "Working on it...", "delayMs": 30000, "toolCalls": [{ "name": "clock.now", "input": {} }] },
+    { "text": "Done.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

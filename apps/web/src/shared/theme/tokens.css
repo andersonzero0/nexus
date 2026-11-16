@@ -1,0 +1,106 @@
+/*
+ * NEXUS design tokens (T059). HeroUI v3 owns the component palette (--background, --surface, --accent, ...);
+ * these tokens add the product-level scale used by feature code: type, spacing, radii, shadows, motion.
+ * Light/dark follow HeroUI's `data-theme` / `.dark` contract; see shared/theme/index.ts.
+ */
+:root {
+  /* type scale */
+  --nx-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --nx-font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --nx-text-xs: 0.75rem;
+  --nx-text-sm: 0.875rem;
+  --nx-text-md: 1rem;
+  --nx-text-lg: 1.125rem;
+  --nx-text-xl: 1.375rem;
+  --nx-text-2xl: 1.75rem;
+  --nx-leading-tight: 1.25;
+  --nx-leading-normal: 1.5;
+
+  /* spacing (4px base) */
+  --nx-space-1: 0.25rem;
+  --nx-space-2: 0.5rem;
+  --nx-space-3: 0.75rem;
+  --nx-space-4: 1rem;
+  --nx-space-6: 1.5rem;
+  --nx-space-8: 2rem;
+  --nx-space-12: 3rem;
+
+  /* radii */
+  --nx-radius-sm: 0.375rem;
+  --nx-radius-md: 0.625rem;
+  --nx-radius-lg: 1rem;
+  --nx-radius-full: 9999px;
+
+  /* shadows */
+  --nx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.06);
+  --nx-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.1);
+  --nx-shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.18);
+
+  /* semantic state colors (used by timeline / status chips) */
+  --nx-state-running: oklch(0.65 0.15 155);
+  --nx-state-waiting: oklch(0.75 0.15 80);
+  --nx-state-failed: oklch(0.6 0.22 25);
+  --nx-state-neutral: oklch(0.6 0.01 260);
+
+  /* motion */
+  --nx-duration-fast: 120ms;
+  --nx-duration-normal: 200ms;
+  --nx-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* layout */
+  --nx-content-max: 80rem;
+  --nx-nav-width: 15rem;
+}
+
+:root[data-theme="dark"],
+:root.dark {
+  --nx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --nx-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
+  --nx-shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.7);
+  --nx-state-running: oklch(0.75 0.17 155);
+  --nx-state-waiting: oklch(0.82 0.15 85);
+  --nx-state-failed: oklch(0.7 0.2 25);
+}
+
+/* Respect reduced motion everywhere (FR-063). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --nx-duration-fast: 0.01ms;
+    --nx-duration-normal: 0.01ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+body {
+  font-family: var(--nx-font-sans);
+  font-size: var(--nx-text-md);
+  line-height: var(--nx-leading-normal);
+}
+
+/* Visible keyboard focus for anything HeroUI does not already style. */
+:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}
+
+.nx-skip-link {
+  position: absolute;
+  left: var(--nx-space-2);
+  top: -3rem;
+  z-index: 100;
+  padding: var(--nx-space-2) var(--nx-space-4);
+  border-radius: var(--nx-radius-md);
+  background: var(--surface, #fff);
+  color: var(--foreground, #000);
+  box-shadow: var(--nx-shadow-md);
+}
+.nx-skip-link:focus {
+  top: var(--nx-space-2);
+}

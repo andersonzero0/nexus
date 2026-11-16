@@ -1,0 +1,10 @@
+{
+  "name": "clock-and-calculator",
+  "turns": [
+    { "text": "I will compute 17% of 2,340 and check the time.", "toolCalls": [
+      { "name": "calculator.evaluate", "input": { "expression": "0.17 * 2340" } },
+      { "name": "clock.now", "input": { "timezone": "UTC" } }
+    ] },
+    { "text": "17% of 2,340 is 397.8.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}
