@@ -20,6 +20,8 @@ export interface RealDesktop {
   readonly name: string;
   readonly envAgentUrl: string;
   readonly token: string;
+  readonly streamPassword: string;
+  readonly masterToken: string;
   /** Docker bridge gateway = how the container reaches services on the test host. */
   readonly hostIp: string;
   stop(): void;
@@ -29,8 +31,10 @@ export interface RealDesktop {
 export async function startRealDesktop(extraHosts: readonly string[] = []): Promise<RealDesktop> {
   const hostIp = docker("network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}");
   const token = randomBytes(24).toString("base64url");
+  const streamPassword = randomBytes(12).toString("base64url");
+  const masterToken = randomBytes(24).toString("base64url");
   const name = `nexus-test-desktop-${randomBytes(4).toString("hex")}`;
-  const env = ["PUID=1000", "PGID=1000", "CUSTOM_USER=nexus", `PASSWORD=${randomBytes(12).toString("base64url")}`, `SELKIES_MASTER_TOKEN=${randomBytes(24).toString("base64url")}`, `NEXUS_ENV_AGENT_TOKEN=${token}`, "HARDEN_DESKTOP=true", "CHROMIUM_FLAGS=--no-sandbox", "SELKIES_MANUAL_WIDTH=1280", "SELKIES_MANUAL_HEIGHT=720", "SELKIES_IS_MANUAL_RESOLUTION_MODE=true"];
+  const env = ["PUID=1000", "PGID=1000", "CUSTOM_USER=nexus", `PASSWORD=${streamPassword}`, `SELKIES_MASTER_TOKEN=${masterToken}`, `NEXUS_ENV_AGENT_TOKEN=${token}`, "HARDEN_DESKTOP=true", "CHROMIUM_FLAGS=--no-sandbox", "SELKIES_MANUAL_WIDTH=1280", "SELKIES_MANUAL_HEIGHT=720", "SELKIES_IS_MANUAL_RESOLUTION_MODE=true"];
   const caps = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER", "KILL", "SETFCAP", "FSETID"].flatMap((c) => ["--cap-add", c]);
   docker("run", "-d", "--name", name, "--cap-drop", "ALL", ...caps, "--security-opt", "no-new-privileges", "--shm-size", "1g", "--memory", "3g", "--cpus", "2", ...extraHosts.flatMap((h) => ["--add-host", `${h}:${hostIp}`]), ...env.flatMap((e) => ["-e", e]), DESKTOP_IMAGE);
   const ip = docker("inspect", name, "-f", "{{.NetworkSettings.Networks.bridge.IPAddress}}");
@@ -49,7 +53,7 @@ export async function startRealDesktop(extraHosts: readonly string[] = []): Prom
     }
     await new Promise((r) => setTimeout(r, 500));
   }
-  return { name, envAgentUrl, token, hostIp, stop: () => { try { docker("rm", "-f", "-v", name); } catch { /* already gone */ } } };
+  return { name, envAgentUrl, token, streamPassword, masterToken, hostIp, stop: () => { try { docker("rm", "-f", "-v", name); } catch { /* already gone */ } } };
 }
 
 export interface Fixture {

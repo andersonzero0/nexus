@@ -8,6 +8,9 @@ export const ENV_RUNTIME_SOCKET_RELATIVE = "run/env-runtime.sock";
 export const ENV_RUNTIME_TOKEN_RELATIVE = "secrets/env-runtime.token";
 export const ENV_RUNTIME_API_BASE = "/v1";
 
+/** Basic-auth user of the Selkies endpoint inside every desktop container (`CUSTOM_USER`). */
+export const STREAM_BASIC_AUTH_USER = "nexus";
+
 export const ENV_RUNTIME_PORT_INTERNAL = { envAgent: 7801, stream: 3000 } as const;
 
 export const RuntimeCapacitySchema = z.object({

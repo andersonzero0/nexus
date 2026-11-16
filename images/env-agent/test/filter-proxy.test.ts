@@ -128,6 +128,29 @@ describe("FilterProxy", () => {
     expect(seen).toEqual([]);
   });
 
+  it("survives clients that error or disappear while the target is being resolved", async () => {
+    proxy.setPolicy({ allowInternal: true });
+    const crashes: unknown[] = [];
+    const onUncaught = (e: unknown): void => { crashes.push(e); };
+    process.on("uncaughtException", onUncaught);
+    process.on("unhandledRejection", onUncaught);
+    try {
+      for (let i = 0; i < 20; i++) {
+        const s = connect({ host: "127.0.0.1", port: proxyPort }, () => {
+          s.write(`CONNECT localhost:${String(echoPort)} HTTP/1.1\r\n\r\n`);
+          s.destroy(new Error("client gone"));
+        });
+        s.on("error", () => undefined);
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      expect(crashes).toEqual([]);
+      expect((await viaProxy(`http://127.0.0.1:${String(upstreamPort)}/after`)).status).toBe(200);
+    } finally {
+      process.off("uncaughtException", onUncaught);
+      process.off("unhandledRejection", onUncaught);
+    }
+  });
+
   it("rejects non-absolute proxy requests and setPolicy clears the blocked log", async () => {
     const r = await new Promise<number>((resolve, reject) => {
       const req = request({ host: "127.0.0.1", port: proxyPort, path: "/relative" }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });

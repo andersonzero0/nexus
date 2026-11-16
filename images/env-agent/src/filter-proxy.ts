@@ -117,7 +117,13 @@ export class FilterProxy {
       res.writeHead(400).end("only http: may be proxied this way");
       return;
     }
-    void this.decide(target.href).then((v) => {
+    let gone = false;
+    // Attached before the async decision: a client that errors or leaves meanwhile must never become an unhandled 'error'.
+    req.on("error", () => { gone = true; });
+    res.on("error", () => { gone = true; });
+    res.on("close", () => { gone = true; });
+    this.decide(target.href).then((v) => {
+      if (gone) return;
       if (!v.allowed) {
         this.deny(target.href, v.reason);
         res.writeHead(403, { "content-type": "text/plain" }).end(`Blocked by NEXUS: ${v.reason}`);
@@ -134,8 +140,9 @@ export class FilterProxy {
       });
       upstream.on("timeout", () => { upstream.destroy(); });
       upstream.on("error", () => { if (!res.headersSent) res.writeHead(502).end("upstream error"); else res.destroy(); });
+      res.on("close", () => { upstream.destroy(); });
       req.pipe(upstream);
-    });
+    }).catch(() => { if (!gone && !res.headersSent) res.writeHead(502).end(); });
   }
 
   private tunnel(req: IncomingMessage, client: Socket, head: Buffer): void {
@@ -149,23 +156,32 @@ export class FilterProxy {
       client.end("HTTP/1.1 400 Bad Request\r\n\r\n");
       return;
     }
+    let gone = false;
+    let upstream: Socket | undefined;
+    // Attached before the async decision: a client that errors or leaves meanwhile must never become an unhandled 'error'.
+    client.on("error", () => { gone = true; upstream?.destroy(); });
+    client.on("close", () => { gone = true; upstream?.destroy(); });
     // The URL parser canonicalizes every spelling of an address (hex/octal/decimal IPv4, IPv4-mapped IPv6 …).
-    void this.decide(`https://${m[1] ?? ""}:${String(port)}/`).then((v) => {
+    this.decide(`https://${m[1] ?? ""}:${String(port)}/`).then((v) => {
+      if (gone) return;
       if (!v.allowed) {
         this.deny(`${m[1] ?? ""}:${String(port)}`, v.reason);
         client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
         return;
       }
-      const upstream = connect({ host: v.address, port: v.port, timeout: CONNECT_TIMEOUT_MS }, () => {
+      const up = connect({ host: v.address, port: v.port, timeout: CONNECT_TIMEOUT_MS }, () => {
+        if (gone) {
+          up.destroy();
+          return;
+        }
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-        if (head.length > 0) upstream.write(head);
-        upstream.pipe(client);
-        client.pipe(upstream);
+        if (head.length > 0) up.write(head);
+        up.pipe(client);
+        client.pipe(up);
       });
-      upstream.on("timeout", () => { upstream.destroy(); });
-      upstream.on("error", () => { client.destroy(); });
-      client.on("error", () => { upstream.destroy(); });
-      client.on("close", () => { upstream.destroy(); });
-    });
+      upstream = up;
+      up.on("timeout", () => { up.destroy(); });
+      up.on("error", () => { client.destroy(); });
+    }).catch(() => { client.destroy(); });
   }
 }

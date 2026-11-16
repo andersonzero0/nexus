@@ -1,5 +1,5 @@
 import type { ContainerCreateOptions, NetworkCreateOptions } from "dockerode";
-import type { Resolution } from "@nexus/contracts";
+import { STREAM_BASIC_AUTH_USER, type Resolution } from "@nexus/contracts";
 
 /**
  * THE container invariants (contracts/environment-runtime.md §A). This is the only place a container spec is built and
@@ -9,7 +9,7 @@ export const CONTAINER_CAPS_ADD = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", 
 export const PIDS_LIMIT = 2048;
 export const SHM_BYTES = 1024 * 1024 * 1024;
 export const CONFIG_MOUNT = "/config";
-export const STREAM_USER = "nexus";
+export const STREAM_USER = STREAM_BASIC_AUTH_USER;
 
 export const containerName = (id: string): string => `nexus-env-${id}`;
 export const networkName = (id: string): string => `nexus-env-${id}`;

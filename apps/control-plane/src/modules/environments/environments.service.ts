@@ -389,6 +389,16 @@ export class EnvironmentsService implements OnApplicationShutdown {
     }
   }
 
+  /** What the stream proxy needs for a RUNNING environment of this owner. Secrets stay inside the control plane. */
+  async streamAccess(ownerId: string, id: string): Promise<{ streamUrl: string; password: string; masterToken: string; generation: string; desktopResourceId: string | null }> {
+    const { row } = await this.rowFor(ownerId, id);
+    if (row.status !== "running") throw new NexusError("RESOURCE_UNAVAILABLE", "Environment is not running", { status: 409 });
+    const eps = await this.endpointsFor(id);
+    const secrets = this.secretsFor(row);
+    const desktop = (await this.resources.idsForEnvironment(id)).find((r) => r.type === "desktop");
+    return { streamUrl: eps.streamUrl, password: secrets.streamPassword, masterToken: secrets.streamMasterToken, generation: `${row.lastStartedAt?.toISOString() ?? ""}|${eps.streamUrl}`, desktopResourceId: desktop?.id ?? null };
+  }
+
   /** The decrypted env-agent token, for resource adapters. Callers must not log it. */
   async agentToken(id: string): Promise<string> {
     const row = (await this.db.select().from(environments).where(eq(environments.id, id)).limit(1))[0];
