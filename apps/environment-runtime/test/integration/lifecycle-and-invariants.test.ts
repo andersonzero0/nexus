@@ -256,6 +256,10 @@ describe("capacity", () => {
       const restart = await cap.api("POST", `/environments/${a.id}/start`);
       expect(restart.status).toBe(409);
       expect(restart.body).toMatchObject({ error: { code: "CAPACITY_INSUFFICIENT" } });
+      // restart of an exited environment is the same path and must not bypass the check
+      const viaRestart = await cap.api("POST", `/environments/${a.id}/restart`);
+      expect(viaRestart.status).toBe(409);
+      expect((await cap.api("GET", `/environments/${a.id}/status`)).body).toMatchObject({ state: "exited" });
     } finally {
       await cap.stop();
     }
@@ -319,5 +323,32 @@ describe("events and failure detection", () => {
   it("the env-agent token is read from the container to probe /health (the fake agent rejects anything else)", async () => {
     const { id } = await t.createEnv({ secrets: secrets() });
     expect((await t.api("POST", `/environments/${id}/start`)).status).toBe(200);
+  });
+});
+
+describe("health probe against an untrusted container", () => {
+  it("fails (and does not hang) when the env-agent answers with an oversized or never-ending body", async () => {
+    const { createServer } = await import("node:http");
+    const { httpHealthProbe } = await import("../../src/lifecycle/service.js");
+    const big = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.write("x".repeat(100_000));
+    });
+    const slow = createServer((_req, res) => {
+      res.writeHead(200);
+      const t = setInterval(() => res.write(" "), 100); // slow drip keeps the socket "active"
+      res.on("close", () => { clearInterval(t); });
+    });
+    // The probe targets port 7801 on an IP, so bind loopback listeners to 7801 only if free; otherwise skip.
+    const listen = (srv: ReturnType<typeof createServer>): Promise<boolean> => new Promise((r) => { srv.once("error", () => { r(false); }); srv.listen(7801, "127.0.0.1", () => { r(true); }); });
+    const info = { ip: "127.0.0.1", env: { NEXUS_ENV_AGENT_TOKEN: "t" } } as unknown as Parameters<ReturnType<typeof httpHealthProbe>>[0];
+    for (const srv of [big, slow]) {
+      if (!(await listen(srv))) return; // port in use on this host: nothing to assert
+      const started = Date.now();
+      expect(await httpHealthProbe(1000)(info)).toBe(false);
+      expect(Date.now() - started).toBeLessThan(2500);
+      srv.closeAllConnections();
+      await new Promise<void>((r) => srv.close(() => { r(); }));
+    }
   });
 });

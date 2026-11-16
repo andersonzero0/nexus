@@ -9,6 +9,9 @@ import type { TemplateRegistry } from "../templates/registry.js";
 /** Asks a running container's env-agent whether the desktop is ready. */
 export type HealthProbe = (info: ContainerInfo) => Promise<boolean>;
 
+/** A healthy env-agent answers with a few hundred bytes; the container is untrusted, so anything bigger is a failed probe. */
+const MAX_HEALTH_BYTES = 4096;
+
 export function httpHealthProbe(timeoutMs = 2000): HealthProbe {
   return (info) =>
     new Promise<boolean>((resolve) => {
@@ -17,19 +20,41 @@ export function httpHealthProbe(timeoutMs = 2000): HealthProbe {
         return;
       }
       const token = info.env["NEXUS_ENV_AGENT_TOKEN"] ?? "";
+      let done = false;
+      const finish = (ok: boolean): void => {
+        if (done) return;
+        done = true;
+        clearTimeout(deadline);
+        resolve(ok);
+      };
       const req = httpRequest({ host: info.ip, port: ENV_RUNTIME_PORT_INTERNAL.envAgent, path: "/health", timeout: timeoutMs, headers: { authorization: `Bearer ${token}` } }, (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          try {
-            resolve(res.statusCode === 200 && EnvAgentHealthSchema.parse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).ready);
-          } catch {
-            resolve(false);
+        let size = 0;
+        res.on("data", (c: Buffer) => {
+          size += c.length;
+          if (size > MAX_HEALTH_BYTES) {
+            req.destroy();
+            finish(false);
+          } else {
+            chunks.push(c);
           }
         });
+        res.on("end", () => {
+          try {
+            finish(res.statusCode === 200 && EnvAgentHealthSchema.parse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).ready);
+          } catch {
+            finish(false);
+          }
+        });
+        res.on("error", () => { finish(false); });
       });
+      // The socket timeout above only fires on idle; this one bounds the whole probe (a slow-drip response cannot stall start).
+      const deadline = setTimeout(() => {
+        req.destroy();
+        finish(false);
+      }, timeoutMs);
       req.on("timeout", () => { req.destroy(); });
-      req.on("error", () => { resolve(false); });
+      req.on("error", () => { finish(false); });
       req.end();
     });
 }
@@ -110,7 +135,9 @@ export class EnvironmentService {
       if (info.state !== "running") {
         throw new RuntimeError(502, "CONTAINER_EXITED", `environment exited while starting (exit code ${String(info.exitCode ?? "unknown")})`);
       }
-      if (await this.probe(info)) {
+      const remaining = Math.max(1, deadline - Date.now());
+      const healthy = await Promise.race([this.probe(info), new Promise<boolean>((r) => setTimeout(() => { r(false); }, remaining).unref())]);
+      if (healthy) {
         return { envAgentUrl: `http://${info.ip ?? ""}:${String(ENV_RUNTIME_PORT_INTERNAL.envAgent)}`, streamUrl: `http://${info.ip ?? ""}:${String(ENV_RUNTIME_PORT_INTERNAL.stream)}` };
       }
       if (Date.now() >= deadline) throw new RuntimeError(504, "HEALTH_TIMEOUT", `env-agent was not ready within ${String(this.opts.healthTimeoutMs)} ms`);
@@ -129,10 +156,14 @@ export class EnvironmentService {
     return this.waitOrStop(id);
   }
 
+  /** Same capacity rules as `start`: restarting an exited environment re-reserves its CPU/memory first. */
   async restart(id: string): Promise<EnvEndpoints> {
-    await this.require(id);
-    this.expectStop(id);
-    await this.docker.restart(id, 20);
+    await this.serialized(async () => {
+      const info = await this.require(id);
+      if (info.state !== "running") await this.requireCapacity({ cpuCores: info.cpuCores, memoryMb: info.memoryMb }, id);
+      this.expectStop(id);
+      await this.docker.restart(id, 20);
+    });
     return this.waitOrStop(id);
   }
 
