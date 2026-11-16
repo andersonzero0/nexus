@@ -36,6 +36,13 @@
       "when": 1794850313976,
       "tag": "0004_us1_agent_memory",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794851316767,
+      "tag": "0005_us2_environments_leases_captures",
+      "breakpoints": true
     }
   ]
 }

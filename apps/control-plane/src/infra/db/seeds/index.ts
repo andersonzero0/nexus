@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "../client.js";
+import { seedEnvironmentTemplates } from "./template-seed.js";
 import { seedToolCatalog } from "./tool-seed.js";
 
 async function tableExists(db: Database, name: string): Promise<boolean> {
@@ -18,6 +19,7 @@ export async function runSeeds(db: Database): Promise<{ applied: string[]; skipp
   const skipped: string[] = [];
   const steps: Array<{ name: string; table: string; run: () => Promise<void> }> = [
     { name: "tools", table: "tools", run: () => seedToolCatalog(db) },
+    { name: "environment_templates", table: "environment_templates", run: () => seedEnvironmentTemplates(db) },
   ];
   for (const s of steps) {
     if (await tableExists(db, s.table)) {

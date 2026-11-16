@@ -8,3 +8,6 @@ export * from "./resources.js";
 export * from "./permissions.js";
 export * from "./executions.js";
 export * from "./memory.js";
+export * from "./environments.js";
+export * from "./leases.js";
+export * from "./captures.js";

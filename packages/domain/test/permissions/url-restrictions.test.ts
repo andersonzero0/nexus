@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkUrlRestrictions, hostMatchesGlob } from "../../src/permissions/url-restrictions.js";
+import { checkUrlRestrictions, hostMatchesGlob, validateHostGlob } from "../../src/permissions/url-restrictions.js";
 
 describe("hostMatchesGlob", () => {
   it("matches exact hosts and leading-wildcard subdomains, case-insensitively", () => {
@@ -49,5 +49,51 @@ describe("checkUrlRestrictions", () => {
     expect(checkUrlRestrictions("https://example.com./", { urlDeny: ["example.com"] })).toMatchObject({ allowed: false });
     expect(checkUrlRestrictions("https://example.com:8443/", { urlAllow: ["example.com"] })).toEqual({ allowed: true });
     expect(checkUrlRestrictions("http://[::1]/", { urlDeny: ["[::1]"] })).toMatchObject({ allowed: false });
+  });
+});
+
+describe("internal targets are denied by default (SSRF hardening)", () => {
+  const blocked = [
+    "http://localhost/", "http://127.0.0.1/", "http://127.1/", "http://2130706433/", "http://0x7f.0.0.1/", "http://0.0.0.0/",
+    "http://10.1.2.3/", "http://172.16.0.1/", "http://172.31.255.255/", "http://192.168.1.1/", "http://169.254.169.254/latest/meta-data",
+    "http://100.64.0.1/", "http://198.18.0.1/", "http://224.0.0.1/", "http://[::1]/", "http://[::]/", "http://[fe80::1]/", "http://[fc00::1]/", "http://[fd12:3456::1]/",
+    "http://[::ffff:127.0.0.1]/", "http://[::ffff:10.0.0.1]/", "http://intranet/", "http://nas.local/", "http://printer.lan/", "http://svc.internal/", "http://foo.localhost/", "http://router.home.arpa/",
+  ];
+  it.each(blocked)("rejects %s", (url) => {
+    expect(checkUrlRestrictions(url, {})).toMatchObject({ allowed: false });
+  });
+  it("does not rescue an internal host by listing it in urlAllow", () => {
+    expect(checkUrlRestrictions("http://169.254.169.254/", { urlAllow: ["169.254.169.254"] })).toMatchObject({ allowed: false });
+  });
+  it("allows public addresses and names", () => {
+    for (const url of ["https://8.8.8.8/", "https://example.com/", "https://[2606:4700:4700::1111]/", "https://172.32.0.1/", "https://100.128.0.1/"]) {
+      expect(checkUrlRestrictions(url, {})).toEqual({ allowed: true });
+    }
+  });
+  it("an explicit allowInternal opt-in permits internal hosts (still subject to deny/allow lists)", () => {
+    expect(checkUrlRestrictions("http://localhost:3000/", { allowInternal: true })).toEqual({ allowed: true });
+    expect(checkUrlRestrictions("http://10.0.0.5/", { allowInternal: true, urlAllow: ["10.0.0.5"] })).toEqual({ allowed: true });
+    expect(checkUrlRestrictions("http://10.0.0.6/", { allowInternal: true, urlAllow: ["10.0.0.5"] })).toMatchObject({ allowed: false });
+    expect(checkUrlRestrictions("http://localhost/", { allowInternal: true, urlDeny: ["localhost"] })).toMatchObject({ allowed: false });
+  });
+});
+
+describe("globs are normalized like hosts; degenerate globs match nothing", () => {
+  it("matches IDN hosts against unicode or punycode globs", () => {
+    expect(checkUrlRestrictions("https://bücher.example/", { urlAllow: ["bücher.example"] })).toEqual({ allowed: true });
+    expect(checkUrlRestrictions("https://xn--bcher-kva.example/", { urlAllow: ["bücher.example"] })).toEqual({ allowed: true });
+    expect(checkUrlRestrictions("https://shop.bücher.example/", { urlAllow: ["*.bücher.example"] })).toEqual({ allowed: true });
+    expect(checkUrlRestrictions("https://bücher.example/", { urlDeny: ["xn--bcher-kva.example"] })).toMatchObject({ allowed: false });
+  });
+  it("a trailing-dot glob equals the bare one", () => {
+    expect(hostMatchesGlob("example.com", "example.com.")).toBe(true);
+  });
+  it("`*.` and other degenerate globs never match (they do not become `*`)", () => {
+    for (const glob of ["*.", "*..", "", ".", "*.*", "a*b.com", "*example.com", "ex ample.com"]) expect(hostMatchesGlob("example.com", glob)).toBe(false);
+    expect(checkUrlRestrictions("https://example.com/", { urlAllow: ["*."] })).toMatchObject({ allowed: false });
+  });
+  it("validateHostGlob accepts valid globs and rejects degenerate ones (used when a grant is saved)", () => {
+    for (const g of ["example.com", "*.example.com", "*", "bücher.example", "[::1]"]) expect(validateHostGlob(g)).toBe(true);
+    for (const g of ["*.", "", ".", "*.*", "a*b.com", "ex ample.com", "http://example.com"]) expect(validateHostGlob(g)).toBe(false);
   });
 });
