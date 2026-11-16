@@ -1,15 +1,22 @@
 /**
  * `GrantRestrictions` URL helpers (`urlAllow` / `urlDeny` / `allowInternal`, contracts/resource-adapters.md).
  *
- * Security model: the browser adapter only ever calls `checkUrlRestrictions` on a URL the agent supplied.
+ * Security model: this is a pure per-URL decision. It protects nothing unless the browser adapter applies it to EVERY
+ * request the page makes, not only the URL the agent typed:
+ *  - the adapter MUST install a context-level interception (Playwright `context.route("**/*")`) that calls
+ *    `checkUrlRestrictions` for each request and each redirect hop (main-frame navigations, subframes, subresources,
+ *    `window.open`, link clicks, `location=` changes) and aborts the ones that fail; popups/new pages inherit the context;
+ *  - non-http(s) schemes (`file:`, `data:`, `blob:`, `chrome:`) are blocked for navigations by the same hook;
+ *  - the check on the agent-supplied URL is only the fast first gate.
+ * Rules applied here:
  *  - only http(s), no embedded credentials;
  *  - internal targets (loopback, private/link-local/CGNAT/multicast ranges, internal IPv6, IPv4-mapped IPv6 literals and
  *    single-label or internal-suffix names) are denied by default, even with an empty allow list or a matching
  *    allow glob; a grant must opt in with `allowInternal: true`;
  *  - globs are normalized exactly like URL hosts (lower case, IDNA/punycode, trailing dot) and degenerate globs match
  *    nothing instead of widening to `*`.
- * DNS rebinding (a public name resolving to an internal address) cannot be decided here; it is closed at the network
- * layer by the environment bridge isolation and the opt-in `DOCKER-USER` rule (ADR-0006, spike S4).
+ * Not decidable here: DNS rebinding (a public name resolving to an internal address). That is closed at the network layer
+ * (environment bridge isolation + the opt-in `DOCKER-USER` rule, ADR-0006 / spike S4) and the UI warns until it is installed.
  */
 
 export interface UrlRestrictions {
