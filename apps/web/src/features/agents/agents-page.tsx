@@ -6,6 +6,7 @@ import { Chip, Dialog } from "../../shared/ui/dialog";
 import { ErrorState, PageLayout, QueryState } from "../../shared/ui/states";
 import { RunTaskDialog } from "../executions/run-task-dialog";
 import { AgentForm } from "./agent-form";
+import { MemoryPanel } from "./memory/memory-panel";
 import { useAgent, useAgents, useDeleteAgent, useDisableAgent, useEnableAgent } from "./api";
 
 const TONE = { enabled: "success", disabled: "neutral", misconfigured: "warning" } as const;
@@ -15,6 +16,7 @@ function EditDialog({ agentId, creating, onClose }: { agentId: string | null; cr
   return (
     <Dialog open={creating || !!agentId} title={creating ? "Create agent" : "Edit agent"} onClose={onClose}>
       {agentId && agent.isPending ? <p role="status">Loading…</p> : agentId && agent.isError ? <ErrorState error={agent.error} /> : <AgentForm agent={agentId ? agent.data : undefined} onDone={onClose} />}
+      {agentId && agent.data?.memoryMode === "persistent" ? <MemoryPanel agentId={agentId} /> : null}
     </Dialog>
   );
 }

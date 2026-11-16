@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentAccessSchema, AgentCreateSchema, AgentDisableSchema, AgentPatchSchema, AgentSchema, AgentSummarySchema, ToolSummarySchema } from "./rest/agents.js";
 import { ProblemSchema, pageOf } from "./rest/common.js";
+import { MemoryItemSchema } from "./rest/memory.js";
 import {
   CancelResultSchema,
   ExecutionDetailSchema,
@@ -50,6 +51,9 @@ export const REST_OPERATIONS: readonly RestOperation[] = [
   { method: "post", path: "/agents/{id}/disable", tag: "agents", summary: "Disable an agent", body: AgentDisableSchema, response: { status: 200, schema: AgentSchema } },
   { method: "delete", path: "/agents/{id}", tag: "agents", summary: "Delete an agent", response: noContent() },
   { method: "get", path: "/agents/{id}/access", tag: "agents", summary: "What this agent can access", response: { status: 200, schema: AgentAccessSchema } },
+  { method: "get", path: "/agents/{id}/memory", tag: "agents", summary: "List the agent's persistent memory", response: { status: 200, schema: z.array(MemoryItemSchema) } },
+  { method: "delete", path: "/agents/{id}/memory", tag: "agents", summary: "Clear all of the agent's memory", response: noContent() },
+  { method: "delete", path: "/agents/{id}/memory/{itemId}", tag: "agents", summary: "Delete one memory item", response: noContent() },
   { method: "post", path: "/agents/{id}/executions", tag: "executions", summary: "Submit a task", body: ExecutionSubmitSchema, response: { status: 202, schema: ExecutionSubmittedSchema } },
   { method: "get", path: "/executions", tag: "executions", summary: "List executions", response: { status: 200, schema: pageOf(ExecutionSummarySchema) } },
   { method: "get", path: "/executions/{id}", tag: "executions", summary: "Execution detail", response: { status: 200, schema: ExecutionDetailSchema } },

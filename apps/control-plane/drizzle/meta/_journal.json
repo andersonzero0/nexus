@@ -29,6 +29,13 @@
       "when": 1794843367474,
       "tag": "0003_us1_event_immutability",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794850313976,
+      "tag": "0004_us1_agent_memory",
+      "breakpoints": true
     }
   ]
 }

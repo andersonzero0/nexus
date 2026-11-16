@@ -20,6 +20,7 @@ import { GatewayModule } from "./modules/gateway/gateway.module.js";
 import { InternalApiModule } from "./modules/internal-api/internal-api.module.js";
 import { OpenApiModule } from "./modules/openapi/openapi.module.js";
 import { ProvidersModule } from "./modules/providers/providers.module.js";
+import { MemoryModule } from "./modules/memory/memory.module.js";
 import { ToolsModule } from "./modules/tools/tools.module.js";
 import type { Pool } from "pg";
 
@@ -72,6 +73,7 @@ export class AppModule {
         ProvidersModule,
         ToolsModule,
         AgentsModule,
+        MemoryModule,
         ExecutionsModule,
         GatewayModule,
         InternalApiModule,

@@ -24,6 +24,7 @@ import { DATABASE, type Database, type Tx } from "../../infra/db/client.js";
 import { agents, executionSteps, executions, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { ToolResolutionService } from "../agents/tool-resolution.service.js";
+import { loadMemoryContents } from "../memory/memory.service.js";
 import { ModelCatalogService } from "../providers/model-catalog.service.js";
 import { ProvidersService } from "../providers/providers.service.js";
 import { EventWriterService, type TxContext } from "./event-writer.service.js";
@@ -195,7 +196,7 @@ export class LifecycleService {
       const settings = (await ctx.tx.select().from(userSettings).where(eq(userSettings.ownerId, row.ownerId)).limit(1))[0];
       const bundle: ClaimBundle = {
         execution: { id: row.id, task: row.task, limits: row.limits, transcriptVersion: row.transcriptVersion },
-        agent: { id: agent.id, name: agent.name, instructions: agent.instructions, memoryItems: [] },
+        agent: { id: agent.id, name: agent.name, instructions: agent.instructions, memoryItems: await loadMemoryContents(ctx.tx, agent.id, agent.memoryMode) },
         model: {
           providerKind: decrypted.kind,
           ...(decrypted.baseUrl ? { baseUrl: decrypted.baseUrl } : {}),

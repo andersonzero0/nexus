@@ -8,6 +8,7 @@ export * from "./ws/events.js";
 export * from "./rest/providers.js";
 export * from "./rest/agents.js";
 export * from "./rest/executions.js";
+export * from "./rest/memory.js";
 export * from "./internal/job.js";
 export * from "./internal/claim.js";
 export * from "./internal/gateway.js";

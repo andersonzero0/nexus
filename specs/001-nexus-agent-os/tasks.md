@@ -219,10 +219,10 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### US1 extensions delivered in M2 (do after the M1 checkpoint; FR-004)
 
-- [ ] T116 [US1] Create Drizzle schema + migration for `agent_memory_items` in `apps/control-plane/src/infra/db/schema/memory.ts`; quote: `content` ≤ 4,000 chars, redacted; only exists for `memory_mode = persistent`; cascade on agent hard delete
-- [ ] T117 [US1] Implement `memory` module: `GET /agents/:id/memory`, `DELETE /agents/:id/memory`, `DELETE /agents/:id/memory/:itemId` and global tools `memory.save` / `memory.search` (offered only if `memory_mode=persistent`, executed through the gateway like any tool; `memory.save` not safe to retry) in `apps/control-plane/src/modules/memory/`
-- [ ] T118 [P] [US1] Implement the memory view/clear UI on the agent page in `apps/web/src/features/agents/memory/`
-- [ ] T119 [P] [US1] Integration test: persistent memory saved in one execution is returned in the next `ClaimBundle.agent.memoryItems`; `memory_mode=none` offers no memory tools, in `apps/control-plane/test/integration/memory.test.ts`
+- [X] T116 [US1] Create Drizzle schema + migration for `agent_memory_items` in `apps/control-plane/src/infra/db/schema/memory.ts`; quote: `content` ≤ 4,000 chars, redacted; only exists for `memory_mode = persistent`; cascade on agent hard delete
+- [X] T117 [US1] Implement `memory` module: `GET /agents/:id/memory`, `DELETE /agents/:id/memory`, `DELETE /agents/:id/memory/:itemId` and global tools `memory.save` / `memory.search` (offered only if `memory_mode=persistent`, executed through the gateway like any tool; `memory.save` not safe to retry) in `apps/control-plane/src/modules/memory/`
+- [X] T118 [P] [US1] Implement the memory view/clear UI on the agent page in `apps/web/src/features/agents/memory/`
+- [X] T119 [P] [US1] Integration test: persistent memory saved in one execution is returned in the next `ClaimBundle.agent.memoryItems`; `memory_mode=none` offers no memory tools, in `apps/control-plane/test/integration/memory.test.ts`
 
 ---
 

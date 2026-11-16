@@ -11,6 +11,7 @@ import { DATABASE, type Database } from "../../infra/db/client.js";
 import { agentToolAssignments, agents, executionSteps, executions, resources, toolInvocations, tools } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { AuditService } from "../audit/audit.service.js";
+import { MemoryService } from "../memory/memory.service.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import type { ExecutionRow } from "../executions/execution-mapper.js";
 import { AUTHORIZER, type Authorizer } from "./authorizer.js";
@@ -47,6 +48,7 @@ export class GatewayService {
     @Inject(RedactionService) private readonly redaction: RedactionService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(BLOB_STORE) private readonly blobs: BlobStore,
+    @Inject(MemoryService) private readonly memory: MemoryService,
   ) {
     addFormats.default(this.ajv);
   }
@@ -74,7 +76,7 @@ export class GatewayService {
     if (prepared.response) return prepared.response;
     const run = prepared.run;
     if (!run) throw new Error("gateway invariant: no response and no run");
-    return this.execute(execution.id, run.invocationId, run.tool, run.input);
+    return this.execute(execution, run.invocationId, run.tool, run.input);
   }
 
   /** `GET /executions/:id/tool-calls/:idempotencyKey` — poll for the resolution of a held / pending call. */
@@ -199,8 +201,9 @@ export class GatewayService {
       if (!tool) return deny(`unknown tool ${req.toolKey}`, "TOOL_UNKNOWN");
       if (!tool.enabled) return deny(`tool ${tool.key} is disabled`, "TOOL_DISABLED");
       const assigned = (await ctx.tx.select().from(agentToolAssignments).where(and(eq(agentToolAssignments.agentId, exec.agentId), eq(agentToolAssignments.toolId, tool.id))).limit(1))[0];
-      const agent = (await ctx.tx.select({ deletedAt: agents.deletedAt }).from(agents).where(eq(agents.id, exec.agentId)).limit(1))[0];
+      const agent = (await ctx.tx.select({ deletedAt: agents.deletedAt, memoryMode: agents.memoryMode }).from(agents).where(eq(agents.id, exec.agentId)).limit(1))[0];
       if (!assigned || !agent) return deny(`tool ${tool.key} is not assigned to this agent`, "TOOL_NOT_ASSIGNED");
+      if (tool.key.startsWith("memory.") && agent.memoryMode !== "persistent") return deny(`tool ${tool.key} requires persistent memory`, "TOOL_UNAVAILABLE");
 
       // 5. input validation against the tool's JSON Schema
       const input = (req.input ?? {}) as Record<string, unknown>;
@@ -276,9 +279,12 @@ export class GatewayService {
 
   // ---- step 8–9: execute and confirm ----------------------------------------------------------------------
 
-  private async execute(executionId: string, invocationId: string, tool: ToolRow, input: Record<string, unknown>): Promise<ToolCallResponse> {
+  private async execute(execution: ExecutionRow, invocationId: string, tool: ToolRow, input: Record<string, unknown>): Promise<ToolCallResponse> {
+    const executionId = execution.id;
     const started = Date.now();
-    const exec = GLOBAL_TOOL_EXECUTORS[tool.key];
+    const exec = tool.key.startsWith("memory.")
+      ? (i: Record<string, unknown>) => this.memory.executeTool(tool.key, i, { agentId: execution.agentId, executionId })
+      : GLOBAL_TOOL_EXECUTORS[tool.key];
     let text: string | undefined;
     let failure: { code: string; message: string } | undefined;
     try {
