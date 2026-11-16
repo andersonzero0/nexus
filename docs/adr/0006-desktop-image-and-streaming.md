@@ -1,0 +1,40 @@
+# ADR-0006: Desktop image, Selkies WebSocket streaming behind the control-plane proxy, Chromium sandbox decision, licensing
+
+- **Status**: Accepted (2026-11-16)
+- **Source**: research R7, R9; Spikes S2 (`apps/control-plane/spikes/s2-selkies-proxy/RESULT.md`), S3
+  (`images/desktop-linux/spikes/s3-cdp/RESULT.md`), S4 (`apps/environment-runtime/spikes/s4-isolation/RESULT.md`);
+  constitution Principles II, III, VIII
+
+## Context
+Environments are Linux desktop containers the user can watch and take over live (FR-044..FR-051) while agents act in them.
+The browser must never reach a container directly, secrets must not reach the browser, and containers must not reach NEXUS.
+
+## Decision
+1. **Image**: `images/desktop-linux` builds `FROM ghcr.io/linuxserver/baseimage-selkies:debiantrixie@sha256:8ec2ec5f…` (tag **and**
+   digest; Debian 13; ≈3.7 GB base, ≈4.4 GB with XFCE + Chromium + xdotool + ImageMagick) and adds the env-agent (R8).
+2. **Streaming**: Selkies **WebSocket mode** (nginx :3000 → `/api/websockets`), WebRTC unused. The control plane reverse-proxies
+   `/api/environments/:id/stream/{view|control}/**` (HTTP + WS upgrade), authenticating the user by session cookie and
+   injecting the container's basic-auth password; the browser never holds it (S2 #1,#2).
+3. **Roles**: Selkies **secure mode** (`SELKIES_MASTER_TOKEN`, per-environment, encrypted at rest). The control plane
+   provisions `POST /api/tokens` with a viewer token and, only while the user has taken control, a controller token; the
+   proxy chooses the token by path and ignores browser-supplied ones (S2 #3–#5). Master token travels in
+   `Selkies-Authorization` because `Authorization` carries basic auth.
+4. **Rate limit**: the proxy spaces Selkies handshakes per environment (≥ 2 s) and the monitor backs off on close `4029` (S2).
+5. **On-demand streaming**: no client → no encoding (CPU ≈ 0.6 % idle, S2 #6). Agent-side visuals use action-linked screenshots.
+6. **Quality** `low|balanced|high`: container start defaults (`SELKIES_FRAMERATE`/CRF) if the stock Selkies client is
+   embedded; client `SETTINGS` if NEXUS ships its own thin client (S2 #7).
+7. **Chromium sandbox**: **`--no-sandbox` inside the hardened container** (S3: sandboxed Chromium cannot start under
+   `CapDrop ALL` + `no-new-privileges`; `CAP_SYS_ADMIN` rejected). CDP bound to container loopback, exposed only via the
+   authenticated env-agent proxy. Residual risk documented; containment = container boundary + S4.
+8. **Isolation**: own `nexus-env-<id>` bridge, no published ports/socket/host mounts (S4 PASS). The one gap — host services
+   on `0.0.0.0` reachable via the gateway — is closed by an opt-in `DOCKER-USER` rule installed by setup; `nexus doctor`
+   warns without it.
+9. **Licensing**: Selkies is MPL-2.0; linuxserver base scripts GPL-3.0. NEXUS uses the base unmodified and publishes its
+   Dockerfile; distributing a **built** image carries GPL source-offer duties for those parts. Default distribution is
+   "build locally from the Dockerfile" (`pnpm images:build desktop-linux`), not shipping the image.
+
+## Consequences
+- Disk: ≈ 4.4 GB per host for the image plus a `/config` volume per environment; `nexus doctor` checks free space.
+- Memory: a running desktop idles ≈ 390 MiB, template minimum stays 2 GB.
+- If Selkies changes secure-mode semantics, fallback is two basic-auth credentials chosen by the proxy (R7).
+- `--no-sandbox` is revisited when a base image/kernel combination supports Chromium's sandbox under `CapDrop ALL`.
