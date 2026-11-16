@@ -26,7 +26,7 @@ function AddProviderDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [acknowledged, setAcknowledged] = useState(false);
   const { control, handleSubmit, watch, register, reset } = useForm<ProviderCreate>({
     resolver: zodResolver(ProviderCreateSchema),
-    defaultValues: { kind: KINDS[0] ?? "anthropic", label: "", baseUrl: "", secret: "" },
+    defaultValues: { kind: KINDS[0] ?? "anthropic", label: "" },
   });
   const kind = watch("kind");
   const baseUrl = watch("baseUrl") ?? "";
@@ -76,7 +76,7 @@ function AddProviderDialog({ open, onClose }: { open: boolean; onClose: () => vo
             control={control}
             name="baseUrl"
             render={({ field, fieldState }) => (
-              <TextField isRequired isInvalid={fieldState.invalid} name="baseUrl" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur}>
+              <TextField isRequired isInvalid={fieldState.invalid} name="baseUrl" value={field.value ?? ""} onChange={(v) => { field.onChange(v === "" ? undefined : v); }} onBlur={field.onBlur}>
                 <Label>Base URL</Label>
                 <Input placeholder="http://127.0.0.1:11434/v1" />
                 <FieldError>{fieldState.error?.message}</FieldError>
@@ -89,7 +89,7 @@ function AddProviderDialog({ open, onClose }: { open: boolean; onClose: () => vo
             control={control}
             name="secret"
             render={({ field, fieldState }) => (
-              <TextField isRequired={spec?.secretRequired ?? false} isInvalid={fieldState.invalid} name="secret" type="password" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur}>
+              <TextField isRequired={spec?.secretRequired ?? false} isInvalid={fieldState.invalid} name="secret" type="password" value={field.value ?? ""} onChange={(v) => { field.onChange(v === "" ? undefined : v); }} onBlur={field.onBlur}>
                 <Label>API key (write-only)</Label>
                 <Input autoComplete="off" />
                 <FieldError>{fieldState.error?.message}</FieldError>

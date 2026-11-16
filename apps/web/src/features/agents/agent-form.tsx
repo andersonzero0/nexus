@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
-import { AgentCreateSchema, type Agent } from "@nexus/contracts";
+import { AgentCreateSchema, LimitsSchema, ModelSettingsSchema, type Agent } from "@nexus/contracts";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { ErrorState, LoadingState } from "../../shared/ui/states";
@@ -15,13 +15,22 @@ const selectCls = "rounded-[var(--nx-radius-md)] border border-separator bg-back
 const defaults = (agent?: Agent): FormIn =>
   agent
     ? { name: agent.name, description: agent.description, instructions: agent.instructions, providerCredentialId: agent.providerCredentialId, modelId: agent.modelId, modelSettings: agent.modelSettings, memoryMode: agent.memoryMode, limits: agent.limits, toolKeys: agent.toolKeys }
-    : { name: "", description: "", instructions: "", providerCredentialId: null, modelId: null, memoryMode: "none", toolKeys: [] };
+    : { name: "", description: "", instructions: "", providerCredentialId: null, modelId: null, modelSettings: ModelSettingsSchema.parse({}), memoryMode: "none", limits: LimitsSchema.parse({}), toolKeys: [] };
+
+function flattenErrors(errors: object, prefix = ""): string[] {
+  return Object.entries(errors).flatMap(([key, value]) => {
+    const v = value as { message?: unknown } | undefined;
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (v && typeof v.message === "string") return [`${path}: ${v.message}`];
+    return v && typeof v === "object" ? flattenErrors(v, path) : [];
+  });
+}
 
 export function AgentForm({ agent, onDone }: { agent?: Agent | undefined; onDone: () => void }) {
   const save = useSaveAgent();
   const providers = useProviders();
   const tools = useTools();
-  const { control, handleSubmit, register, watch } = useForm<FormIn, unknown, FormOut>({ resolver: zodResolver(AgentCreateSchema), defaultValues: defaults(agent) });
+  const { control, handleSubmit, register, watch, formState } = useForm<FormIn, unknown, FormOut>({ resolver: zodResolver(AgentCreateSchema), defaultValues: defaults(agent) });
   const providerId = watch("providerCredentialId");
   const models = useProviderModels(providerId);
   const memoryMode = watch("memoryMode");
@@ -113,6 +122,14 @@ export function AgentForm({ agent, onDone }: { agent?: Agent | undefined; onDone
           ) : null,
         )}
       </fieldset>
+      {Object.keys(formState.errors).length > 0 ? (
+        <div role="alert" className="rounded-[var(--nx-radius-md)] border border-danger p-3 text-sm">
+          <p className="font-medium">Fix these fields before saving:</p>
+          <ul className="list-disc pl-5">
+            {flattenErrors(formState.errors).map((m) => <li key={m}>{m}</li>)}
+          </ul>
+        </div>
+      ) : null}
       {save.isError ? <ErrorState error={save.error} title="Could not save agent" /> : null}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onPress={onDone}>Cancel</Button>

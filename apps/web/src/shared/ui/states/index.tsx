@@ -18,7 +18,9 @@ export function LoadingState({ label = "Loading…", skeleton = false }: { label
           <Skeleton className="h-4 w-4/5 rounded-lg" />
         </div>
       ) : (
-        <Spinner size="md" aria-hidden="true" />
+        <span aria-hidden="true">
+          <Spinner size="md" />
+        </span>
       )}
       <span>{label}</span>
     </div>

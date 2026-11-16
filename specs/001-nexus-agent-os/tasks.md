@@ -151,7 +151,7 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 - [X] T071 [P] [US1] Integration test for the StepLoop with the scripted provider against the real control plane + Postgres + Redis: claim → steps → tool calls → finish; provider retries reported via `/retry` with at most 3 retries after the initial request and 1 s → 2 s → 4 s backoff; transcript checkpoint conflict `409 VERSION_CONFLICT`, in `apps/agent-runtime/test/integration/step-loop.test.ts`
 - [X] T072 [P] [US1] Integration test for cancellation latency (no new agent action starts > 5 s after cancel; in-flight model request aborted ≤ 1 s) in `apps/agent-runtime/test/integration/cancel.test.ts` (SC-008)
 - [X] T073 [P] [US1] Security test that the internal API exposes no route reading or modifying grants, approval policies, agent config, credentials, environments, or resources (route allowlist), and that the execution token is bound to one execution + runner and revoked at terminal state, in `tests/security/internal-api-allowlist.test.ts`
-- [ ] T074 [P] [US1] E2E (Playwright + axe) for V1: add provider → create agent → run task → live timeline → cancel → delete credential → `PROVIDER_CREDENTIAL_MISSING`, in `tests/e2e/us1-agent-run.spec.ts`
+- [X] T074 [P] [US1] E2E (Playwright + axe) for V1: add provider → create agent → run task → live timeline → cancel → delete credential → `PROVIDER_CREDENTIAL_MISSING`, in `tests/e2e/us1-agent-run.spec.ts`
 
 ### Contracts (US1)
 

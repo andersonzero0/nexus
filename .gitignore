@@ -13,3 +13,4 @@ coverage/
 .idea/
 test-results/
 playwright-report/
+tests/e2e/.data/

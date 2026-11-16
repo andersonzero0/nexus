@@ -28,11 +28,12 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
   );
 }
 
+// Text stays at foreground colour (AA contrast on any theme); the tone is carried by the border and the label itself.
 const CHIP_TONES = {
-  success: "bg-success/15 text-success",
-  danger: "bg-danger/15 text-danger",
-  warning: "bg-warning/15 text-warning",
-  neutral: "bg-default text-foreground",
+  success: "border border-success text-foreground",
+  danger: "border border-danger text-foreground",
+  warning: "border border-warning text-foreground",
+  neutral: "border border-separator text-foreground",
 } as const;
 
 /** Status chip: colour is never the only signal — the text label always carries the meaning. */

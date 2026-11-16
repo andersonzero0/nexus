@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     host: "127.0.0.1",
-    port: 7700,
+    port: Number(process.env["NEXUS_WEB_PORT"] ?? "7700"),
     strictPort: true,
     proxy: {
       "/api": { target: controlPlane, changeOrigin: false, ws: true },

@@ -56,7 +56,6 @@ export function useExecutionLive(executionId: string): void {
   const ws = useWs();
   const qc = useQueryClient();
   useEffect(() => {
-    ws.connect();
     return ws.subscribe(`execution:${executionId}`, (event) => { applyExecutionEvent(qc, executionId, event); });
   }, [ws, qc, executionId]);
 }
@@ -66,7 +65,6 @@ export function useExecutionsListLive(): void {
   const ws = useWs();
   const qc = useQueryClient();
   useEffect(() => {
-    ws.connect();
     return ws.subscribe("executions", () => { void qc.invalidateQueries({ queryKey: executionKeys.list }); });
   }, [ws, qc]);
 }

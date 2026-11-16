@@ -17,7 +17,7 @@
     "test:contracts": "turbo run test:contracts",
     "test:security": "vitest run --config vitest.root.config.ts tests/security",
     "test:secrets": "vitest run --config vitest.root.config.ts tests/security -t canary",
-    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
+    "test:e2e": "node tests/e2e/prepare.ts && playwright test --config tests/e2e/playwright.config.ts",
     "test:perf": "vitest run --config vitest.root.config.ts tests/perf",
     "db:migrate": "pnpm --filter @nexus/control-plane db:migrate",
     "images:build": "bash images/desktop-linux/build.sh",
@@ -26,11 +26,13 @@
     "infra:down": "docker compose --env-file .env -f deploy/compose.yaml down"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@nexus/contracts": "workspace:*",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^24.0.0",
     "dependency-cruiser": "^18.0.0",
     "turbo": "^2.5.0",
     "typescript": "^5.9.0",
-    "vitest": "^3.2.0",
-    "@nexus/contracts": "workspace:*"
+    "vitest": "^3.2.0"
   }
 }

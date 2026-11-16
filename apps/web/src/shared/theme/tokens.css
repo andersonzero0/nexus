@@ -104,3 +104,10 @@ body {
 .nx-skip-link:focus {
   top: var(--nx-space-2);
 }
+
+/* WCAG AA contrast (FR-063): HeroUI's default light muted text (4.43:1) and accent button (3.58:1) fall short. */
+:root:not(.dark):not([data-theme="dark"]) {
+  --muted: #52525b;
+  --accent: #0a5bc2;
+  --accent-foreground: #ffffff;
+}
