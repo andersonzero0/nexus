@@ -11,6 +11,6 @@ import { RealtimeService } from "./realtime.service.js";
     BackfillService,
     RealtimeService,
   ],
-  exports: [RealtimeService, BackfillService],
+  exports: [RealtimeService, BackfillService, EXECUTION_EVENT_SOURCE],
 })
 export class RealtimeModule {}

@@ -1,0 +1,411 @@
+import { Inject, Injectable } from "@nestjs/common";
+import type {
+  Activity,
+  ClaimBundle,
+  ClaimRequest,
+  ExecutionError,
+  ExecutionState,
+  FinishRequest,
+  HeartbeatResponse,
+  RetryReport,
+  RuntimeEvent,
+  StepCompletion,
+  StepCompletionResponse,
+  StepStartRequest,
+  TranscriptAppend,
+  TranscriptEntry,
+} from "@nexus/contracts";
+import { ModelSettingsSchema } from "@nexus/contracts";
+import { estimateCostUsd, evaluateLimits, isTerminal, remainingLimits, transition, uuidv7 } from "@nexus/domain";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { NexusError, fromDomain, notFound } from "../../common/errors.js";
+import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
+import { DATABASE, type Database, type Tx } from "../../infra/db/client.js";
+import { agents, executionSteps, executions, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
+import { RedactionService } from "../../infra/redaction/redaction.module.js";
+import { ToolResolutionService } from "../agents/tool-resolution.service.js";
+import { ModelCatalogService } from "../providers/model-catalog.service.js";
+import { ProvidersService } from "../providers/providers.service.js";
+import { EventWriterService, type TxContext } from "./event-writer.service.js";
+import { mintExecutionToken, tokenMatches } from "./execution-token.js";
+import type { ExecutionRow } from "./execution-mapper.js";
+
+export const LEASE_TTL_S = 15;
+type Actor = "user" | "platform" | "runtime" | "agent";
+
+const DEFAULT_ACTIVITY: Record<ExecutionState, Activity> = {
+  queued: "idle",
+  initializing: "idle",
+  running: "thinking",
+  waiting_for_approval: "waiting_for_approval",
+  paused: "idle",
+  completed: "finished",
+  failed: "finished",
+  cancelled: "finished",
+  interrupted: "finished",
+};
+
+export interface StateChange {
+  readonly to: ExecutionState;
+  readonly actor: Actor;
+  readonly reason?: string;
+  readonly activity?: Activity;
+  readonly result?: string;
+  readonly error?: ExecutionError;
+}
+
+/**
+ * Owns every execution state change and every runtime-facing operation (T101). Each public method is one
+ * transaction: the row is locked, the domain state machine validates the move, and the matching events are written
+ * in the same transaction (Principle VI).
+ */
+@Injectable()
+export class LifecycleService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(EventWriterService) private readonly events: EventWriterService,
+    @Inject(ProvidersService) private readonly providers: ProvidersService,
+    @Inject(ModelCatalogService) private readonly catalog: ModelCatalogService,
+    @Inject(ToolResolutionService) private readonly toolResolution: ToolResolutionService,
+    @Inject(RedactionService) private readonly redaction: RedactionService,
+    @Inject(BLOB_STORE) private readonly blobs: BlobStore,
+  ) {}
+
+  // ---- primitives -------------------------------------------------------------------------------------------
+
+  async lock(tx: Tx, id: string): Promise<ExecutionRow> {
+    const row = (await tx.select().from(executions).where(eq(executions.id, id)).for("update").limit(1))[0];
+    if (!row) throw notFound("Execution");
+    return row;
+  }
+
+  /** Validates, persists and announces a state change. Terminal states revoke the execution token and runner lease. */
+  async applyState(ctx: TxContext, row: ExecutionRow, change: StateChange): Promise<ExecutionRow> {
+    let rec;
+    try {
+      rec = transition(row.state as ExecutionState, change.to, change.reason);
+    } catch (e) {
+      throw e instanceof Error && e.name === "DomainError" ? fromDomain(e as never) : e;
+    }
+    const now = new Date();
+    const terminal = isTerminal(change.to);
+    const activity = change.activity ?? DEFAULT_ACTIVITY[change.to];
+    const set: Partial<typeof executions.$inferInsert> = {
+      state: change.to,
+      stateReason: change.reason ?? null,
+      activity,
+    };
+    if (row.startedAt === null && change.to !== "queued" && change.to !== "cancelled") set.startedAt = now;
+    if (terminal) {
+      set.endedAt = now;
+      set.executionTokenHash = null;
+      set.runnerLeaseExpiresAt = null;
+      if (change.result !== undefined) set.result = this.redaction.redact(change.result);
+      if (change.error) set.error = this.redaction.redactJson(change.error);
+    }
+    const [updated] = await ctx.tx.update(executions).set(set).where(eq(executions.id, row.id)).returning();
+    await ctx.emit(row.id, {
+      type: "execution.state_changed",
+      actor: change.actor,
+      payload: { from: rec.from, to: rec.to, ...(rec.reason ? { reason: rec.reason } : {}), activity },
+    });
+    if (terminal) await this.onTerminal(ctx, updated as ExecutionRow);
+    return updated as ExecutionRow;
+  }
+
+  private async onTerminal(ctx: TxContext, row: ExecutionRow): Promise<void> {
+    // Calls that never completed must not stay "open" in history.
+    await ctx.tx
+      .update(toolInvocations)
+      .set({ status: "cancelled", endedAt: new Date() })
+      .where(and(eq(toolInvocations.executionId, row.id), inArray(toolInvocations.status, ["requested", "held", "awaiting_approval"])));
+    await ctx.tx.update(executionSteps).set({ status: row.state === "completed" ? "completed" : "cancelled", endedAt: new Date() }).where(and(eq(executionSteps.executionId, row.id), eq(executionSteps.status, "running")));
+    this.providers.releaseExecutionSecrets(row.id);
+  }
+
+  async setActivity(ctx: TxContext, row: ExecutionRow, activity: Activity, actor: Actor): Promise<ExecutionRow> {
+    if (row.activity === activity) return row;
+    const [updated] = await ctx.tx.update(executions).set({ activity }).where(eq(executions.id, row.id)).returning();
+    await ctx.emit(row.id, { type: "execution.activity_changed", actor, payload: { activity } });
+    return updated as ExecutionRow;
+  }
+
+  async failExecution(ctx: TxContext, row: ExecutionRow, error: ExecutionError, actor: Actor = "platform"): Promise<ExecutionRow> {
+    const failed = await this.applyState(ctx, row, { to: "failed", actor, reason: error.code, error });
+    await ctx.emit(row.id, {
+      type: "execution.error",
+      actor,
+      payload: { code: error.code, message: this.redaction.redact(error.message), ...(error.stepId ? { stepId: error.stepId } : {}), ...(error.toolInvocationId ? { toolInvocationId: error.toolInvocationId } : {}) },
+    });
+    return failed;
+  }
+
+  // ---- authentication ---------------------------------------------------------------------------------------
+
+  /** Checks the per-execution bearer token. Revoked (null hash) at terminal state, rotated on each claim. */
+  async authenticate(executionId: string, token: string | undefined): Promise<ExecutionRow> {
+    const row = (await this.db.select().from(executions).where(eq(executions.id, executionId)).limit(1))[0];
+    if (!row || !token || !tokenMatches(token, row.executionTokenHash) || isTerminal(row.state as ExecutionState)) {
+      throw new NexusError("UNAUTHENTICATED", "Invalid or revoked execution token");
+    }
+    return row;
+  }
+
+  private assertRunner(row: ExecutionRow, runnerId: string | undefined): void {
+    if (runnerId !== undefined && row.runnerId !== runnerId) throw new NexusError("NOT_CLAIMABLE", "The execution is held by another runner");
+  }
+
+  // ---- claim ------------------------------------------------------------------------------------------------
+
+  async claim(executionId: string, req: ClaimRequest): Promise<ClaimBundle> {
+    const outcome = await this.events.run(async (ctx) => {
+      let row = await this.lock(ctx.tx, executionId).catch(() => {
+        throw new NexusError("NOT_CLAIMABLE", "Execution not found or not claimable");
+      });
+      const now = new Date();
+      const leaseLive = row.runnerLeaseExpiresAt !== null && row.runnerLeaseExpiresAt > now;
+      if (req.jobKind === "start" ? row.state !== "queued" : row.state !== "running" || leaseLive) {
+        throw new NexusError("NOT_CLAIMABLE", `Execution is ${row.state} and cannot be claimed as ${req.jobKind}`);
+      }
+      const { token, hash } = mintExecutionToken();
+      if (req.jobKind === "start") row = await this.applyState(ctx, row, { to: "initializing", actor: "platform", reason: "claimed by runner" });
+      const [claimed] = await ctx.tx
+        .update(executions)
+        .set({ runnerId: req.runnerId, runnerLeaseExpiresAt: new Date(now.getTime() + LEASE_TTL_S * 1000), executionTokenHash: hash })
+        .where(eq(executions.id, executionId))
+        .returning();
+      row = claimed as ExecutionRow;
+
+      const agent = (await ctx.tx.select().from(agents).where(eq(agents.id, row.agentId)).limit(1))[0];
+      const credentialId = row.agentSnapshot.providerCredentialId;
+      const modelId = row.agentSnapshot.modelId;
+      if (!agent || !credentialId || !modelId) {
+        await this.failExecution(ctx, row, { code: "PROVIDER_CREDENTIAL_MISSING", message: "The agent has no provider credential or model" });
+        return { failed: "PROVIDER_CREDENTIAL_MISSING" as const };
+      }
+      let decrypted;
+      try {
+        decrypted = await this.providers.decryptForExecution(credentialId, { executionId, agentId: agent.id, ownerId: row.ownerId });
+      } catch {
+        await this.failExecution(ctx, row, { code: "PROVIDER_CREDENTIAL_MISSING", message: "The provider credential no longer exists" });
+        return { failed: "PROVIDER_CREDENTIAL_MISSING" as const };
+      }
+      const resolved = await this.toolResolution.resolveForAgent(agent.id, agent.memoryMode as "none" | "persistent", row.resourceScope, ctx.tx);
+      const transcript = await ctx.tx.select().from(transcriptEntries).where(eq(transcriptEntries.executionId, executionId)).orderBy(asc(transcriptEntries.version));
+      const settings = (await ctx.tx.select().from(userSettings).where(eq(userSettings.ownerId, row.ownerId)).limit(1))[0];
+      const bundle: ClaimBundle = {
+        execution: { id: row.id, task: row.task, limits: row.limits, transcriptVersion: row.transcriptVersion },
+        agent: { id: agent.id, name: agent.name, instructions: agent.instructions, memoryItems: [] },
+        model: {
+          providerKind: decrypted.kind,
+          ...(decrypted.baseUrl ? { baseUrl: decrypted.baseUrl } : {}),
+          ...(decrypted.apiKey ? { apiKey: decrypted.apiKey } : {}),
+          modelId,
+          settings: ModelSettingsSchema.parse(agent.modelSettings),
+          captureEnabled: settings?.modelCaptureEnabled ?? true,
+        },
+        tools: resolved.filter((r) => r.usable).map((r) => ({ key: r.tool.key, description: r.tool.description, inputSchema: r.tool.inputSchema, kind: r.tool.kind as "global" | "resource" | "mcp" })),
+        transcript: transcript.map((t) => ({ role: t.role as TranscriptEntry["role"], content: t.content })),
+        executionToken: token,
+        leaseTtlS: LEASE_TTL_S,
+      };
+      return { bundle };
+    });
+    if ("failed" in outcome) throw new NexusError(outcome.failed, "The execution could not start: the agent's provider credential is missing");
+    return outcome.bundle;
+  }
+
+  // ---- heartbeat --------------------------------------------------------------------------------------------
+
+  async heartbeat(row: ExecutionRow, runnerId: string): Promise<HeartbeatResponse> {
+    this.assertRunner(row, runnerId);
+    const expires = new Date(Date.now() + LEASE_TTL_S * 1000);
+    const fresh = (await this.db.update(executions).set({ runnerLeaseExpiresAt: expires }).where(eq(executions.id, row.id)).returning())[0] ?? row;
+    const rem = remainingLimits({ limits: fresh.limits, stepsCompleted: fresh.stepCount, startedAt: fresh.startedAt ?? fresh.createdAt, now: new Date(), spendUsd: fresh.usage.estCostUsd ?? 0 });
+    return {
+      leaseExpiresAt: expires.toISOString(),
+      controls: { cancel: fresh.cancelRequestedAt !== null, pause: fresh.pauseRequestedAt !== null },
+      limits: { stepsLeft: rem.stepsLeft, secondsLeft: rem.secondsLeft, spendLeftUsd: rem.spendLeftUsd },
+    };
+  }
+
+  // ---- steps ------------------------------------------------------------------------------------------------
+
+  async startStep(executionId: string, runnerId: string | undefined, req: StepStartRequest): Promise<{ stepId: string }> {
+    const out = await this.events.run(async (ctx): Promise<{ stepId: string } | { limit: string }> => {
+      let row = await this.lock(ctx.tx, executionId);
+      this.assertRunner(row, runnerId);
+      if (row.state !== "initializing" && row.state !== "running") throw new NexusError("INVALID_TRANSITION", `Execution is ${row.state}; no new step can start`);
+      if (row.cancelRequestedAt) throw new NexusError("INVALID_TRANSITION", "Cancellation was requested; no new step can start");
+      const existing = (await ctx.tx.select().from(executionSteps).where(and(eq(executionSteps.executionId, executionId), eq(executionSteps.index, req.index))).limit(1))[0];
+      if (existing) return { stepId: existing.id };
+      const hit = evaluateLimits({ limits: row.limits, stepsCompleted: row.stepCount, startedAt: row.startedAt ?? row.createdAt, now: new Date(), spendUsd: row.usage.estCostUsd ?? 0 });
+      if (hit) {
+        await ctx.emit(executionId, { type: "limit.reached", actor: "platform", payload: { limit: hit.limit, value: hit.value } });
+        await this.failExecution(ctx, row, { code: "LIMIT_REACHED", message: `Limit reached: ${hit.limit} (${String(hit.value)})` });
+        // returned (not thrown) so the failure commits; the caller turns it into 409 LIMIT_REACHED
+        return { limit: hit.limit };
+      }
+      if (row.state === "initializing") row = await this.applyState(ctx, row, { to: "running", actor: "platform" });
+      const stepId = uuidv7();
+      await ctx.tx.insert(executionSteps).values({ id: stepId, executionId, index: req.index, modelId: req.modelId, providerKind: row.agentSnapshot.providerKind ?? "unknown" });
+      await ctx.emit(executionId, { type: "step.started", actor: "runtime", stepId, payload: { index: req.index } });
+      await ctx.emit(executionId, { type: "model.call_started", actor: "runtime", stepId, payload: { modelId: req.modelId, provider: row.agentSnapshot.providerKind ?? "unknown" } });
+      await this.setActivity(ctx, row, "thinking", "platform");
+      return { stepId };
+    });
+    if ("limit" in out) throw new NexusError("LIMIT_REACHED", `Limit reached: ${out.limit}`);
+    return out;
+  }
+
+  async reportRetry(executionId: string, stepId: string, report: RetryReport): Promise<void> {
+    await this.events.run(async (ctx) => {
+      const row = await this.lock(ctx.tx, executionId);
+      const step = (await ctx.tx.select().from(executionSteps).where(and(eq(executionSteps.id, stepId), eq(executionSteps.executionId, executionId))).limit(1))[0];
+      if (!step) throw notFound("Step");
+      await ctx.tx.update(executionSteps).set({ retries: report.attempt }).where(eq(executionSteps.id, stepId));
+      await ctx.emit(row.id, { type: "model.retry_scheduled", actor: "runtime", stepId, payload: { attempt: report.attempt, delayMs: report.delayMs, error: report.error } });
+    });
+  }
+
+  async completeStep(executionId: string, stepId: string, c: StepCompletion): Promise<StepCompletionResponse> {
+    return this.events.run(async (ctx) => {
+      const row = await this.lock(ctx.tx, executionId);
+      const step = (await ctx.tx.select().from(executionSteps).where(and(eq(executionSteps.id, stepId), eq(executionSteps.executionId, executionId))).limit(1))[0];
+      if (!step) throw notFound("Step");
+      if (step.status !== "running") throw new NexusError("INVALID_TRANSITION", "The step is already finished");
+
+      const credId = row.agentSnapshot.providerCredentialId;
+      const entry = credId ? await this.catalog.find(credId, c.modelIdUsed, ctx.tx) : undefined;
+      const cost = entry
+        ? estimateCostUsd(c.usage, {
+            inputPerMTok: entry.priceInputPerMtok === null ? null : Number(entry.priceInputPerMtok),
+            outputPerMTok: entry.priceOutputPerMtok === null ? null : Number(entry.priceOutputPerMtok),
+            cacheReadPerMTok: entry.priceCacheReadPerMtok === null ? null : Number(entry.priceCacheReadPerMtok),
+            source: entry.priceSource as "published" | "user" | "none",
+          })
+        : null;
+
+      let captureBlobId: string | null = null;
+      const settings = (await ctx.tx.select().from(userSettings).where(eq(userSettings.ownerId, row.ownerId)).limit(1))[0];
+      if (c.capture && (settings?.modelCaptureEnabled ?? true)) {
+        const days = settings?.retentionModelCaptureDays ?? 30;
+        const blob = await this.blobs.put({
+          kind: "model_capture",
+          contentType: "application/json",
+          data: Buffer.from(JSON.stringify(this.redaction.redactJson({ request: c.capture.request, response: c.capture.response, usage: c.usage, estCostUsd: cost }))),
+          deleteAfter: new Date(Date.now() + days * 86_400_000),
+        });
+        captureBlobId = blob.id;
+      }
+
+      await ctx.tx
+        .update(executionSteps)
+        .set({
+          status: c.stopReason === "error" ? "failed" : "completed",
+          stopReason: c.stopReason,
+          modelId: c.modelIdUsed,
+          usage: c.usage,
+          estCostUsd: cost === null ? null : String(cost),
+          endedAt: new Date(),
+          captureBlobId,
+        })
+        .where(eq(executionSteps.id, stepId));
+
+      const prev = row.usage;
+      const usage = {
+        inputTokens: prev.inputTokens + c.usage.inputTokens,
+        outputTokens: prev.outputTokens + c.usage.outputTokens,
+        cacheReadTokens: (prev.cacheReadTokens ?? 0) + (c.usage.cacheReadTokens ?? 0),
+        estCostUsd: cost === null ? prev.estCostUsd : (prev.estCostUsd ?? 0) + cost,
+      };
+      const [updated] = await ctx.tx.update(executions).set({ usage, stepCount: row.stepCount + 1 }).where(eq(executions.id, executionId)).returning();
+      let fresh = updated as ExecutionRow;
+
+      await ctx.emit(executionId, {
+        type: "model.call_completed",
+        actor: "runtime",
+        stepId,
+        payload: { modelId: c.modelIdUsed, stopReason: c.stopReason, usage: c.usage, estCostUsd: cost, captureAvailable: captureBlobId !== null },
+      });
+      if (c.stopReason === "refusal") {
+        await ctx.emit(executionId, {
+          type: "model.refused",
+          actor: "runtime",
+          stepId,
+          payload: { modelId: c.modelIdUsed, ...(c.refusal?.category ? { category: c.refusal.category } : {}), ...(c.modelIdUsed !== step.modelId ? { fallbackModelId: c.modelIdUsed } : {}) },
+        });
+      }
+
+      const response: StepCompletionResponse = { estCostUsd: cost };
+      // Limits matter only when the run would continue (a final answer is never discarded).
+      if (c.stopReason === "tool_use" && !isTerminal(fresh.state as ExecutionState)) {
+        const hit = evaluateLimits({ limits: fresh.limits, stepsCompleted: fresh.stepCount, startedAt: fresh.startedAt ?? fresh.createdAt, now: new Date(), spendUsd: fresh.usage.estCostUsd ?? 0 });
+        if (hit) {
+          await ctx.emit(executionId, { type: "limit.reached", actor: "platform", payload: { limit: hit.limit, value: hit.value } });
+          fresh = await this.failExecution(ctx, fresh, { code: "LIMIT_REACHED", message: `Limit reached: ${hit.limit} (${String(hit.value)})`, stepId });
+          response.limitReached = hit.limit;
+        }
+      }
+      return response;
+    });
+  }
+
+  // ---- transcript & events ----------------------------------------------------------------------------------
+
+  async appendTranscript(executionId: string, req: TranscriptAppend): Promise<{ version: number }> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.lock(tx, executionId);
+      if (row.transcriptVersion !== req.expectedVersion) {
+        throw new NexusError("VERSION_CONFLICT", "Transcript version mismatch", { context: { currentVersion: row.transcriptVersion } });
+      }
+      let v = row.transcriptVersion;
+      for (const e of req.entries) {
+        v += 1;
+        await tx.insert(transcriptEntries).values({ executionId, version: v, role: e.role, content: this.redaction.redactJson(e.content) });
+      }
+      await tx.update(executions).set({ transcriptVersion: v }).where(eq(executions.id, executionId));
+      return { version: v };
+    });
+  }
+
+  async runtimeEvents(executionId: string, runnerId: string | undefined, events: readonly RuntimeEvent[]): Promise<void> {
+    await this.events.run(async (ctx) => {
+      let row = await this.lock(ctx.tx, executionId);
+      this.assertRunner(row, runnerId);
+      for (const ev of events) {
+        if (ev.type === "agent.message") await ctx.emit(executionId, { type: "agent.message", actor: "agent", payload: { text: ev.payload.text } });
+        else row = await this.setActivity(ctx, row, ev.payload.activity, "runtime");
+      }
+    });
+  }
+
+  // ---- finish -----------------------------------------------------------------------------------------------
+
+  async finish(executionId: string, runnerId: string | undefined, req: FinishRequest): Promise<void> {
+    await this.events.run(async (ctx) => {
+      const row = await this.lock(ctx.tx, executionId);
+      this.assertRunner(row, runnerId);
+      switch (req.outcome) {
+        case "completed": {
+          const done = await this.applyState(ctx, row, { to: "completed", actor: "runtime", result: req.result });
+          await ctx.emit(executionId, { type: "execution.result", actor: "agent", payload: { result: done.result ?? "" } });
+          return;
+        }
+        case "failed":
+          await this.failExecution(ctx, row, { code: req.error.code, message: req.error.message, ...(req.error.provider ? { provider: req.error.provider } : {}) }, "runtime");
+          return;
+        case "cancelled":
+          await this.applyState(ctx, row, { to: "cancelled", actor: "runtime", reason: "cancelled by user request" });
+          return;
+        case "suspended": {
+          const to: ExecutionState = req.reason === "paused" ? "paused" : "waiting_for_approval";
+          if (req.reason === "held") return;
+          await this.applyState(ctx, row, { to, actor: "runtime", reason: req.reason });
+          await ctx.tx.update(executions).set({ runnerId: null, runnerLeaseExpiresAt: null, executionTokenHash: null }).where(eq(executions.id, executionId));
+          return;
+        }
+      }
+    });
+  }
+}

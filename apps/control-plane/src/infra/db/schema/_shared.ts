@@ -10,3 +10,10 @@ export const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 });
 
 export const tstz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+import { type AnyPgColumn } from "drizzle-orm/pg-core";
+import { sql, type SQL } from "drizzle-orm";
+
+/** `col IN ('a','b',…)` CHECK expression from a contract constant list (keeps DB and Zod enums in lockstep). */
+export const inList = (col: AnyPgColumn, values: readonly string[]): SQL =>
+  sql`${col} IN (${sql.join(values.map((v) => sql.raw(`'${v.replaceAll("'", "''")}'`)), sql.raw(","))})`;

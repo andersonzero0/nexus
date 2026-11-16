@@ -1,0 +1,103 @@
+import { z } from "zod";
+import { AgentAccessSchema, AgentCreateSchema, AgentDisableSchema, AgentPatchSchema, AgentSchema, AgentSummarySchema, ToolSummarySchema } from "./rest/agents.js";
+import { ProblemSchema, pageOf } from "./rest/common.js";
+import {
+  CancelResultSchema,
+  ExecutionDetailSchema,
+  ExecutionStepSchema,
+  ExecutionSubmitSchema,
+  ExecutionSubmittedSchema,
+  ExecutionSummarySchema,
+  ToolInvocationSchema,
+} from "./rest/executions.js";
+import {
+  ModelCatalogEntrySchema,
+  PricingPatchSchema,
+  ProviderCreateSchema,
+  ProviderCredentialSchema,
+  ProviderDeleteResultSchema,
+  ProviderPatchSchema,
+} from "./rest/providers.js";
+import { ExecutionEventSchema } from "./ws/events.js";
+
+export interface RestOperation {
+  readonly method: "get" | "post" | "patch" | "delete";
+  /** OpenAPI path template, relative to `/api`. */
+  readonly path: string;
+  readonly tag: string;
+  readonly summary: string;
+  readonly body?: z.ZodType;
+  readonly response?: { readonly status: number; readonly schema: z.ZodType };
+}
+
+const noContent = (status = 204): { readonly status: number; readonly schema: z.ZodType } => ({ status, schema: z.never() });
+
+/** The US1 REST surface (contracts/rest-api.md). Later stories append their operations here. */
+export const REST_OPERATIONS: readonly RestOperation[] = [
+  { method: "get", path: "/providers", tag: "providers", summary: "List provider credentials", response: { status: 200, schema: z.array(ProviderCredentialSchema) } },
+  { method: "post", path: "/providers", tag: "providers", summary: "Add a provider credential (write-only secret)", body: ProviderCreateSchema, response: { status: 201, schema: ProviderCredentialSchema } },
+  { method: "patch", path: "/providers/{id}", tag: "providers", summary: "Update a provider credential", body: ProviderPatchSchema, response: { status: 200, schema: ProviderCredentialSchema } },
+  { method: "delete", path: "/providers/{id}", tag: "providers", summary: "Delete a provider credential", response: { status: 200, schema: ProviderDeleteResultSchema } },
+  { method: "post", path: "/providers/{id}/verify", tag: "providers", summary: "Verify a provider credential", response: { status: 200, schema: ProviderCredentialSchema } },
+  { method: "get", path: "/providers/{id}/models", tag: "providers", summary: "List models (refresh=true re-queries the provider)", response: { status: 200, schema: z.array(ModelCatalogEntrySchema) } },
+  { method: "patch", path: "/providers/{id}/models/{modelId}/pricing", tag: "providers", summary: "Set model pricing", body: PricingPatchSchema, response: { status: 200, schema: ModelCatalogEntrySchema } },
+  { method: "get", path: "/tools", tag: "tools", summary: "Tool catalog", response: { status: 200, schema: z.array(ToolSummarySchema) } },
+  { method: "get", path: "/agents", tag: "agents", summary: "List agents", response: { status: 200, schema: z.array(AgentSummarySchema) } },
+  { method: "post", path: "/agents", tag: "agents", summary: "Create an agent", body: AgentCreateSchema, response: { status: 201, schema: AgentSchema } },
+  { method: "get", path: "/agents/{id}", tag: "agents", summary: "Get an agent", response: { status: 200, schema: AgentSchema } },
+  { method: "patch", path: "/agents/{id}", tag: "agents", summary: "Update an agent (ifVersion)", body: AgentPatchSchema, response: { status: 200, schema: AgentSchema } },
+  { method: "post", path: "/agents/{id}/enable", tag: "agents", summary: "Enable an agent", response: { status: 200, schema: AgentSchema } },
+  { method: "post", path: "/agents/{id}/disable", tag: "agents", summary: "Disable an agent", body: AgentDisableSchema, response: { status: 200, schema: AgentSchema } },
+  { method: "delete", path: "/agents/{id}", tag: "agents", summary: "Delete an agent", response: noContent() },
+  { method: "get", path: "/agents/{id}/access", tag: "agents", summary: "What this agent can access", response: { status: 200, schema: AgentAccessSchema } },
+  { method: "post", path: "/agents/{id}/executions", tag: "executions", summary: "Submit a task", body: ExecutionSubmitSchema, response: { status: 202, schema: ExecutionSubmittedSchema } },
+  { method: "get", path: "/executions", tag: "executions", summary: "List executions", response: { status: 200, schema: pageOf(ExecutionSummarySchema) } },
+  { method: "get", path: "/executions/{id}", tag: "executions", summary: "Execution detail", response: { status: 200, schema: ExecutionDetailSchema } },
+  { method: "get", path: "/executions/{id}/events", tag: "executions", summary: "Events after a sequence number (backfill)", response: { status: 200, schema: z.array(ExecutionEventSchema) } },
+  { method: "get", path: "/executions/{id}/steps", tag: "executions", summary: "Steps", response: { status: 200, schema: z.array(ExecutionStepSchema) } },
+  { method: "get", path: "/executions/{id}/tool-invocations", tag: "executions", summary: "Tool invocations", response: { status: 200, schema: z.array(ToolInvocationSchema) } },
+  { method: "post", path: "/executions/{id}/cancel", tag: "executions", summary: "Cancel an execution (idempotent)", response: { status: 202, schema: CancelResultSchema } },
+];
+
+type JsonSchemaDoc = Record<string, unknown>;
+
+const toJson = (schema: z.ZodType, io: "input" | "output"): JsonSchemaDoc => {
+  const doc = { ...(z.toJSONSchema(schema, { target: "draft-2020-12", io, unrepresentable: "any" }) as JsonSchemaDoc) };
+  delete doc["$schema"];
+  return doc;
+};
+
+/** OpenAPI 3.1 document generated from the Zod contracts (served at `/api/openapi.json`). */
+export function buildOpenApi(version = "0.0.0"): Record<string, unknown> {
+  const paths: Record<string, Record<string, unknown>> = {};
+  for (const op of REST_OPERATIONS) {
+    const params = [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } }));
+    const responses: Record<string, unknown> = {
+      "401": { description: "UNAUTHENTICATED", content: { "application/problem+json": { schema: toJson(ProblemSchema, "output") } } },
+      "400": { description: "VALIDATION_FAILED", content: { "application/problem+json": { schema: toJson(ProblemSchema, "output") } } },
+    };
+    if (op.response) {
+      responses[String(op.response.status)] =
+        op.response.status === 204 ? { description: "No content" } : { description: "OK", content: { "application/json": { schema: toJson(op.response.schema, "output") } } };
+    }
+    (paths[op.path] ??= {})[op.method] = {
+      tags: [op.tag],
+      summary: op.summary,
+      ...(params.length > 0 ? { parameters: params } : {}),
+      ...(op.body ? { requestBody: { required: true, content: { "application/json": { schema: toJson(op.body, "input") } } } } : {}),
+      responses,
+    };
+  }
+  return {
+    openapi: "3.1.0",
+    info: { title: "NEXUS control plane API", version },
+    servers: [{ url: "/api" }],
+    paths,
+  };
+}
+
+/** JSON Schema (draft 2020-12) of an operation's success response — used by contract tests to validate real responses. */
+export function responseJsonSchema(method: RestOperation["method"], path: string): JsonSchemaDoc | undefined {
+  const op = REST_OPERATIONS.find((o) => o.method === method && o.path === path);
+  return op?.response && op.response.status !== 204 ? toJson(op.response.schema, "output") : undefined;
+}

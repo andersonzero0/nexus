@@ -2,3 +2,8 @@ export * from "./_shared.js";
 export * from "./identity.js";
 export * from "./audit.js";
 export * from "./blobs.js";
+export * from "./providers.js";
+export * from "./agents.js";
+export * from "./resources.js";
+export * from "./permissions.js";
+export * from "./executions.js";

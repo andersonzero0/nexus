@@ -2,6 +2,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Inject,
 import { PROBLEM_CONTENT_TYPE, type ErrorCode, type Problem } from "@nexus/contracts";
 import type { Response } from "express";
 import { RedactionService } from "../infra/redaction/redaction.module.js";
+import { DomainError } from "@nexus/domain";
 import { NexusError } from "./errors.js";
 
 const TITLES: Partial<Record<number, string>> = {
@@ -25,7 +26,8 @@ export class ProblemJsonFilter implements ExceptionFilter {
     res.status(problem.status).type(PROBLEM_CONTENT_TYPE).send(JSON.stringify(this.redaction.redactJson(problem)));
   }
 
-  private toProblem(e: unknown): { problem: Problem; headers: Record<string, string> } {
+  private toProblem(raw: unknown): { problem: Problem; headers: Record<string, string> } {
+    const e = raw instanceof DomainError ? new NexusError(raw.code, raw.message, raw.context ? { context: raw.context } : {}) : raw;
     if (e instanceof NexusError) {
       const problem: Problem = {
         type: `urn:nexus:error:${e.code.toLowerCase()}`,

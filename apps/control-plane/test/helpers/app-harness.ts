@@ -1,9 +1,12 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import { TestApiClient, startPostgres, type TestPostgres } from "@nexus/testkit";
+import { INTERNAL_API_BASE, INTERNAL_SOCKET_RELATIVE, RUNTIME_TOKEN_RELATIVE } from "@nexus/contracts";
+import { TestApiClient, startPostgres, startRedis, type TestPostgres, type TestRedis } from "@nexus/testkit";
+import pg from "pg";
 import { createApp } from "../../src/bootstrap.js";
 import { loadConfig, type NexusConfig } from "../../src/infra/config/config.js";
 import { createDatabase } from "../../src/infra/db/client.js";
@@ -15,10 +18,23 @@ export interface Harness {
   readonly baseUrl: string;
   readonly origin: string;
   readonly postgres: TestPostgres;
+  readonly redis: TestRedis | undefined;
   readonly dataDir: string;
   /** Fresh client (own cookie jar) sending the allowed Origin and CSRF header. */
   client(): TestApiClient;
+  /** Calls the runtime-facing internal API over its Unix socket (as the agent runtime would). */
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller chooses the response type
+  internal<T = unknown>(method: "GET" | "POST", path: string, body?: unknown, bearer?: string): Promise<{ status: number; body: T }>;
+  /** The runtime service token (only used by `claim`). */
+  readonly runtimeToken: string;
+  /** Direct SQL access for arranging/inspecting state. */
+  sql: pg.Pool;
   stop(): Promise<void>;
+}
+
+export interface HarnessOptions {
+  /** Start a real Redis so jobs are enqueued (default: queue disabled). */
+  readonly redis?: boolean;
 }
 
 async function freePort(): Promise<number> {
@@ -36,15 +52,15 @@ async function freePort(): Promise<number> {
 }
 
 /** Boots the real control plane against a throwaway Postgres (no Redis; the queue is disabled). */
-export async function startHarness(extraEnv: Record<string, string> = {}): Promise<Harness> {
-  const postgres = await startPostgres();
+export async function startHarness(extraEnv: Record<string, string> = {}, options: HarnessOptions = {}): Promise<Harness> {
+  const [postgres, redis] = await Promise.all([startPostgres(), options.redis ? startRedis() : Promise.resolve(undefined)]);
   const dataDir = mkdtempSync(join(tmpdir(), "nexus-it-"));
   const port = await freePort();
   const config = loadConfig({
     NEXUS_DATA: dataDir,
     NEXUS_CONTROL_PLANE_PORT: String(port),
     DATABASE_URL: postgres.url,
-    REDIS_URL: "redis://127.0.0.1:1",
+    REDIS_URL: redis?.url ?? "redis://127.0.0.1:1",
     NEXUS_ALLOWED_ORIGINS: `http://127.0.0.1:${String(port)},http://localhost:${String(port)}`,
     NEXUS_LOG_LEVEL: "silent",
     ...extraEnv,
@@ -52,20 +68,49 @@ export async function startHarness(extraEnv: Record<string, string> = {}): Promi
   const { db, pool } = createDatabase(config.databaseUrl, { max: 2 });
   await migrateAndSeed(db);
   await pool.end();
-  const app = await createApp(config, { queue: false });
+  const app = await createApp(config, { queue: redis !== undefined });
   await app.listen(config.port, config.host);
   const origin = `http://127.0.0.1:${String(port)}`;
+  const sql = new pg.Pool({ connectionString: postgres.url, max: 2 });
   return {
     app,
     config,
     baseUrl: `${origin}/api`,
     origin,
     postgres,
+    redis,
     dataDir,
+    sql,
+    runtimeToken: readFileSync(join(dataDir, RUNTIME_TOKEN_RELATIVE), "utf8").trim(),
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller chooses the response type
+    internal: <T>(method: "GET" | "POST", path: string, body?: unknown, bearer?: string) =>
+      new Promise<{ status: number; body: T }>((resolve, reject) => {
+        const payload = body === undefined ? undefined : JSON.stringify(body);
+        const req = httpRequest(
+          {
+            socketPath: join(dataDir, INTERNAL_SOCKET_RELATIVE),
+            path: `${INTERNAL_API_BASE}${path}`,
+            method,
+            headers: { ...(payload ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {}), ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c: Buffer) => chunks.push(c));
+            res.on("end", () => {
+              const text = Buffer.concat(chunks).toString("utf8");
+              resolve({ status: res.statusCode ?? 0, body: (text ? JSON.parse(text) : undefined) as T });
+            });
+          },
+        );
+        req.on("error", reject);
+        if (payload) req.write(payload);
+        req.end();
+      }),
     client: () => new TestApiClient(`${origin}/api`, { origin, csrf: true }),
     stop: async () => {
+      await sql.end();
       await app.close();
-      await postgres.stop();
+      await Promise.all([postgres.stop(), redis?.stop()]);
       rmSync(dataDir, { recursive: true, force: true });
     },
   };

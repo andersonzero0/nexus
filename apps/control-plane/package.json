@@ -24,6 +24,8 @@
     "@nexus/domain": "workspace:*",
     "@nexus/redaction": "workspace:*",
     "@nexus/telemetry": "workspace:*",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "argon2": "^0.45.0",
     "bullmq": "^6.0.0",
     "drizzle-orm": "~0.45.0",

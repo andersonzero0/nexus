@@ -15,7 +15,8 @@ interface Row extends Record<string, unknown> {
   execution_id: string;
   seq: string | number;
   type: string;
-  at: Date;
+  /** drizzle's pg driver returns raw timestamptz as an ISO-like string for `db.execute`. */
+  at: Date | string;
   actor: string;
   payload: unknown;
   step_id: string | null;
@@ -31,7 +32,7 @@ export const rowToWireEvent = (r: Row): WireEvent => ({
   executionId: r.execution_id,
   seq: Number(r.seq),
   type: r.type,
-  at: r.at.toISOString(),
+  at: new Date(r.at).toISOString(),
   actor: r.actor,
   payload: r.payload,
   ...(r.step_id ? { stepId: r.step_id } : {}),

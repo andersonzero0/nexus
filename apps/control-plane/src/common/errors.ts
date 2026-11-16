@@ -1,4 +1,5 @@
 import type { ErrorCode, ValidationIssue } from "@nexus/contracts";
+import type { DomainError } from "@nexus/domain";
 
 const STATUS_BY_CODE: Partial<Record<ErrorCode, number>> = {
   UNAUTHENTICATED: 401,
@@ -12,6 +13,9 @@ const STATUS_BY_CODE: Partial<Record<ErrorCode, number>> = {
   SETUP_ALREADY_COMPLETE: 409,
   APPROVAL_ALREADY_DECIDED: 409,
   NOT_CLAIMABLE: 409,
+  LIMIT_REACHED: 409,
+  OUTCOME_UNKNOWN: 409,
+  RESOURCE_AMBIGUOUS: 422,
   CAPACITY_INSUFFICIENT: 409,
   RATE_LIMITED: 429,
   AGENT_DISABLED: 422,
@@ -39,6 +43,9 @@ export class NexusError extends Error {
     this.status = options.status ?? STATUS_BY_CODE[code] ?? 400;
   }
 }
+
+/** Maps a framework-free DomainError to the HTTP-aware NexusError. */
+export const fromDomain = (e: DomainError): NexusError => new NexusError(e.code, e.message, e.context ? { context: e.context } : {});
 
 export const unauthenticated = (detail = "Authentication required"): NexusError => new NexusError("UNAUTHENTICATED", detail);
 export const forbiddenOrigin = (detail: string): NexusError => new NexusError("FORBIDDEN_ORIGIN", detail);

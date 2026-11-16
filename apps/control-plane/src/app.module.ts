@@ -4,7 +4,7 @@ import { OriginCsrfGuard } from "./common/origin-csrf.guard.js";
 import { ProblemJsonFilter } from "./common/problem-json.filter.js";
 import { CONFIG, type NexusConfig } from "./infra/config/config.js";
 import { BLOB_STORE, FilesystemBlobStore } from "./infra/blob/blob-store.js";
-import { CryptoService } from "./infra/crypto/crypto.service.js";
+import { CRYPTO, CryptoService } from "./infra/crypto/crypto.service.js";
 import { DATABASE, PG_POOL, createDatabase, type Database } from "./infra/db/client.js";
 import { QueueModule } from "./infra/queue/queue.module.js";
 import { RedactionModule } from "./infra/redaction/redaction.module.js";
@@ -14,9 +14,16 @@ import { SessionGuard } from "./modules/auth/session.guard.js";
 import { HealthModule } from "./modules/health/health.module.js";
 import { RealtimeModule } from "./modules/realtime/realtime.module.js";
 import { SettingsModule } from "./modules/settings/settings.module.js";
+import { AgentsModule } from "./modules/agents/agents.module.js";
+import { ExecutionsModule } from "./modules/executions/executions.module.js";
+import { GatewayModule } from "./modules/gateway/gateway.module.js";
+import { InternalApiModule } from "./modules/internal-api/internal-api.module.js";
+import { OpenApiModule } from "./modules/openapi/openapi.module.js";
+import { ProvidersModule } from "./modules/providers/providers.module.js";
+import { ToolsModule } from "./modules/tools/tools.module.js";
 import type { Pool } from "pg";
 
-export const CRYPTO = Symbol("NEXUS_CRYPTO");
+export { CRYPTO };
 
 @Global()
 @Module({})
@@ -62,6 +69,13 @@ export class AppModule {
         SettingsModule,
         HealthModule,
         RealtimeModule,
+        ProvidersModule,
+        ToolsModule,
+        AgentsModule,
+        ExecutionsModule,
+        GatewayModule,
+        InternalApiModule,
+        OpenApiModule,
       ],
       providers: [
         // Order matters: origin/CSRF first, then session.

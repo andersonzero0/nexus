@@ -1,0 +1,144 @@
+import {
+  ClaimBundleSchema,
+  ClaimRequestSchema,
+  FinishRequestSchema,
+  HeartbeatRequestSchema,
+  RetryReportSchema,
+  RuntimeEventsRequestSchema,
+  StepCompletionSchema,
+  StepStartRequestSchema,
+  ToolCallRequestSchema,
+  TranscriptAppendSchema,
+  type InternalRoute,
+} from "@nexus/contracts";
+import { z } from "zod";
+import { validationFailed } from "../../common/errors.js";
+import type { ExecutionRow } from "../executions/execution-mapper.js";
+import type { LifecycleService } from "../executions/lifecycle.service.js";
+import type { GatewayService } from "../gateway/gateway.service.js";
+
+export interface RouteContext {
+  readonly params: Readonly<Record<string, string>>;
+  readonly body: unknown;
+  /** Authenticated execution (execution-token routes only). */
+  readonly execution: ExecutionRow | null;
+}
+
+export interface RouteResult {
+  readonly status: number;
+  readonly body?: unknown;
+}
+
+export interface InternalRouteDef {
+  /** `METHOD /path` exactly as listed in `INTERNAL_ROUTE_ALLOWLIST`. */
+  readonly id: InternalRoute;
+  readonly method: "GET" | "POST";
+  readonly path: string;
+  /** `service` = runtime service token (claim only); `execution` = the per-execution token. */
+  readonly auth: "service" | "execution";
+  readonly handle: (ctx: RouteContext) => Promise<RouteResult>;
+}
+
+function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const r = schema.safeParse(value);
+  if (r.success) return r.data;
+  throw validationFailed(r.error.issues.map((i) => ({ path: i.path.filter((p): p is string | number => typeof p !== "symbol"), message: i.message, code: i.code })));
+}
+
+const must = <T>(v: T | null | undefined): T => {
+  if (v === null || v === undefined) throw new Error("route invariant: missing execution");
+  return v;
+};
+
+/**
+ * The complete internal API surface (runtime-gateway §3). There is deliberately NO route that reads or writes grants,
+ * approval policies, agent configuration, credentials, environments or resources (FR-037); `tests/security` asserts
+ * this table equals `INTERNAL_ROUTE_ALLOWLIST`.
+ */
+export function buildInternalRoutes(lifecycle: LifecycleService, gateway: GatewayService): InternalRouteDef[] {
+  const id = (ctx: RouteContext): string => ctx.params["id"] ?? "";
+  return [
+    {
+      id: "POST /executions/:id/claim",
+      method: "POST",
+      path: "/executions/:id/claim",
+      auth: "service",
+      handle: async (ctx) => {
+        const bundle = await lifecycle.claim(id(ctx), parse(ClaimRequestSchema, ctx.body));
+        return { status: 200, body: ClaimBundleSchema.parse(bundle) };
+      },
+    },
+    {
+      id: "POST /executions/:id/heartbeat",
+      method: "POST",
+      path: "/executions/:id/heartbeat",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: await lifecycle.heartbeat(must(ctx.execution), parse(HeartbeatRequestSchema, ctx.body).runnerId) }),
+    },
+    {
+      id: "POST /executions/:id/steps",
+      method: "POST",
+      path: "/executions/:id/steps",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: await lifecycle.startStep(id(ctx), undefined, parse(StepStartRequestSchema, ctx.body)) }),
+    },
+    {
+      id: "POST /executions/:id/steps/:stepId/retry",
+      method: "POST",
+      path: "/executions/:id/steps/:stepId/retry",
+      auth: "execution",
+      handle: async (ctx) => {
+        await lifecycle.reportRetry(id(ctx), ctx.params["stepId"] ?? "", parse(RetryReportSchema, ctx.body));
+        return { status: 204 };
+      },
+    },
+    {
+      id: "POST /executions/:id/steps/:stepId/complete",
+      method: "POST",
+      path: "/executions/:id/steps/:stepId/complete",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: await lifecycle.completeStep(id(ctx), ctx.params["stepId"] ?? "", parse(StepCompletionSchema, ctx.body)) }),
+    },
+    {
+      id: "POST /executions/:id/transcript",
+      method: "POST",
+      path: "/executions/:id/transcript",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: await lifecycle.appendTranscript(id(ctx), parse(TranscriptAppendSchema, ctx.body)) }),
+    },
+    {
+      id: "POST /executions/:id/events",
+      method: "POST",
+      path: "/executions/:id/events",
+      auth: "execution",
+      handle: async (ctx) => {
+        await lifecycle.runtimeEvents(id(ctx), undefined, parse(RuntimeEventsRequestSchema, ctx.body).events);
+        return { status: 204 };
+      },
+    },
+    {
+      id: "POST /executions/:id/tool-calls",
+      method: "POST",
+      path: "/executions/:id/tool-calls",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: await gateway.callTool(must(ctx.execution), parse(ToolCallRequestSchema, ctx.body)) }),
+    },
+    {
+      id: "GET /executions/:id/tool-calls/:idempotencyKey",
+      method: "GET",
+      path: "/executions/:id/tool-calls/:idempotencyKey",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: await gateway.poll(id(ctx), decodeURIComponent(ctx.params["idempotencyKey"] ?? "")) }),
+    },
+    {
+      id: "POST /executions/:id/finish",
+      method: "POST",
+      path: "/executions/:id/finish",
+      auth: "execution",
+      handle: async (ctx) => {
+        await lifecycle.finish(id(ctx), undefined, parse(FinishRequestSchema, ctx.body));
+        return { status: 204 };
+      },
+    },
+  ];
+}
