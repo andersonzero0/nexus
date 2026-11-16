@@ -1,2 +1,3 @@
 import base from "@nexus/config/eslint";
-export default [...base];
+// Spike scripts are throwaway evidence (see spikes/*/RESULT.md), not product code.
+export default [{ ignores: ["spikes/**/*.mjs"] }, ...base];

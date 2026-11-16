@@ -234,7 +234,7 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Tests for User Story 2 (write first, expect FAIL) ⚠️
 
-- [ ] T120 [P] [US2] Unit tests for the environment state machine (all transitions in data-model "Environment state machine") in `packages/domain/test/environments/state-machine.test.ts`
+- [X] T120 [P] [US2] Unit tests for the environment state machine (all transitions in data-model "Environment state machine") in `packages/domain/test/environments/state-machine.test.ts`
 - [ ] T121 [P] [US2] Integration tests for the environment runtime against real Docker: create/start/stop/delete, capacity check `409 CAPACITY_INSUFFICIENT`, container invariants (own bridge, no published ports, no socket, no host bind mounts, `CapDrop: ALL`, `no-new-privileges`, `PidsLimit`, `Memory == MemorySwap`, `ShmSize ≥ 1 GB`, hardening env) in `apps/environment-runtime/test/integration/lifecycle-and-invariants.test.ts`
 - [ ] T122 [P] [US2] Security isolation probes: from inside a desktop container, NEXUS core services, other environments, and the Docker socket are unreachable; the runtime API offers no way to mount, publish ports, or join other networks, in `tests/security/env-isolation.test.ts`
 - [ ] T123 [P] [US2] Integration tests for `env-agent` (bearer auth constant-time, `/health`, `/desktop/screenshot`, `/desktop/input` bounds + rate limit ≤ 50/s + text ≤ 10,000 chars, `/browser/cdp` proxy, `/browser/ensure`) in `images/env-agent/test/env-agent.test.ts`
@@ -246,10 +246,10 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Contracts and domain (US2)
 
-- [ ] T129 [P] [US2] Create environment contracts in `packages/contracts/src/environments/{rest.ts,runtime-api.ts,env-agent.ts,manifest.ts}`: `EnvironmentCreate`, `EnvEndpoints`, `DesktopInput`, `TemplateManifest` (first template `linux-desktop` 1.0.0: cpuCores min 1 max 8 default 2; memoryMb min 2048 max 16384 default 4096; resolution default 1280×720; exposes desktop M1, browser M1, terminal M2, filesystem M2 root `/config/workspace`), env-agent request/response schemas
-- [ ] T130 [P] [US2] Create resource, stream-session, capture contracts in `packages/contracts/src/rest/{resources.ts,streams.ts,captures.ts}` (`ResourceSummary`, `ResourceDetail`, `VisualCapture`, `{ streamPath, token, expiresAt, quality }`)
-- [ ] T131 [P] [US2] Implement the environment state machine in `packages/domain/src/environments/state-machine.ts`
-- [ ] T132 [P] [US2] Implement `GrantRestrictions` URL matching helpers (`urlAllow`/`urlDeny` host globs, http/https only) in `packages/domain/src/permissions/url-restrictions.ts`
+- [X] T129 [P] [US2] Create environment contracts in `packages/contracts/src/environments/{rest.ts,runtime-api.ts,env-agent.ts,manifest.ts}`: `EnvironmentCreate`, `EnvEndpoints`, `DesktopInput`, `TemplateManifest` (first template `linux-desktop` 1.0.0: cpuCores min 1 max 8 default 2; memoryMb min 2048 max 16384 default 4096; resolution default 1280×720; exposes desktop M1, browser M1, terminal M2, filesystem M2 root `/config/workspace`), env-agent request/response schemas
+- [X] T130 [P] [US2] Create resource, stream-session, capture contracts in `packages/contracts/src/rest/{resources.ts,streams.ts,captures.ts}` (`ResourceSummary`, `ResourceDetail`, `VisualCapture`, `{ streamPath, token, expiresAt, quality }`)
+- [X] T131 [P] [US2] Implement the environment state machine in `packages/domain/src/environments/state-machine.ts`
+- [X] T132 [P] [US2] Implement `GrantRestrictions` URL matching helpers (`urlAllow`/`urlDeny` host globs, http/https only) in `packages/domain/src/permissions/url-restrictions.ts`
 
 ### Database (US2)
 
