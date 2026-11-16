@@ -3,7 +3,7 @@
  *
  * Security model: this is a pure per-URL decision. It protects nothing unless the browser adapter applies it to EVERY
  * request the page makes, not only the URL the agent typed:
- *  - the adapter MUST install a context-level interception (Playwright `context.route("**/*")`) that calls
+ *  - the adapter MUST install a context-level interception (a catch-all Playwright `context.route` matching every URL) that calls
  *    `checkUrlRestrictions` for each request and each redirect hop (main-frame navigations, subframes, subresources,
  *    `window.open`, link clicks, `location=` changes) and aborts the ones that fail; popups/new pages inherit the context;
  *  - non-http(s) schemes (`file:`, `data:`, `blob:`, `chrome:`) are blocked for navigations by the same hook;
