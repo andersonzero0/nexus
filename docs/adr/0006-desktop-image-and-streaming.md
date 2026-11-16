@@ -26,6 +26,13 @@ The browser must never reach a container directly, secrets must not reach the br
 7. **Chromium sandbox**: **`--no-sandbox` inside the hardened container** (S3: sandboxed Chromium cannot start under
    `CapDrop ALL` + `no-new-privileges`; `CAP_SYS_ADMIN` rejected). CDP bound to container loopback, exposed only via the
    authenticated env-agent proxy. Residual risk documented; containment = container boundary + S4.
+7a. **Browser URL restrictions are enforced by a filtering proxy, not by Playwright.** Playwright's `route()` is never
+   called for redirect hops (it auto-continues them), so a `urlAllow`/`urlDeny` check there is bypassable (proved by
+   `adapters-visual.test.ts`: the redirect target received the request). Chromium therefore runs with
+   `--proxy-server=http://127.0.0.1:8899 --proxy-bypass-list=<-loopback>`; the env-agent's `FilterProxy` applies
+   `checkUrlRestrictions` to every request and CONNECT (hosts only for HTTPS) using the policy the control plane pushes
+   with `PUT /browser/policy` before each browser operation, resets it when the session closes, and never proxies the
+   agent's own loopback ports (CDP 9222, agent 7801, proxy 8899). The Playwright route stays as a second layer.
 8. **Isolation**: own `nexus-env-<id>` bridge, no published ports/socket/host mounts (S4 PASS). The one gap — host services
    on `0.0.0.0` reachable via the gateway — is closed by an opt-in `DOCKER-USER` rule installed by setup; `nexus doctor`
    warns without it.

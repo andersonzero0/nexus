@@ -27,3 +27,22 @@ export type EnvAgentHealth = z.infer<typeof EnvAgentHealthSchema>;
 export const CursorSchema = Point;
 export const DesktopInputResultSchema = z.object({ ok: z.literal(true), cursor: Point });
 export const BrowserEnsureResultSchema = z.object({ status: z.enum(["running", "starting", "down"]) });
+
+/** Loopback port of the env-agent's filtering proxy; Chromium is forced through it (browser grant restrictions, ADR-0006). */
+export const BROWSER_PROXY_PORT = 8899;
+
+/** Grant restrictions the filtering proxy enforces on EVERY request Chromium makes, including redirect hops and subresources. */
+export const BrowserPolicySchema = z
+  .object({
+    urlAllow: z.array(z.string().min(1).max(253)).max(200).optional(),
+    urlDeny: z.array(z.string().min(1).max(253)).max(200).optional(),
+    allowInternal: z.boolean().optional(),
+  })
+  .strict();
+export type BrowserPolicy = z.infer<typeof BrowserPolicySchema>;
+
+export const BrowserPolicyStateSchema = z.object({
+  policy: BrowserPolicySchema,
+  blocked: z.array(z.object({ url: z.string(), reason: z.string(), at: z.string() })),
+});
+export type BrowserPolicyState = z.infer<typeof BrowserPolicyStateSchema>;

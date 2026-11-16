@@ -1,13 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { z } from "zod";
-import { EnvAgentHealthSchema, type EnvAgentHealth } from "@nexus/contracts";
+import { BrowserPolicySchema, EnvAgentHealthSchema, type EnvAgentHealth } from "@nexus/contracts";
 import { isAuthorized } from "./auth.js";
 import { BrowserControl } from "./browser.js";
 import type { EnvAgentConfig } from "./config.js";
 import { Desktop } from "./desktop.js";
 import { HttpError } from "./errors.js";
 import { createSpawnRunner, type CommandRunner } from "./exec.js";
+import { FilterProxy } from "./filter-proxy.js";
 
 /** `type` text is capped at 10,000 characters; JSON escaping can inflate that, so allow a generous but bounded body. */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -16,6 +17,8 @@ export interface EnvAgentDeps {
   readonly runner?: CommandRunner;
   readonly now?: () => number;
   readonly browser?: BrowserControl;
+  /** The filtering proxy whose policy `PUT /browser/policy` sets (a default is created when not given). */
+  readonly proxy?: FilterProxy;
 }
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -55,6 +58,7 @@ export function createEnvAgentServer(cfg: EnvAgentConfig, deps: EnvAgentDeps = {
   const run = deps.runner ?? createSpawnRunner({ ...process.env, DISPLAY: cfg.display });
   const desktop = new Desktop(cfg, run, now);
   const browser = deps.browser ?? new BrowserControl(cfg, now);
+  const proxy = deps.proxy ?? new FilterProxy(cfg.cdpPort, now);
 
   const health = async (): Promise<EnvAgentHealth> => {
     const resolution = await desktop.geometry().catch(() => null);
@@ -87,7 +91,16 @@ export function createEnvAgentServer(cfg: EnvAgentConfig, deps: EnvAgentDeps = {
       send(res, 200, { status: await browser.ensure() });
       return;
     }
-    const known = ["/health", "/desktop/screenshot", "/desktop/cursor", "/desktop/input", "/browser/ensure"];
+    if (is("PUT", "/browser/policy")) {
+      proxy.setPolicy(BrowserPolicySchema.parse(await readJson(req) ?? {}));
+      res.writeHead(204).end();
+      return;
+    }
+    if (is("GET", "/browser/policy")) {
+      send(res, 200, proxy.state());
+      return;
+    }
+    const known = ["/browser/policy", "/health", "/desktop/screenshot", "/desktop/cursor", "/desktop/input", "/browser/ensure"];
     throw known.includes(url.pathname) ? new HttpError(405, "METHOD_NOT_ALLOWED", `${method} not allowed on ${url.pathname}`) : new HttpError(404, "NOT_FOUND", "no such route");
   }
 

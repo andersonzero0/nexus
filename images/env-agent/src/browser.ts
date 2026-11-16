@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import { connect, type Socket } from "node:net";
 import type { IncomingMessage } from "node:http";
+import { BROWSER_PROXY_PORT } from "@nexus/contracts";
 import type { EnvAgentConfig } from "./config.js";
 import { HttpError } from "./errors.js";
 
@@ -124,6 +125,9 @@ function launchChromium(cfg: EnvAgentConfig): void {
       `--user-data-dir=${cfg.userDataDir}`,
       "--no-first-run",
       "--no-default-browser-check",
+      // Every request goes through the filtering proxy, loopback included (`<-loopback>` removes Chromium's implicit bypass).
+      `--proxy-server=http://127.0.0.1:${String(BROWSER_PROXY_PORT)}`,
+      "--proxy-bypass-list=<-loopback>",
       ...cfg.chromiumFlags,
       "about:blank",
     ],

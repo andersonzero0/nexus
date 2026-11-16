@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@nexus/contracts": "workspace:*",
+    "@nexus/domain": "workspace:*",
     "zod": "^4.0.0"
   },
   "devDependencies": {

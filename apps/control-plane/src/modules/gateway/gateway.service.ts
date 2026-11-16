@@ -1,27 +1,31 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
-import type { ToolCallRequest, ToolCallResponse, ToolResultContent } from "@nexus/contracts";
+import type { CapabilityKey, ResourceType, ToolCallRequest, ToolCallResponse, ToolResultContent } from "@nexus/contracts";
 import { evaluateLimits, uuidv7 } from "@nexus/domain";
 import { and, eq } from "drizzle-orm";
 import { NexusError } from "../../common/errors.js";
 import { isUniqueViolation } from "../../common/pg-errors.js";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
-import { agentToolAssignments, agents, executionSteps, executions, resources, toolInvocations, tools } from "../../infra/db/schema/index.js";
+import { agentToolAssignments, agents, executionSteps, executions, permissionGrants, resources, toolInvocations, tools, userSettings, visualCaptures } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { AuditService } from "../audit/audit.service.js";
 import { MemoryService } from "../memory/memory.service.js";
+import { fail as adapterFail, type AdapterContext, type AdapterRegistry, type OperationResult, type ResourceRecord } from "../adapters/adapter.js";
+import { EnvironmentsService } from "../environments/environments.service.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import type { ExecutionRow } from "../executions/execution-mapper.js";
 import { AUTHORIZER, type Authorizer } from "./authorizer.js";
 import { GLOBAL_TOOL_EXECUTORS, ToolExecutionError } from "./global-tools/global-tools.js";
 import { maskPointers } from "./json-pointer.js";
 
+export const ADAPTER_REGISTRY = Symbol("NEXUS_ADAPTER_REGISTRY");
 export const MODEL_OUTPUT_LIMIT = 32 * 1024;
 export const FULL_OUTPUT_LIMIT = 10 * 1024 * 1024;
 export const PARAMS_BLOB_THRESHOLD = 64 * 1024;
 const EXECUTE_TIMEOUT_MS = 30_000;
+const RESOURCE_OP_TIMEOUT_MS = 60_000;
 const TRUNCATION_MARKER = "\n…[output truncated]";
 
 type InvocationRow = typeof toolInvocations.$inferSelect;
@@ -29,7 +33,7 @@ type ToolRow = typeof tools.$inferSelect;
 
 interface Prepared {
   readonly response?: ToolCallResponse;
-  readonly run?: { invocationId: string; tool: ToolRow; input: Record<string, unknown> };
+  readonly run?: { invocationId: string; tool: ToolRow; input: Record<string, unknown>; resourceId: string | null; grantId: string | null };
 }
 
 /**
@@ -49,8 +53,14 @@ export class GatewayService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(BLOB_STORE) private readonly blobs: BlobStore,
     @Inject(MemoryService) private readonly memory: MemoryService,
+    @Inject(ADAPTER_REGISTRY) private readonly adapters: AdapterRegistry,
+    @Inject(EnvironmentsService) private readonly environments: EnvironmentsService,
   ) {
     addFormats.default(this.ajv);
+  }
+
+  private get adapterCtx(): AdapterContext {
+    return { environments: { endpointsFor: (id) => this.environments.endpointsFor(id), agentToken: (id) => this.environments.agentToken(id) } };
   }
 
   /** `POST /executions/:id/tool-calls` */
@@ -61,6 +71,7 @@ export class GatewayService {
     }
     // 1. idempotency: never re-execute a known call
     const known = await this.find(req.idempotencyKey);
+    if (known?.status === "held") return this.resumeHeld(execution, known, req);
     if (known) return this.respond(known);
 
     let prepared: Prepared;
@@ -76,7 +87,7 @@ export class GatewayService {
     if (prepared.response) return prepared.response;
     const run = prepared.run;
     if (!run) throw new Error("gateway invariant: no response and no run");
-    return this.execute(execution, run.invocationId, run.tool, run.input);
+    return this.execute(execution, run.invocationId, run.tool, run.input, run.resourceId, run.grantId);
   }
 
   /** `GET /executions/:id/tool-calls/:idempotencyKey` — poll for the resolution of a held / pending call. */
@@ -241,8 +252,9 @@ export class GatewayService {
         .where(eq(toolInvocations.id, invocationId));
       await ctx.emit(exec.id, { type: "tool.authorized", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, payload: { decision: "allowed", ...(decision.grantId ? { grantId: decision.grantId } : {}) } });
       await ctx.emit(exec.id, { type: "tool.executing", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, payload: {} });
+      if (resourceId) await ctx.emit(exec.id, { type: "resource.in_use", actor: "platform", resourceId, toolInvocationId: invocationId, payload: { resourceId, resourceType: tool.resourceType ?? "" } });
       await this.setActivity(ctx, exec, "executing");
-      return { run: { invocationId, tool, input } };
+      return { run: { invocationId, tool, input, resourceId, grantId: decision.grantId ?? null } };
     });
   }
 
@@ -263,6 +275,38 @@ export class GatewayService {
     return v;
   }
 
+  /**
+   * A `held` call is re-authorized with CURRENT state when the runner replays it (after the user hands control back or
+   * the resource returns): still held → `held` again; allowed → execute; denied → `denied`.
+   */
+  private async resumeHeld(execRow: ExecutionRow, inv: InvocationRow, req: ToolCallRequest): Promise<ToolCallResponse> {
+    const step = await this.events.run(async (ctx): Promise<{ response?: ToolCallResponse; run?: NonNullable<Prepared["run"]> }> => {
+      const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, execRow.id)).for("update").limit(1))[0];
+      const tool = (await ctx.tx.select().from(tools).where(eq(tools.key, inv.toolKey)).limit(1))[0];
+      const current = (await ctx.tx.select().from(toolInvocations).where(eq(toolInvocations.id, inv.id)).for("update").limit(1))[0];
+      if (!exec || !tool || current?.status !== "held") return { response: current ? await this.respond(current) : { status: "failed", invocationId: inv.id, error: { code: "NOT_FOUND", message: "Tool call not found" } } };
+      if (exec.state !== "running") return { response: { status: "failed", invocationId: inv.id, error: { code: "INVALID_TRANSITION", message: `Execution is ${exec.state}` } } };
+      const input = (req.input ?? {}) as Record<string, unknown>;
+      const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId: current.resourceId, input });
+      if (decision.kind === "hold") return { response: { status: "held", invocationId: inv.id, reason: decision.reason, retryAfterMs: 1000 } };
+      if (decision.kind === "deny") {
+        await ctx.tx.update(toolInvocations).set({ status: "denied", decision: "denied", decisionReason: decision.reason, endedAt: new Date() }).where(eq(toolInvocations.id, inv.id));
+        await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", toolInvocationId: inv.id, payload: { reason: decision.reason, code: decision.code } });
+        return { response: { status: "denied", invocationId: inv.id, reason: decision.reason } };
+      }
+      if (decision.kind === "require_approval") return { response: { status: "denied", invocationId: inv.id, reason: "approval flow is not available" } };
+      await ctx.tx.update(toolInvocations).set({ status: "executing", decision: "allowed", startedAt: new Date(), ...(decision.grantId ? { grantId: decision.grantId } : {}) }).where(eq(toolInvocations.id, inv.id));
+      await ctx.emit(exec.id, { type: "tool.authorized", actor: "platform", toolInvocationId: inv.id, payload: { decision: "allowed", ...(decision.grantId ? { grantId: decision.grantId } : {}) } });
+      await ctx.emit(exec.id, { type: "tool.executing", actor: "platform", toolInvocationId: inv.id, payload: {} });
+      if (current.resourceId) await ctx.emit(exec.id, { type: "resource.in_use", actor: "platform", resourceId: current.resourceId, toolInvocationId: inv.id, payload: { resourceId: current.resourceId, resourceType: tool.resourceType ?? "" } });
+      await this.setActivity(ctx, exec, "executing");
+      return { run: { invocationId: inv.id, tool, input, resourceId: current.resourceId, grantId: decision.grantId ?? null } };
+    });
+    if (step.response) return step.response;
+    if (!step.run) throw new Error("gateway invariant: held resume produced nothing");
+    return this.execute(execRow, step.run.invocationId, step.run.tool, step.run.input, step.run.resourceId, step.run.grantId);
+  }
+
   /** Step 6: resource-bound tools name a target `resourceId`, or use the single in-scope resource of their type. */
   private async resolveResource(ctx: TxContext, exec: ExecutionRow, tool: ToolRow, input: Record<string, unknown>): Promise<{ resourceId: string } | { failure: "ambiguous" | "scope"; message: string }> {
     const candidates = await ctx.tx.select().from(resources).where(and(eq(resources.ownerId, exec.ownerId), eq(resources.type, tool.resourceType ?? "")));
@@ -279,7 +323,8 @@ export class GatewayService {
 
   // ---- step 8–9: execute and confirm ----------------------------------------------------------------------
 
-  private async execute(execution: ExecutionRow, invocationId: string, tool: ToolRow, input: Record<string, unknown>): Promise<ToolCallResponse> {
+  private async execute(execution: ExecutionRow, invocationId: string, tool: ToolRow, input: Record<string, unknown>, resourceId: string | null, grantId: string | null): Promise<ToolCallResponse> {
+    if (tool.kind === "resource") return this.executeResource(execution, invocationId, tool, input, resourceId, grantId);
     const executionId = execution.id;
     const started = Date.now();
     const exec = tool.key.startsWith("memory.")
@@ -327,6 +372,84 @@ export class GatewayService {
         toolInvocationId: invocationId,
         payload: { durationMs, resultSummary: forModel.slice(0, 2000), truncated },
       });
+    });
+    return { status: "succeeded", invocationId, result: { content }, truncated };
+  }
+
+  // ---- resource tools (T151) -------------------------------------------------------------------------------
+
+  private async executeResource(execution: ExecutionRow, invocationId: string, tool: ToolRow, input: Record<string, unknown>, resourceId: string | null, grantId: string | null): Promise<ToolCallResponse> {
+    const executionId = execution.id;
+    const started = Date.now();
+    const adapter = this.adapters.forTool(tool.key);
+    const row = resourceId ? (await this.db.select().from(resources).where(eq(resources.id, resourceId)).limit(1))[0] : undefined;
+    let outcome: OperationResult;
+    let record: ResourceRecord | undefined;
+    if (!adapter || !row || !tool.capabilityKey) {
+      outcome = adapterFail("TOOL_UNAVAILABLE", `No adapter is registered for ${tool.key}`);
+    } else {
+      record = { id: row.id, type: row.type as ResourceType, name: row.name, ownerId: row.ownerId, environmentId: row.originKind === "environment" ? row.originId : null, config: row.config };
+      const grant = grantId ? (await this.db.select({ restrictions: permissionGrants.restrictions }).from(permissionGrants).where(eq(permissionGrants.id, grantId)).limit(1))[0] : undefined;
+      const timeoutMs = RESOURCE_OP_TIMEOUT_MS;
+      const ac = new AbortController();
+      const timer = setTimeout(() => { ac.abort(); }, timeoutMs);
+      timer.unref();
+      try {
+        outcome = await adapter.execute(this.adapterCtx, {
+          invocationId, executionId, agentId: execution.agentId, resource: record, toolKey: tool.key, capabilityKey: tool.capabilityKey as CapabilityKey, input,
+          restrictions: grant?.restrictions ?? {}, deadline: new Date(started + timeoutMs), signal: ac.signal,
+        });
+      } catch (e) {
+        outcome = adapterFail("TOOL_ERROR", e instanceof Error ? e.message : "The tool failed unexpectedly");
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const durationMs = Date.now() - started;
+
+    if (!outcome.ok) {
+      const message = this.redaction.redact(outcome.error.message);
+      const code = outcome.error.code;
+      await this.events.run(async (ctx) => {
+        await ctx.tx.update(toolInvocations).set({ status: "failed", error: { code, message }, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
+        await ctx.emit(executionId, { type: "tool.failed", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { durationMs, error: { code, message } } });
+      });
+      return { status: "failed", invocationId, error: { code, message } };
+    }
+
+    // Adapter output is untrusted: redact text, cap what the model sees, keep the rest aside.
+    const fullText = this.redaction.redact(outcome.content.filter((c) => c.type === "text").map((c) => c.text).join("\n"));
+    const clipped = Buffer.byteLength(fullText) > FULL_OUTPUT_LIMIT ? fullText.slice(0, FULL_OUTPUT_LIMIT) : fullText;
+    const truncated = outcome.truncated || Buffer.byteLength(clipped) > MODEL_OUTPUT_LIMIT;
+    const forModel = Buffer.byteLength(clipped) > MODEL_OUTPUT_LIMIT ? `${Buffer.from(clipped).subarray(0, MODEL_OUTPUT_LIMIT).toString("utf8")}${TRUNCATION_MARKER}` : clipped;
+    const content: ToolResultContent = [...(forModel.length > 0 ? [{ type: "text" as const, text: forModel }] : []), ...outcome.content.filter((c) => c.type === "image")];
+    const blob = Buffer.byteLength(clipped) > MODEL_OUTPUT_LIMIT ? await this.blobs.put({ kind: "tool_output", contentType: "text/plain; charset=utf-8", data: Buffer.from(clipped) }) : undefined;
+
+    // After-action capture (FR-047). A failed capture never fails the action that already happened.
+    let shot: { id: string; blobId: string; width: number; height: number; deleteAfter: Date } | undefined;
+    if (tool.producesVisual && adapter?.capture && record) {
+      try {
+        const img = await adapter.capture(this.adapterCtx, record);
+        const days = (await this.db.select({ d: userSettings.retentionVisualDays }).from(userSettings).where(eq(userSettings.ownerId, execution.ownerId)).limit(1))[0]?.d ?? 30;
+        const deleteAfter = new Date(Date.now() + days * 86_400_000);
+        const b = await this.blobs.put({ kind: "visual_capture", contentType: img.contentType, data: img.data, deleteAfter });
+        shot = { id: uuidv7(), blobId: b.id, width: img.width, height: img.height, deleteAfter };
+      } catch {
+        shot = undefined;
+      }
+    }
+
+    await this.events.run(async (ctx) => {
+      await ctx.tx.update(toolInvocations).set({ status: "succeeded", resultSummary: content, truncated, resultBlobId: blob?.id ?? null, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
+      for (const a of outcome.inputActivity ?? []) {
+        if (resourceId) await ctx.emit(executionId, { type: "input.activity", actor: "platform", toolInvocationId: invocationId, resourceId, payload: { resourceId, kind: a.kind, ...(a.x !== undefined ? { x: a.x } : {}), ...(a.y !== undefined ? { y: a.y } : {}), ...(a.keys ? { keys: [...a.keys] } : {}), ...(a.textMasked ? { textMasked: a.textMasked } : {}) } });
+      }
+      await ctx.emit(executionId, { type: "tool.succeeded", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { durationMs, resultSummary: forModel.slice(0, 2000), truncated } });
+      if (shot && resourceId) {
+        await ctx.tx.insert(visualCaptures).values({ id: shot.id, executionId, resourceId, toolInvocationId: invocationId, phase: "after_action", blobId: shot.blobId, width: shot.width, height: shot.height, deleteAfter: shot.deleteAfter });
+        const ev = await ctx.emit(executionId, { type: "visual.captured", actor: "platform", toolInvocationId: invocationId, resourceId, visualCaptureId: shot.id, payload: { visualCaptureId: shot.id, resourceId, toolInvocationId: invocationId, width: shot.width, height: shot.height } });
+        await ctx.tx.update(visualCaptures).set({ eventId: String(ev.id) }).where(eq(visualCaptures.id, shot.id));
+      }
     });
     return { status: "succeeded", invocationId, result: { content }, truncated };
   }

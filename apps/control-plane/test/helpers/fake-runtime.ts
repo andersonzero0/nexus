@@ -23,6 +23,8 @@ export class FakeRuntime {
   readonly behavior: FakeRuntimeBehavior = { capacityShort: false, startFails: false, startDelayMs: 0 };
   readonly envs = new Map<string, FakeEnv>();
   readonly calls: string[] = [];
+  /** When set, `start` reports these endpoints (e.g. a real container started by the test). */
+  endpoints: { envAgentUrl: string; streamUrl: string } = { envAgentUrl: "http://172.30.0.2:7801", streamUrl: "http://172.30.0.2:3000" };
   readonly images = new Map<string, { status: string; digest?: string }>([["linux-desktop", { status: "missing" }]]);
   private server: Server | undefined;
   private readonly sse = new Set<ServerResponse>();
@@ -92,7 +94,7 @@ export class FakeRuntime {
         setTimeout(() => {
           if (this.behavior.startFails) return this.send(res, 504, { error: { code: "HEALTH_TIMEOUT", message: "env-agent was not ready" } });
           env.state = "running";
-          this.send(res, 200, { endpoints: { envAgentUrl: "http://172.30.0.2:7801", streamUrl: "http://172.30.0.2:3000" } });
+          this.send(res, 200, { endpoints: this.endpoints });
         }, this.behavior.startDelayMs);
         return true;
       }
