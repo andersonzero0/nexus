@@ -30,6 +30,8 @@ export interface TxContext {
   emit(executionId: string, event: NewEvent): Promise<WireExecutionEvent>;
   /** Marks an execution whose summary changed (publishes an `executions` delta after commit). */
   touch(executionId: string): void;
+  /** Runs `fn` after the transaction commits (never on rollback); a throwing callback is ignored. */
+  afterCommit(fn: () => void): void;
 }
 
 /**
@@ -48,11 +50,15 @@ export class EventWriterService {
   async run<T>(fn: (ctx: TxContext) => Promise<T>): Promise<T> {
     const pending: WireExecutionEvent[] = [];
     const touched = new Set<string>();
+    const afterCommit: Array<() => void> = [];
     const result = await this.db.transaction(async (tx) => {
       const ctx: TxContext = {
         tx,
         touch: (id) => {
           touched.add(id);
+        },
+        afterCommit: (fn) => {
+          afterCommit.push(fn);
         },
         emit: async (executionId, ev) => {
           const wire = await this.insert(tx, executionId, ev);
@@ -66,6 +72,13 @@ export class EventWriterService {
     // committed: now publish
     for (const ev of pending) publishExecutionEvent(this.realtime, ev);
     await this.publishSummaries(touched);
+    for (const fn of afterCommit) {
+      try {
+        fn();
+      } catch {
+        // a failing hook must not turn a committed change into an error
+      }
+    }
     return result;
   }
 

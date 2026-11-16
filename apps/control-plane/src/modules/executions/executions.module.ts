@@ -1,5 +1,6 @@
 import { Module, type OnModuleInit, Inject } from "@nestjs/common";
 import { AgentsCoreModule } from "../agents/agents-core.module.js";
+import { LeasesModule } from "../leases/leases.module.js";
 import { RealtimeService } from "../realtime/realtime.service.js";
 import { registerExecutionsTopic } from "../realtime/topics/executions.topic.js";
 import { ExecutionsCoreModule } from "./executions-core.module.js";
@@ -8,7 +9,7 @@ import { ExecutionsQueryService } from "./executions-query.service.js";
 import { ExecutionsService } from "./executions.service.js";
 
 @Module({
-  imports: [ExecutionsCoreModule, AgentsCoreModule],
+  imports: [ExecutionsCoreModule, AgentsCoreModule, LeasesModule],
   controllers: [ExecutionsController],
   providers: [ExecutionsService, ExecutionsQueryService],
   exports: [ExecutionsService, ExecutionsQueryService],

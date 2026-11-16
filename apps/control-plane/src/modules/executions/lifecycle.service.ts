@@ -25,6 +25,7 @@ import { agents, executionSteps, executions, toolInvocations, transcriptEntries,
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { ToolResolutionService } from "../agents/tool-resolution.service.js";
 import { loadMemoryContents } from "../memory/memory.service.js";
+import { LeasesService } from "../leases/leases.service.js";
 import { ModelCatalogService } from "../providers/model-catalog.service.js";
 import { ProvidersService } from "../providers/providers.service.js";
 import { EventWriterService, type TxContext } from "./event-writer.service.js";
@@ -70,7 +71,15 @@ export class LifecycleService {
     @Inject(ToolResolutionService) private readonly toolResolution: ToolResolutionService,
     @Inject(RedactionService) private readonly redaction: RedactionService,
     @Inject(BLOB_STORE) private readonly blobs: BlobStore,
+    @Inject(LeasesService) private readonly leases: LeasesService,
   ) {}
+
+  private readonly releasedListeners = new Set<() => void>();
+
+  /** Called (after commit) whenever an execution's end freed exclusive resources, so waiters can be promoted. */
+  onLeasesReleased(listener: () => void): void {
+    this.releasedListeners.add(listener);
+  }
 
   // ---- primitives -------------------------------------------------------------------------------------------
 
@@ -122,6 +131,13 @@ export class LifecycleService {
       .where(and(eq(toolInvocations.executionId, row.id), inArray(toolInvocations.status, ["requested", "held", "awaiting_approval"])));
     await ctx.tx.update(executionSteps).set({ status: row.state === "completed" ? "completed" : "cancelled", endedAt: new Date() }).where(and(eq(executionSteps.executionId, row.id), eq(executionSteps.status, "running")));
     this.providers.releaseExecutionSecrets(row.id);
+    // Exclusive leases are held through approval/pause and released only here, on any terminal state (data-model).
+    const freed = await this.leases.release(ctx, row.id);
+    if (freed.length > 0) {
+      ctx.afterCommit(() => {
+        for (const l of this.releasedListeners) l();
+      });
+    }
   }
 
   async setActivity(ctx: TxContext, row: ExecutionRow, activity: Activity, actor: Actor): Promise<ExecutionRow> {
@@ -167,6 +183,9 @@ export class LifecycleService {
       const leaseLive = row.runnerLeaseExpiresAt !== null && row.runnerLeaseExpiresAt > now;
       if (req.jobKind === "start" ? row.state !== "queued" : row.state !== "running" || leaseLive) {
         throw new NexusError("NOT_CLAIMABLE", `Execution is ${row.state} and cannot be claimed as ${req.jobKind}`);
+      }
+      if (req.jobKind === "start" && !(await this.leases.holdsAll(ctx.tx, executionId, row.resourceScope))) {
+        throw new NexusError("NOT_CLAIMABLE", "The execution is still waiting for an exclusive resource");
       }
       const { token, hash } = mintExecutionToken();
       if (req.jobKind === "start") row = await this.applyState(ctx, row, { to: "initializing", actor: "platform", reason: "claimed by runner" });

@@ -18,7 +18,7 @@ import {
 } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { AuditService } from "../audit/audit.service.js";
-import { DispatcherService } from "./dispatcher.service.js";
+import { LeaseSchedulerService } from "../leases/lease-scheduler.service.js";
 import { EventWriterService } from "./event-writer.service.js";
 import { emptyUsage } from "./execution-mapper.js";
 import { LifecycleService } from "./lifecycle.service.js";
@@ -29,7 +29,7 @@ export class ExecutionsService {
     @Inject(DATABASE) private readonly db: Database,
     @Inject(EventWriterService) private readonly events: EventWriterService,
     @Inject(LifecycleService) private readonly lifecycle: LifecycleService,
-    @Inject(DispatcherService) private readonly dispatcher: DispatcherService,
+    @Inject(LeaseSchedulerService) private readonly scheduler: LeaseSchedulerService,
     @Inject(RedactionService) private readonly redaction: RedactionService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
@@ -99,7 +99,7 @@ export class ExecutionsService {
     });
 
     try {
-      await this.dispatcher.enqueue("start", id, 1);
+      await this.scheduler.admit(id);
     } catch {
       // Without a queue the execution can never run: fail it visibly instead of leaving it queued forever.
       await this.events.run(async (ctx) => {

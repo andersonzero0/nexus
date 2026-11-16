@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AgentsCoreModule } from "../agents/agents-core.module.js";
+import { LeasesService } from "../leases/leases.service.js";
 import { ProvidersModule } from "../providers/providers.module.js";
 import { CancelService } from "./cancel.service.js";
 import { DispatcherService } from "./dispatcher.service.js";
@@ -9,7 +10,7 @@ import { LifecycleService } from "./lifecycle.service.js";
 /** State, events, cancellation and dispatch: used by the public executions API, the gateway and the internal API. */
 @Module({
   imports: [AgentsCoreModule, ProvidersModule],
-  providers: [EventWriterService, LifecycleService, CancelService, DispatcherService],
-  exports: [EventWriterService, LifecycleService, CancelService, DispatcherService],
+  providers: [EventWriterService, LifecycleService, CancelService, DispatcherService, LeasesService],
+  exports: [EventWriterService, LifecycleService, CancelService, DispatcherService, LeasesService],
 })
 export class ExecutionsCoreModule {}
