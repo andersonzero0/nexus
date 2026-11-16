@@ -1,0 +1,43 @@
+import { ScriptedProvider, type Script } from "@nexus/testkit";
+import { EngineAbortedError, EngineError, type EngineRequest, type EngineResult, type ReasoningEngine } from "../port.js";
+
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(done, ms);
+    const abort = (): void => {
+      clearTimeout(timer);
+      reject(new EngineAbortedError());
+    };
+    function done(): void {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/** Deterministic, client-tool-only engine used by integration tests and local demos (T109). */
+export class ScriptedEngine implements ReasoningEngine {
+  readonly kind = "scripted";
+  private readonly provider: ScriptedProvider;
+
+  constructor(script: Script | ScriptedProvider) {
+    this.provider = script instanceof ScriptedProvider ? script : new ScriptedProvider(script);
+  }
+
+  async step(req: EngineRequest): Promise<EngineResult> {
+    if (req.signal.aborted) throw new EngineAbortedError();
+    const turn = this.provider.nextTurn();
+    if (turn.delayMs) await wait(turn.delayMs, req.signal);
+    if (turn.error) throw new EngineError(turn.error.message, turn.error.code, true, turn.error.status);
+    return {
+      text: turn.text ?? "",
+      toolCalls: turn.toolCalls.map((call) => ({ id: call.id ?? crypto.randomUUID(), name: call.name, input: call.input })),
+      stopReason: turn.stopReason,
+      usage: turn.usage,
+      modelIdUsed: req.modelId,
+      capture: { request: { provider: "scripted", model: req.modelId }, response: { turn: this.provider.script.name, text: turn.text, toolCalls: turn.toolCalls } },
+    };
+  }
+}

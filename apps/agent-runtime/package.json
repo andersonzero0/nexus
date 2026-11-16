@@ -13,12 +13,14 @@
     "spike:s1": "tsx spikes/s1-mastra/run.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.0.0",
+    "@mastra/core": "^1.0.0",
     "@nexus/contracts": "workspace:*",
     "@nexus/redaction": "workspace:*",
     "@nexus/telemetry": "workspace:*",
-    "@anthropic-ai/sdk": "^1.0.0",
-    "@mastra/core": "^1.0.0",
+    "@nexus/testkit": "workspace:*",
     "bullmq": "^6.0.0",
+    "ioredis": "^5.11.1",
     "zod": "^4.0.0"
   },
   "devDependencies": {

@@ -4,6 +4,7 @@
     "types": [
       "node"
     ],
+    "experimentalDecorators": true,
     "noEmit": true
   },
   "include": [

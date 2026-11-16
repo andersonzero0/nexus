@@ -1,0 +1,131 @@
+import { idempotencyKeyOf, type ClaimBundle, type ToolResultContent, type TranscriptEntry } from "@nexus/contracts";
+import type { ExecutionGateway, GatewayError } from "../gateway-client/client.js";
+import { EngineAbortedError, EngineError, type EngineResult, type ReasoningEngine } from "../engine/port.js";
+import { redactCapture } from "./capture.js";
+
+export interface StepLoopOptions {
+  readonly bundle: ClaimBundle;
+  readonly gateway: ExecutionGateway;
+  readonly engine: ReasoningEngine;
+  /** Signal from Redis control-channel or worker shutdown. */
+  readonly control: AbortSignal;
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+
+const retryDelay = (attempt: number): number => Math.min(5_000, 1_000 * 2 ** (attempt - 1));
+const toolContent = (response: Awaited<ReturnType<ExecutionGateway["callTool"]>>): { content: ToolResultContent; isError?: boolean } => {
+  switch (response.status) {
+    case "succeeded": return { content: response.result.content };
+    case "failed": return { content: [{ type: "text", text: `${response.error.code}: ${response.error.message}` }], isError: true };
+    case "denied": return { content: [{ type: "text", text: `DENIED: ${response.reason}` }], isError: true };
+    case "cancelled": return { content: [{ type: "text", text: "CANCELLED" }], isError: true };
+    case "pending_approval": return { content: [{ type: "text", text: "PENDING_APPROVAL" }], isError: true };
+    case "held": return { content: [{ type: "text", text: `HELD: ${response.reason}` }], isError: true };
+  }
+};
+
+/**
+ * NEXUS-owned durable reasoning loop (T110). It has no database/adapters access: each tool request goes through
+ * the gateway, and every provider response plus tool outcome is checkpointed before the next model request.
+ */
+export class StepLoop {
+  private transcript: TranscriptEntry[];
+  private version: number;
+  private readonly sleep: (ms: number) => Promise<void>;
+
+  constructor(private readonly options: StepLoopOptions) {
+    this.transcript = [...options.bundle.transcript];
+    this.version = options.bundle.execution.transcriptVersion;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  async run(): Promise<void> {
+    const { bundle, gateway } = this.options;
+    try {
+      for (let index = 0; ; index += 1) {
+        const heartbeat = await gateway.heartbeat(this.options.control);
+        if (heartbeat.controls.cancel || this.options.control.aborted) { await this.cancel(); return; }
+        if (heartbeat.controls.pause) { await this.suspend("paused"); return; }
+        if (heartbeat.limits.stepsLeft <= 0 || heartbeat.limits.secondsLeft <= 0 || heartbeat.limits.spendLeftUsd !== undefined && heartbeat.limits.spendLeftUsd !== null && heartbeat.limits.spendLeftUsd <= 0) {
+          await this.fail("LIMIT_REACHED", "The execution limit was reached"); return;
+        }
+
+        const stepId = await gateway.startStep(index, bundle.model.modelId);
+        const result = await this.requestWithRetries(stepId);
+        if (!result) return; // requestWithRetries finished terminally
+        await gateway.completeStep(stepId, {
+          stopReason: result.stopReason,
+          modelIdUsed: result.modelIdUsed,
+          usage: result.usage,
+          ...(result.refusal ? { refusal: result.refusal } : {}),
+          ...(bundle.model.captureEnabled ? { capture: redactCapture(result, bundle.model.apiKey) } : {}),
+        });
+
+        const assistant: TranscriptEntry = {
+          role: "assistant",
+          content: [
+            ...(result.text ? [{ type: "text" as const, text: result.text }] : []),
+            ...result.toolCalls.map((call) => ({ type: "tool_call" as const, id: call.id, name: call.name, input: call.input })),
+            ...(result.opaque ?? []),
+          ],
+        };
+        await this.append([assistant]);
+        if (result.text) await gateway.sendEvents([{ type: "agent.message", payload: { text: result.text } }]);
+
+        if (result.stopReason === "end_turn" || result.stopReason === "max_tokens" || result.stopReason === "refusal") {
+          await gateway.finish({ outcome: "completed", result: result.text }); return;
+        }
+        if (result.stopReason === "pause_turn") { await this.suspend("paused"); return; }
+        if (result.toolCalls.length === 0) { await this.fail("PROVIDER_ERROR", "The model requested tool use without a tool call"); return; }
+
+        await gateway.sendEvents([{ type: "execution.activity_changed", payload: { activity: "requesting_tool" } }]);
+        const responses = await Promise.all(result.toolCalls.map((call) => gateway.callTool({
+          idempotencyKey: idempotencyKeyOf(bundle.execution.id, call.id), stepId, toolCallId: call.id, toolKey: call.name, input: call.input,
+        }, this.options.control)));
+        const suspended = responses.find((response) => response.status === "pending_approval" || response.status === "held");
+        if (suspended) { await this.suspend(suspended.status === "pending_approval" ? "approval_pending" : "held"); return; }
+        await this.append([{ role: "tool", content: responses.map((response, i) => ({
+          type: "tool_result" as const,
+          toolCallId: result.toolCalls[i]?.id ?? "unknown",
+          ...toolContent(response),
+        })) }]);
+      }
+    } catch (error: unknown) {
+      if (error instanceof EngineAbortedError || this.options.control.aborted) { await this.cancel(); return; }
+      const gatewayError = error as Partial<GatewayError>;
+      if (gatewayError.code === "LIMIT_REACHED") return;
+      await this.fail(gatewayError.code ?? "RUNTIME_ERROR", error instanceof Error ? error.message : "Unknown runtime failure");
+    }
+  }
+
+  private async requestWithRetries(stepId: string): Promise<EngineResult | undefined> {
+    const { bundle, engine, gateway } = this.options;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await engine.step({ modelId: bundle.model.modelId, system: bundle.agent.instructions, messages: this.transcript, tools: bundle.tools, settings: bundle.model.settings, signal: this.options.control });
+      } catch (error: unknown) {
+        if (error instanceof EngineAbortedError || this.options.control.aborted) throw error;
+        const e = error instanceof EngineError ? error : new EngineError(error instanceof Error ? error.message : "Provider failed", "PROVIDER_ERROR", false);
+        if (!e.retryable || attempt >= 3) {
+          await this.fail(e.code, e.message, bundle.model.providerKind);
+          return undefined;
+        }
+        const retry = attempt + 1;
+        const delayMs = retryDelay(retry);
+        await gateway.reportRetry(stepId, { attempt: retry, delayMs, error: { code: e.code, message: e.message, ...(e.status ? { status: e.status } : {}) } });
+        await this.sleep(delayMs);
+      }
+    }
+  }
+
+  private async append(entries: TranscriptEntry[]): Promise<void> {
+    this.version = await this.options.gateway.appendTranscript(this.version, entries);
+    this.transcript.push(...entries);
+  }
+
+  private async cancel(): Promise<void> { await this.options.gateway.finish({ outcome: "cancelled" }); }
+  private async suspend(reason: "approval_pending" | "paused" | "held"): Promise<void> { await this.options.gateway.finish({ outcome: "suspended", reason }); }
+  private async fail(code: string, message: string, provider?: string): Promise<void> {
+    await this.options.gateway.finish({ outcome: "failed", error: { code, message, ...(provider ? { provider } : {}) } });
+  }
+}
