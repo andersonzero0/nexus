@@ -124,7 +124,8 @@ describe.skipIf(!desktopImageBuilt)("stream proxy against the real desktop image
     for (const evil of ["\\evil.example/x", "%5Cevil.example/x", "%2e%2e/api/tokens", "..%2f..%2fetc", "a/../../b", "%00", "api/%74okens", "api/%46iles", "a%2Fb", "a//b", "api//tokens"]) {
       expect(await rawStatus(`${base}${evil.startsWith("/") ? evil.slice(1) : evil}`), evil).toBe(400);
     }
-    for (const denied of ["api/tokens", "api/files", "api/sessions/x", "api/switch", "api/recording"]) {
+    // allowlist: control endpoints, TURN credentials, the gamepad db, unknown names and nested asset paths are all refused
+    for (const denied of ["api/tokens", "api/files", "api/sessions/x", "api/switch", "api/recording", "api/turn", "api/status/x", "jsdb/mac/2dc8-6728.json", "assets/a/b.js", "assets/", "anything-new", ".env"]) {
       expect(await rawStatus(`${base}${denied}`), denied).toBe(400);
     }
   });

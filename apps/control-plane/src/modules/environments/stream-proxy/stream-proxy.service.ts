@@ -36,8 +36,19 @@ export interface ParsedStreamUrl {
   readonly rest: string | undefined;
 }
 
-/** Selkies endpoints that must never be reachable through the browser-facing proxy. */
-const DENIED_UPSTREAM = /^\/(api\/(tokens|files|sessions|switch|recording|print|printing|upload|download)|\.|_)/i;
+/**
+ * The only upstream paths the browser-facing proxy forwards: exactly what the stock Selkies dashboard requests (read from
+ * the image: `index.html`, `selkies-core.js`, its static assets, the Opus codec, `/api/status` for the streaming mode, and
+ * the `/api/websockets` stream). Everything else - tokens, files, sessions, switch, recording, TURN credentials, the
+ * gamepad database, anything a future Selkies release adds - is refused by default.
+ */
+const ALLOWED_UPSTREAM: readonly RegExp[] = [
+  /^\/$/,
+  /^\/(index\.html|selkies-core\.js|manifest\.json|favicon\.ico|icon\.png|icon-512\.png|selkies\.svg)$/,
+  /^\/assets\/[A-Za-z0-9._-]+$/,
+  /^\/codecs\/libopus-wasm\/[A-Za-z0-9._-]+$/,
+  /^\/api\/(websockets|status)$/,
+];
 
 /**
  * Only a plain absolute path is acceptable: no backslashes (the URL parser treats `\` as `/`, so `/\evil.com` would
@@ -49,11 +60,11 @@ export function safeUpstreamPath(path: string): boolean {
     const code = ch.charCodeAt(0);
     if (ch === "\\" || code <= 0x1f || code === 0x7f) return false;
   }
-  // Any percent-encoding could spell a denied name differently from how the denylist sees it (`/api/%74okens`), and the
-  // Selkies client needs none, so it is refused outright. Empty segments (`//`) are refused anywhere.
+  // Percent-encoding could spell a name differently from how the allowlist sees it (`/api/%74okens`), and the Selkies
+  // client needs none, so it is refused outright. Empty segments (`//`) are refused anywhere.
   if (path.includes("%") || path.includes("//")) return false;
   if (path.split("/").some((seg) => seg === "." || seg === "..")) return false;
-  return !DENIED_UPSTREAM.test(path);
+  return ALLOWED_UPSTREAM.some((re) => re.test(path));
 }
 
 export function parseStreamUrl(url: string | undefined): ParsedStreamUrl | undefined {

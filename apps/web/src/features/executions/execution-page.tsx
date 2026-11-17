@@ -5,7 +5,8 @@ import { Chip } from "../../shared/ui/dialog";
 import { ErrorState, LoadingState, PageLayout, QueryState } from "../../shared/ui/states";
 import { useCancelExecution, useExecution, useExecutionEvents, useExecutions } from "./api";
 import { useExecutionLive, useExecutionsListLive } from "./live-cache";
-import { ACTIVITY_LABEL, Timeline } from "./timeline";
+import { Monitor } from "../monitor/monitor";
+import { ACTIVITY_LABEL } from "./timeline";
 
 const ACTIVE: readonly ExecutionState[] = ["queued", "initializing", "running", "waiting_for_approval", "paused"];
 const stateTone = (s: ExecutionState) => (s === "completed" ? "success" : s === "failed" || s === "interrupted" ? "danger" : s === "cancelled" ? "warning" : "neutral");
@@ -41,11 +42,7 @@ export function ExecutionPage() {
           {d.error ? <div role="alert" className="rounded-[var(--nx-radius-md)] border border-danger p-4"><p className="font-semibold">{d.error.code}</p><p>{d.error.message}</p></div> : null}
         </div>
       }
-      monitoring={
-        <QueryState query={events} isEmpty={(items) => items.length === 0} empty={{ title: "No activity yet", description: "Events appear here as the agent works." }} loadingLabel="Loading timeline…">
-          {(items) => <Timeline events={items} />}
-        </QueryState>
-      }
+      monitoring={events.isPending ? <LoadingState label="Loading timeline…" skeleton /> : events.isError ? <ErrorState error={events.error} onRetry={() => void events.refetch()} /> : <Monitor detail={d} events={events.data} />}
     />
   );
 }
