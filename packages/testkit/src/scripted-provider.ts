@@ -62,4 +62,10 @@ export class ScriptedProvider {
   reset(): void {
     this.index = 0;
   }
+
+  /** Fast-forwards past turns the model already took (a `continue` job resumes a run that is mid-script). */
+  skip(turns: number): this {
+    this.index = Math.min(this.script.turns.length, this.index + Math.max(0, turns));
+    return this;
+  }
 }

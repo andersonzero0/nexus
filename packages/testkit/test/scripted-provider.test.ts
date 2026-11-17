@@ -15,4 +15,10 @@ describe("ScriptedProvider", () => {
     const path = new URL("../scripts/clock-and-calculator.json", import.meta.url).pathname;
     expect(ScriptedProvider.fromFile(path).nextTurn()).toEqual(ScriptedProvider.fromFile(path).nextTurn());
   });
+  it("skip() fast-forwards past turns already taken, so a resumed run continues the script", () => {
+    const path = new URL("../scripts/clock-and-calculator.json", import.meta.url).pathname;
+    expect(ScriptedProvider.fromFile(path).skip(1).nextTurn().stopReason).toBe("end_turn");
+    expect(ScriptedProvider.fromFile(path).skip(0).nextTurn().stopReason).toBe("tool_use");
+    expect(() => ScriptedProvider.fromFile(path).skip(99).nextTurn()).toThrow(ScriptExhaustedError);
+  });
 });

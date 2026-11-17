@@ -19,6 +19,8 @@ export function applyEventToDetail(detail: ExecutionDetail, event: ExecutionEven
   switch (event.type) {
     case "execution.state_changed":
       next.state = event.payload.to;
+      // a pause request lives until the execution pauses, resumes or ends
+      if (event.payload.to !== "running") next.pauseRequestedAt = null;
       next.activity = event.payload.activity;
       next.stateReason = event.payload.reason ?? null;
       if (event.payload.to === "running" && !next.startedAt) next.startedAt = event.at;
@@ -32,6 +34,15 @@ export function applyEventToDetail(detail: ExecutionDetail, event: ExecutionEven
       break;
     case "execution.result":
       next.result = event.payload.result;
+      break;
+    case "approval.requested":
+      if (!next.pendingApprovals.includes(event.payload.approvalRequestId)) next.pendingApprovals = [...next.pendingApprovals, event.payload.approvalRequestId];
+      break;
+    case "approval.decided":
+      next.pendingApprovals = next.pendingApprovals.filter((id) => id !== event.payload.approvalRequestId);
+      break;
+    case "warning":
+      if (event.payload.code === "PAUSE_REQUESTED") next.pauseRequestedAt = event.at;
       break;
     case "execution.error":
       next.error = { code: event.payload.code, message: event.payload.message };

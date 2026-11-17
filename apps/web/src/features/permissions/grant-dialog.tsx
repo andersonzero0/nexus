@@ -98,7 +98,7 @@ function GrantForm({ agentId, resourceId, existing, onClose }: Omit<GrantDialogP
               <span className="font-mono text-xs text-muted">{r.key}</span>
               <Chip tone={r.access === "write" ? "warning" : "neutral"}>{r.access === "write" ? "Changes things" : "Read only"}</Chip>
               {r.sensitivity === "high" ? <Chip tone="danger">High sensitivity</Chip> : r.sensitivity === "medium" ? <Chip tone="warning">Medium sensitivity</Chip> : null}
-              {r.asksApproval ? <Chip tone="warning">{approvalsAvailable() ? "Asks for approval" : "Needs approval (not available yet: refused)"}</Chip> : null}
+              {r.asksApproval ? <Chip tone="warning">{approvalsAvailable() ? "Asks for your approval" : "Needs approval (not available: refused)"}</Chip> : null}
             </label>
           ))}
           {rows.length === 0 ? <p className="text-sm text-muted">This resource exposes nothing that can be granted yet.</p> : null}

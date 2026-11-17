@@ -1,4 +1,5 @@
 import { getCapability, type ResourceType } from "@nexus/contracts";
+import { resolveApprovalRequirement, type ApprovalPolicy } from "../approvals/policy-resolution.js";
 import { checkUrlRestrictions } from "./url-restrictions.js";
 
 /**
@@ -46,15 +47,6 @@ export interface AuthorizeGrant {
   readonly revoked: boolean;
 }
 
-export interface ApprovalPolicy {
-  readonly id: string;
-  /** Exactly one of `resourceType` / `resourceId` is set. */
-  readonly resourceType: ResourceType | null;
-  readonly resourceId: string | null;
-  readonly capabilityKey: string;
-  readonly requiresApproval: boolean;
-}
-
 export interface AuthorizeInput {
   readonly tool: AuthorizeTool;
   /** The tool is assigned to the agent. */
@@ -77,24 +69,10 @@ export type AuthorizeDecision =
   | { readonly kind: "allow"; readonly grantId?: string }
   | { readonly kind: "deny"; readonly code: DenyCode; readonly reason: string }
   | { readonly kind: "hold"; readonly reason: "user_control" | "resource_unavailable" }
-  | { readonly kind: "require_approval"; readonly policyId: string | null; readonly capabilityKey: string; readonly grantId?: string };
+  | { readonly kind: "require_approval"; readonly policyId: string | null; readonly capabilityKey: string; readonly expiryS: number | null; readonly grantId?: string };
 
 const deny = (code: DenyCode, reason: string): AuthorizeDecision => ({ kind: "deny", code, reason });
 const MCP_CAPABILITY = "mcp.invoke";
-
-/** Resolution: resource-specific policy → type-wide policy → capability-catalog default (data-model `approval_policies`). */
-export function resolveApprovalRequirement(
-  capabilityKey: string,
-  resourceId: string | null,
-  resourceType: ResourceType | null,
-  policies: readonly ApprovalPolicy[],
-): { requiresApproval: boolean; policyId: string | null } {
-  const specific = policies.find((p) => p.capabilityKey === capabilityKey && resourceId !== null && p.resourceId === resourceId);
-  if (specific) return { requiresApproval: specific.requiresApproval, policyId: specific.id };
-  const typed = policies.find((p) => p.capabilityKey === capabilityKey && p.resourceId === null && resourceType !== null && p.resourceType === resourceType);
-  if (typed) return { requiresApproval: typed.requiresApproval, policyId: typed.id };
-  return { requiresApproval: getCapability(capabilityKey)?.defaultRequiresApproval ?? true, policyId: null };
-}
 
 // ---- restriction helpers -------------------------------------------------------------------------------------
 
@@ -184,6 +162,6 @@ export function authorize(i: AuthorizeInput): AuthorizeDecision {
   if (resource && resource.status !== "available") return { kind: "hold", reason: "resource_unavailable" };
 
   const need = resolveApprovalRequirement(capabilityKey, resource?.id ?? null, resource?.type ?? null, i.policies);
-  if (need.requiresApproval) return { kind: "require_approval", policyId: need.policyId, capabilityKey, grantId: grant.id };
+  if (need.requiresApproval) return { kind: "require_approval", policyId: need.policyId, capabilityKey, expiryS: need.expiryS, grantId: grant.id };
   return { kind: "allow", grantId: grant.id };
 }

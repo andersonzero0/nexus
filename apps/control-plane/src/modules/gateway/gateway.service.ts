@@ -16,6 +16,7 @@ import { fail as adapterFail, type AdapterContext, type AdapterRegistry, type Op
 import { EnvironmentsService } from "../environments/environments.service.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import type { ExecutionRow } from "../executions/execution-mapper.js";
+import { ApprovalFlow } from "./approval-flow.js";
 import { AUTHORIZER, type Authorizer } from "./authorizer.js";
 import { GLOBAL_TOOL_EXECUTORS, ToolExecutionError } from "./global-tools/global-tools.js";
 import { maskPointers } from "./json-pointer.js";
@@ -62,6 +63,7 @@ export class GatewayService {
     @Inject(MemoryService) private readonly memory: MemoryService,
     @Inject(ADAPTER_REGISTRY) private readonly adapters: AdapterRegistry,
     @Inject(EnvironmentsService) private readonly environments: EnvironmentsService,
+    @Inject(ApprovalFlow) private readonly approvalFlow: ApprovalFlow,
   ) {
     addFormats.default(this.ajv);
   }
@@ -150,8 +152,10 @@ export class GatewayService {
       const invocationId = uuidv7();
       const base = { id: invocationId, executionId: exec.id, stepId: req.stepId, toolCallId: req.toolCallId, idempotencyKey: req.idempotencyKey, toolKey: req.toolKey };
 
-      // 2. execution gate
-      if (exec.state !== "running") {
+      // 2. execution gate. `waiting_for_approval` with the runner still attached = a sibling call of the same step
+      // already queued an approval; this call is evaluated on its own merits.
+      const runnerLive = exec.runnerId !== null && exec.runnerLeaseExpiresAt !== null && exec.runnerLeaseExpiresAt > new Date();
+      if (exec.state !== "running" && !(exec.state === "waiting_for_approval" && runnerLive)) {
         await ctx.tx.insert(toolInvocations).values({ ...base, params: {}, status: "failed", error: { code: "INVALID_TRANSITION", message: `Execution is ${exec.state}` }, endedAt: new Date() });
         return { response: { status: "failed", invocationId, error: { code: "INVALID_TRANSITION", message: `Execution is ${exec.state}` } } };
       }
@@ -254,8 +258,7 @@ export class GatewayService {
         return { response: { status: "held", invocationId, reason: decision.reason, retryAfterMs: 1000 } };
       }
       if (decision.kind === "require_approval") {
-        // Approvals are delivered in US4; until an approval authorizer exists nothing returns this.
-        return deny("approval flow is not available", "APPROVAL_UNAVAILABLE");
+        return { response: await this.approvalFlow.request(ctx, { exec, invocationId, stepId: req.stepId, toolKey: tool.key, resourceId, input, paramsMasked: params, decision }) };
       }
 
       await ctx.tx
@@ -294,7 +297,8 @@ export class GatewayService {
   }
 
   private async setActivity(ctx: TxContext, exec: ExecutionRow, activity: ExecutionRow["activity"]): Promise<void> {
-    if (exec.activity === activity) return;
+    // while the execution waits for an approval, a sibling call must not overwrite that visible state
+    if (exec.activity === activity || exec.state !== "running") return;
     await ctx.tx.update(executions).set({ activity }).where(eq(executions.id, exec.id));
     await ctx.emit(exec.id, { type: "execution.activity_changed", actor: "platform", payload: { activity } });
     exec.activity = activity;
@@ -363,7 +367,11 @@ export class GatewayService {
         await this.auditDenied(ctx, exec, tool, current.resourceId, decision.reason, decision.code, current.params);
         return { response: { status: "denied", invocationId: inv.id, reason: decision.reason } };
       }
-      if (decision.kind === "require_approval") return { response: { status: "denied", invocationId: inv.id, reason: "approval flow is not available" } };
+      if (decision.kind === "require_approval") {
+        // A held call that now needs approval goes through the same approval flow as a fresh call.
+        await ctx.tx.update(toolInvocations).set({ status: "requested" }).where(eq(toolInvocations.id, inv.id));
+        return { response: await this.approvalFlow.request(ctx, { exec, invocationId: inv.id, stepId: inv.stepId, toolKey: tool.key, resourceId: current.resourceId, input, paramsMasked: current.params, decision }) };
+      }
       await ctx.tx.update(toolInvocations).set({ status: "executing", decision: "allowed", startedAt: new Date(), ...(decision.grantId ? { grantId: decision.grantId } : {}) }).where(eq(toolInvocations.id, inv.id));
       await ctx.emit(exec.id, { type: "tool.authorized", actor: "platform", toolInvocationId: inv.id, payload: { decision: "allowed", ...(decision.grantId ? { grantId: decision.grantId } : {}) } });
       await this.auditAllowed(ctx, exec, tool, current.resourceId, decision.grantId ?? null, current.params);
@@ -389,6 +397,14 @@ export class GatewayService {
     if (live.length === 1 && live[0]) return { resourceId: live[0].id };
     if (live.length === 0) return { failure: "scope", message: `no in-scope ${tool.resourceType ?? "resource"} is available to this execution` };
     return { failure: "ambiguous", message: `several ${tool.resourceType ?? "resource"}s are in scope; pass resourceId` };
+  }
+
+  /**
+   * Runs an operation whose approval was granted (T189). Same step 8–9 path as a directly allowed call: the caller
+   * (`ContinuationService`) already re-authorized with CURRENT state and moved the invocation to `executing`.
+   */
+  executeApproved(execution: ExecutionRow, invocationId: string, tool: ToolRow, input: Record<string, unknown>, resourceId: string | null, grantId: string | null): Promise<ToolCallResponse> {
+    return this.execute(execution, invocationId, tool, input, resourceId, grantId);
   }
 
   // ---- step 8–9: execute and confirm ----------------------------------------------------------------------

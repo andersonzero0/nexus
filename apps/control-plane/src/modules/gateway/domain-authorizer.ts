@@ -3,7 +3,7 @@ import type { ResourceType } from "@nexus/contracts";
 import { authorize, type ApprovalPolicy, type AuthorizeGrant, type AuthorizeResource } from "@nexus/domain";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
-import { permissionGrants, resourceLeases, resources } from "../../infra/db/schema/index.js";
+import { approvalPolicies, permissionGrants, resourceLeases, resources } from "../../infra/db/schema/index.js";
 import type { AuthDecision, AuthorizeInput, Authorizer } from "./authorizer.js";
 
 /**
@@ -30,7 +30,7 @@ export class DomainAuthorizer implements Authorizer {
       resourceInScope: resource !== null && execution.resourceScope.includes(resource.id),
       grant,
       userControl,
-      policies: await this.policies(),
+      policies: await this.policies(db, execution.ownerId),
       input: (i.input ?? {}) as Record<string, unknown>,
     });
 
@@ -42,7 +42,13 @@ export class DomainAuthorizer implements Authorizer {
       case "hold":
         return { kind: "hold", reason: decision.reason };
       case "require_approval":
-        return decision.policyId ? { kind: "require_approval", policyId: decision.policyId } : { kind: "require_approval" };
+        return {
+          kind: "require_approval",
+          capabilityKey: decision.capabilityKey,
+          expiryS: decision.expiryS,
+          ...(decision.policyId ? { policyId: decision.policyId } : {}),
+          ...(decision.grantId ? { grantId: decision.grantId } : {}),
+        };
     }
   }
 
@@ -71,8 +77,9 @@ export class DomainAuthorizer implements Authorizer {
     return l !== undefined;
   }
 
-  /** `approval_policies` is created with US4 (approvals); until then the capability-catalog defaults decide. */
-  private policies(): Promise<readonly ApprovalPolicy[]> {
-    return Promise.resolve([]);
+  /** The owner's CURRENT approval policies (read through the gateway transaction like everything else here). */
+  private async policies(db: DbOrTx, ownerId: string): Promise<readonly ApprovalPolicy[]> {
+    const rows = await db.select().from(approvalPolicies).where(eq(approvalPolicies.ownerId, ownerId));
+    return rows.map((p) => ({ id: p.id, resourceType: p.resourceType as ResourceType | null, resourceId: p.resourceId, capabilityKey: p.capabilityKey, requiresApproval: p.requiresApproval, expiryS: p.expiryS }));
   }
 }

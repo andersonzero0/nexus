@@ -1,6 +1,7 @@
 import type { Activity, ExecutionEvent } from "@nexus/contracts";
 import { useEffect, useRef } from "react";
 import { isHighlighted, isSelectableEvent, type Selection } from "../monitor/correlation";
+import { describeApprovalDecided, describeApprovalRequested } from "../monitor/timeline-entries/approvals";
 import { describeGrantRevoked, describeToolDenied, type AccessEntryKind } from "../monitor/timeline-entries/access";
 import { Chip } from "../../shared/ui/dialog";
 
@@ -29,6 +30,8 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
     case "tool.requested": return { title: `Requested tool ${e.payload.toolKey}`, detail: JSON.stringify(e.payload.paramsMasked), tone: "neutral" };
     case "tool.denied": return describeToolDenied(e);
     case "grant.revoked": return describeGrantRevoked(e);
+    case "approval.requested": return describeApprovalRequested(e);
+    case "approval.decided": return describeApprovalDecided(e);
     case "tool.executing": return { title: "Tool executing", tone: "neutral" };
     case "tool.succeeded": return { title: "Tool succeeded", detail: e.payload.resultSummary, tone: "success" };
     case "tool.failed": return { title: "Tool failed", detail: e.payload.error.message, tone: "danger" };

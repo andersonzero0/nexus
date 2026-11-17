@@ -4,6 +4,7 @@ import {
   ExecutionListQuerySchema,
   ExecutionSubmitSchema,
   type CancelResult,
+  type PauseResult,
   type EventsQuery,
   type ExecutionDetail,
   type ExecutionListQuery,
@@ -19,6 +20,7 @@ import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import type { AuthedRequest } from "../auth/session.guard.js";
 import type { WireEvent } from "../realtime/event-source.js";
 import { CancelService } from "./cancel.service.js";
+import { PauseService } from "./pause.service.js";
 import { ExecutionsQueryService } from "./executions-query.service.js";
 import { ExecutionsService } from "./executions.service.js";
 
@@ -31,6 +33,7 @@ export class ExecutionsController {
     @Inject(ExecutionsService) private readonly executions: ExecutionsService,
     @Inject(ExecutionsQueryService) private readonly queries: ExecutionsQueryService,
     @Inject(CancelService) private readonly cancelService: CancelService,
+    @Inject(PauseService) private readonly pauseService: PauseService,
   ) {}
 
   @Post("agents/:id/executions")
@@ -68,5 +71,17 @@ export class ExecutionsController {
   @HttpCode(202)
   cancel(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string): Promise<CancelResult> {
     return this.cancelService.cancel(owner(req), id);
+  }
+
+  @Post("executions/:id/pause")
+  @HttpCode(202)
+  pause(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string): Promise<PauseResult> {
+    return this.pauseService.pause(owner(req), id);
+  }
+
+  @Post("executions/:id/resume")
+  @HttpCode(202)
+  resume(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string): Promise<PauseResult> {
+    return this.pauseService.resume(owner(req), id);
   }
 }

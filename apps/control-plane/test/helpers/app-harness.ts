@@ -13,6 +13,7 @@ import { createDatabase } from "../../src/infra/db/client.js";
 import { migrateAndSeed } from "../../src/infra/db/migrate.js";
 
 export interface Harness {
+  /** The running application; replaced by `restart()`. */
   readonly app: INestApplication;
   readonly config: NexusConfig;
   readonly baseUrl: string;
@@ -29,6 +30,8 @@ export interface Harness {
   readonly runtimeToken: string;
   /** Direct SQL access for arranging/inspecting state. */
   sql: pg.Pool;
+  /** Stops the control plane and boots a fresh one on the same database, data dir and port (a process restart). */
+  restart(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -68,12 +71,14 @@ export async function startHarness(extraEnv: Record<string, string> = {}, option
   const { db, pool } = createDatabase(config.databaseUrl, { max: 2 });
   await migrateAndSeed(db);
   await pool.end();
-  const app = await createApp(config, { queue: redis !== undefined });
+  let app = await createApp(config, { queue: redis !== undefined });
   await app.listen(config.port, config.host);
   const origin = `http://127.0.0.1:${String(port)}`;
   const sql = new pg.Pool({ connectionString: postgres.url, max: 2 });
   return {
-    app,
+    get app() {
+      return app;
+    },
     config,
     baseUrl: `${origin}/api`,
     origin,
@@ -107,6 +112,19 @@ export async function startHarness(extraEnv: Record<string, string> = {}, option
         req.end();
       }),
     client: () => new TestApiClient(`${origin}/api`, { origin, csrf: true }),
+    restart: async () => {
+      await app.close();
+      app = await createApp(config, { queue: redis !== undefined });
+      await app.listen(config.port, config.host);
+      // undici keeps sockets of the old server in its pool: a failed idempotent GET evicts them before the test's POSTs
+      for (let i = 0; i < 4; i++) {
+        try {
+          if ((await fetch(`${origin}/api/health`)).status > 0) break;
+        } catch {
+          // stale pooled socket
+        }
+      }
+    },
     stop: async () => {
       await sql.end();
       await app.close();

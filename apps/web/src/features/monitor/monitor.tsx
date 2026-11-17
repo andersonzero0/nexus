@@ -2,6 +2,7 @@ import type { ExecutionDetail, ExecutionEvent, ExecutionState } from "@nexus/con
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../../shared/ui/states";
+import { ApprovalPanel } from "./approval-panel";
 import { useEnvironments } from "../environments/api";
 import { Timeline } from "../executions/timeline";
 import { useResources, useResourcesLive } from "../resources/api";
@@ -46,6 +47,7 @@ export function Monitor({ detail, events }: { detail: ExecutionDetail; events: r
 
   return (
     <div className="flex flex-col gap-4" data-testid="monitor" data-layout={target ? "split" : "timeline-only"}>
+      {detail.state === "waiting_for_approval" || detail.pendingApprovals.length > 0 ? <ApprovalPanel executionId={detail.id} /> : null}
       {inUse ? (
         <p data-testid="in-use" className="w-fit rounded-full border border-separator px-2 py-0.5 text-sm">
           In use: {inUse}

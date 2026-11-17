@@ -1,7 +1,7 @@
 import { CAPABILITY_CATALOG, type CapabilityDefinition, type GrantRestrictions, type ResourceType } from "@nexus/contracts";
 
-/** Flip when the approvals flow ships (US4): until then a capability that asks for approval is refused at call time. */
-export const approvalsAvailable = (): boolean => false;
+/** The approvals flow shipped with US4: a capability that asks for approval pauses the agent until the user decides. */
+export const approvalsAvailable = (): boolean => true;
 
 export interface CapabilityRow {
   readonly key: string;

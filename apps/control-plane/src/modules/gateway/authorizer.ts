@@ -23,7 +23,14 @@ export type AuthDecision =
   | { readonly kind: "allow"; readonly grantId?: string }
   | { readonly kind: "deny"; readonly reason: string; readonly code: string }
   | { readonly kind: "hold"; readonly reason: "user_control" | "resource_unavailable" }
-  | { readonly kind: "require_approval"; readonly policyId?: string };
+  | {
+      readonly kind: "require_approval";
+      readonly policyId?: string;
+      readonly capabilityKey: string;
+      /** Expiry of the winning policy (seconds); `null` = the policy sets none (the user-level default applies). */
+      readonly expiryS: number | null;
+      readonly grantId?: string;
+    };
 
 /**
  * Port for gateway step 7. Re-evaluated on every call with current grants/policies (FR-035, FR-036). Production binds

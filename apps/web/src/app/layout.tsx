@@ -2,6 +2,7 @@ import { Button } from "@heroui/react";
 import { Link, Outlet } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { usePendingCount, useApprovalsLive } from "../features/approvals/api";
 import { useApi, useWs, AUTH_STATE_KEY } from "./providers";
 import type { ConnectionState } from "../shared/ws/client";
 
@@ -11,6 +12,7 @@ const NAV = [
   { to: "/executions", label: "Executions" },
   { to: "/environments", label: "Environments" },
   { to: "/resources", label: "Resources" },
+  { to: "/approvals", label: "Approvals" },
   { to: "/providers", label: "Providers" },
   { to: "/settings", label: "Settings" },
 ] as const;
@@ -30,6 +32,9 @@ function ConnectionBadge() {
 export function AppLayout() {
   const api = useApi();
   const queryClient = useQueryClient();
+  // the one subscription to the `approvals` topic: every approval view and the nav badge share its query cache
+  useApprovalsLive();
+  const pending = usePendingCount();
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <a href="#main" className="nx-skip-link">
@@ -47,6 +52,9 @@ export function AppLayout() {
                 activeOptions={{ exact: true }}
               >
                 {item.label}
+                {item.to === "/approvals" && pending > 0 ? (
+                  <span data-testid="pending-badge" aria-label={`${String(pending)} waiting for you`} className="ml-2 inline-block rounded-full border border-warning px-2 py-0.5 text-xs font-medium">{pending}</span>
+                ) : null}
               </Link>
             </li>
           ))}

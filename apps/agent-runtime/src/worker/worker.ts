@@ -31,7 +31,15 @@ export function startRuntimeWorker(config: RuntimeConfig, runnerId = `${hostname
       if (control.cancel) local.abort();
     });
     try {
-      await new StepLoop({ bundle, gateway, engine: engineFor(bundle, config), control: local.signal }).run();
+      let engine: ReturnType<typeof engineFor>;
+      try {
+        engine = engineFor(bundle, config);
+      } catch (error: unknown) {
+        // A claimed execution must never be left `initializing` because its engine could not be built.
+        await gateway.finish({ outcome: "failed", error: { code: "RUNTIME_ERROR", message: error instanceof Error ? error.message : "The model engine could not be started" } });
+        return;
+      }
+      await new StepLoop({ bundle, gateway, engine, control: local.signal }).run();
     } finally {
       stopHeartbeat();
       controls.signal.removeEventListener("abort", forward);

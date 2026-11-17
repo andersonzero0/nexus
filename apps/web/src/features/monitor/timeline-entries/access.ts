@@ -21,6 +21,9 @@ const DENIED_TITLE: Readonly<Record<string, string>> = {
   TOOL_DISABLED: "Denied: tool is disabled",
   TOOL_UNAVAILABLE: "Denied: tool is unavailable",
   APPROVAL_UNAVAILABLE: "Denied: needs approval, which is not available yet",
+  APPROVAL_REJECTED: "Denied: you rejected this action",
+  APPROVAL_EXPIRED: "Denied: the approval request expired",
+  INPUT_UNAVAILABLE: "Denied: the approved parameters are unavailable",
   INPUT_CHANGED: "Denied: the repeated call differs from the original",
 };
 

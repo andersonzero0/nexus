@@ -43,6 +43,13 @@
       "when": 1794851316767,
       "tag": "0005_us2_environments_leases_captures",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794941254331,
+      "tag": "0006_us4_approvals",
+      "breakpoints": true
     }
   ]
 }

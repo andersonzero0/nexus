@@ -4,6 +4,8 @@ import { getThemePreference, setThemePreference, type ThemePreference } from "..
 import { EmptyState, PageLayout } from "../shared/ui/states";
 import { AppLayout } from "./layout";
 import { useState } from "react";
+import { ApprovalsPage } from "../features/approvals/approvals-page";
+import { HomeApprovals } from "../features/approvals/home-approvals";
 import { AgentsPage } from "../features/agents/agents-page";
 import { ExecutionPage, ExecutionsPage } from "../features/executions/execution-page";
 import { EnvironmentsPage } from "../features/environments/environments-page";
@@ -14,9 +16,10 @@ const rootRoute = createRootRoute({ component: AppLayout });
 
 const HomePage = () => (
   <PageLayout title="Home" description="Your agents, environments and executions will appear here.">
+    <HomeApprovals />
     <EmptyState
-      title="Nothing here yet"
-      description="NEXUS is running. Agents, environments and live execution monitoring are added in the next steps."
+      title="Nothing else here yet"
+      description="NEXUS is running. Agents, environments and live execution monitoring are in the sidebar."
     />
   </PageLayout>
 );
@@ -59,9 +62,10 @@ const agentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/agent
 const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: ExecutionsPage });
 const environmentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/environments", component: EnvironmentsPage });
 const resourcesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/resources", component: ResourcesPage });
+const approvalsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/approvals", component: ApprovalsPage });
 const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: ExecutionPage });
 
-const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, approvalsRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

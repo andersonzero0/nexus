@@ -13,6 +13,8 @@ const ALLOWED: Array<[string, string]> = [
   ["awaiting_approval", "executing"],
   ["awaiting_approval", "rejected"],
   ["awaiting_approval", "cancelled"],
+  ["awaiting_approval", "denied"],
+  ["awaiting_approval", "failed"],
   ["held", "requested"],
   ["held", "cancelled"],
   ["executing", "succeeded"],

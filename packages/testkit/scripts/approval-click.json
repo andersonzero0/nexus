@@ -1,0 +1,7 @@
+{
+  "name": "approval-click",
+  "turns": [
+    { "text": "I need to click the button, which needs your approval first.", "toolCalls": [ { "name": "desktop.mouse", "input": { "action": "click", "x": 320, "y": 240 } } ] },
+    { "text": "Done: the approval flow finished and I carried on.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

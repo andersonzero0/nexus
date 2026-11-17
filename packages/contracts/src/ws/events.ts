@@ -86,11 +86,11 @@ export const ExecutionEventSchema = z.discriminatedUnion("type", [
   ev("approval.requested", {
     approvalRequestId: z.uuid(),
     operation: z.string(),
-    resourceId: z.uuid(),
+    resourceId: z.uuid().optional(),
     paramsMasked: z.unknown(),
     expiresAt: z.iso.datetime({ offset: true }).optional(),
   }),
-  ev("approval.decided", { approvalRequestId: z.uuid(), decision: z.enum(["approved", "rejected", "expired"]), note: z.string().optional() }),
+  ev("approval.decided", { approvalRequestId: z.uuid(), decision: z.enum(["approved", "rejected", "expired", "cancelled"]), note: z.string().optional() }),
   ev("resource.acquired", { resourceId: z.uuid(), exclusive: z.boolean() }),
   ev("resource.released", { resourceId: z.uuid(), exclusive: z.boolean() }),
   ev("resource.in_use", { resourceId: z.uuid(), resourceType: z.string() }),

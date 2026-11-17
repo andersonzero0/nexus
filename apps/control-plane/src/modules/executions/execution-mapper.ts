@@ -1,4 +1,5 @@
 import type { ExecutionDetail, ExecutionSummary, ExecutionUsage } from "@nexus/contracts";
+import { pauseSupport } from "@nexus/domain";
 import { executions } from "../../infra/db/schema/index.js";
 
 export type ExecutionRow = typeof executions.$inferSelect;
@@ -22,7 +23,8 @@ export function toSummary(r: ExecutionRow): ExecutionSummary {
 
 export const emptyUsage = (): ExecutionUsage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, estCostUsd: null });
 
-export function toDetail(r: ExecutionRow): ExecutionDetail {
+export function toDetail(r: ExecutionRow, pendingApprovals: string[] = []): ExecutionDetail {
+  const pause = pauseSupport(r.agentSnapshot.providerKind);
   return {
     ...toSummary(r),
     stateReason: r.stateReason,
@@ -32,9 +34,12 @@ export function toDetail(r: ExecutionRow): ExecutionDetail {
     usage: r.usage,
     stepCount: r.stepCount,
     resourceScope: r.resourceScope,
-    pendingApprovals: [],
+    pendingApprovals,
     activeResourceId: null,
     lastSeq: r.lastSeq,
     cancelRequestedAt: iso(r.cancelRequestedAt),
+    pauseRequestedAt: iso(r.pauseRequestedAt),
+    pauseSupported: pause.supported,
+    pauseUnsupportedReason: pause.reason,
   };
 }

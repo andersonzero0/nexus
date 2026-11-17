@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { authorize, resolveApprovalRequirement, type ApprovalPolicy, type AuthorizeInput, type AuthorizeResource, type AuthorizeTool } from "../../src/permissions/authorize.js";
+import { resolveApprovalRequirement, type ApprovalPolicy } from "../../src/approvals/policy-resolution.js";
+import { authorize, type AuthorizeInput, type AuthorizeResource, type AuthorizeTool } from "../../src/permissions/authorize.js";
 
 const RID = "00000000-0000-4000-8000-0000000000aa";
 
@@ -215,7 +216,7 @@ describe("authorize — approval policies", () => {
   const dlBase = (policies: ApprovalPolicy[] = []) => base({ tool: dl, grant: dlGrant, policies, input: {} });
 
   it("falls back to the capability-catalog default (browser.download requires approval)", () => {
-    expect(authorize(dlBase())).toEqual({ kind: "require_approval", policyId: null, capabilityKey: "browser.download", grantId: "g" });
+    expect(authorize(dlBase())).toEqual({ kind: "require_approval", policyId: null, capabilityKey: "browser.download", expiryS: null, grantId: "g" });
   });
 
   it("a low-sensitivity capability needs no approval by default", () => {
@@ -224,7 +225,7 @@ describe("authorize — approval policies", () => {
 
   it("a type-wide policy can require approval for a capability that does not by default", () => {
     const r = authorize(base({ policies: [policy({ resourceType: "browser" })] }));
-    expect(r).toEqual({ kind: "require_approval", policyId: "p1", capabilityKey: "browser.navigate", grantId: "g1" });
+    expect(r).toEqual({ kind: "require_approval", policyId: "p1", capabilityKey: "browser.navigate", expiryS: null, grantId: "g1" });
   });
 
   it("a resource-specific policy overrides the type-wide one in both directions", () => {
@@ -244,9 +245,9 @@ describe("authorize — approval policies", () => {
   });
 
   it("resolveApprovalRequirement follows resource → type → catalog", () => {
-    expect(resolveApprovalRequirement("browser.download", RID, "browser", [])).toEqual({ requiresApproval: true, policyId: null });
-    expect(resolveApprovalRequirement("browser.read", RID, "browser", [])).toEqual({ requiresApproval: false, policyId: null });
-    expect(resolveApprovalRequirement("browser.read", RID, "browser", [policy({ capabilityKey: "browser.read", resourceType: "browser" })])).toEqual({ requiresApproval: true, policyId: "p1" });
+    expect(resolveApprovalRequirement("browser.download", RID, "browser", [])).toEqual({ requiresApproval: true, policyId: null, expiryS: null });
+    expect(resolveApprovalRequirement("browser.read", RID, "browser", [])).toEqual({ requiresApproval: false, policyId: null, expiryS: null });
+    expect(resolveApprovalRequirement("browser.read", RID, "browser", [policy({ capabilityKey: "browser.read", resourceType: "browser" })])).toEqual({ requiresApproval: true, policyId: "p1", expiryS: null });
   });
 });
 

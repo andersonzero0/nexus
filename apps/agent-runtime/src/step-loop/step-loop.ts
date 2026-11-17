@@ -2,6 +2,7 @@ import { idempotencyKeyOf, type ClaimBundle, type ToolResultContent, type Transc
 import type { ExecutionGateway, GatewayError } from "../gateway-client/client.js";
 import { EngineAbortedError, EngineError, type EngineResult, type ReasoningEngine } from "../engine/port.js";
 import { redactCapture } from "./capture.js";
+import { suspensionOf, unansweredToolCalls, type SuspendReason } from "./suspension.js";
 
 export interface StepLoopOptions {
   readonly bundle: ClaimBundle;
@@ -42,7 +43,10 @@ export class StepLoop {
   async run(): Promise<void> {
     const { bundle, gateway } = this.options;
     try {
-      for (let index = 0; ; index += 1) {
+      // A `continue` job resumes mid-step: calls the previous runner left unresolved (approval decided, hold ended)
+      // are replayed by idempotency key and answered with what the gateway stored — nothing runs twice.
+      if (await this.resolveUnansweredToolCalls()) return;
+      for (let index = bundle.execution.nextStepIndex; ; index += 1) {
         const heartbeat = await gateway.heartbeat(this.options.control);
         if (heartbeat.controls.cancel || this.options.control.aborted) { await this.cancel(); return; }
         if (heartbeat.controls.pause) { await this.suspend("paused"); return; }
@@ -79,16 +83,7 @@ export class StepLoop {
         if (result.toolCalls.length === 0) { await this.fail("PROVIDER_ERROR", "The model requested tool use without a tool call"); return; }
 
         await gateway.sendEvents([{ type: "execution.activity_changed", payload: { activity: "requesting_tool" } }]);
-        const responses = await Promise.all(result.toolCalls.map((call) => gateway.callTool({
-          idempotencyKey: idempotencyKeyOf(bundle.execution.id, call.id), stepId, toolCallId: call.id, toolKey: call.name, input: call.input,
-        }, this.options.control)));
-        const suspended = responses.find((response) => response.status === "pending_approval" || response.status === "held");
-        if (suspended) { await this.suspend(suspended.status === "pending_approval" ? "approval_pending" : "held"); return; }
-        await this.append([{ role: "tool", content: responses.map((response, i) => ({
-          type: "tool_result" as const,
-          toolCallId: result.toolCalls[i]?.id ?? "unknown",
-          ...toolContent(response),
-        })) }]);
+        if (await this.runToolCalls(stepId, result.toolCalls)) return;
       }
     } catch (error: unknown) {
       if (error instanceof EngineAbortedError || this.options.control.aborted) { await this.cancel(); return; }
@@ -96,6 +91,34 @@ export class StepLoop {
       if (gatewayError.code === "LIMIT_REACHED") return;
       await this.fail(gatewayError.code ?? "RUNTIME_ERROR", error instanceof Error ? error.message : "Unknown runtime failure");
     }
+  }
+
+  /**
+   * Sends every call of one model turn to the gateway concurrently. Returns true when the run suspended (a call needs
+   * approval or is held): the results are NOT appended then, because the transcript must stay "assistant turn with
+   * unanswered calls" for the `continue` job to replay them.
+   */
+  private async runToolCalls(stepId: string, calls: ReadonlyArray<{ id: string; name: string; input: unknown }>): Promise<boolean> {
+    const { bundle, gateway } = this.options;
+    const responses = await Promise.all(calls.map((call) => gateway.callTool({
+      idempotencyKey: idempotencyKeyOf(bundle.execution.id, call.id), stepId, toolCallId: call.id, toolKey: call.name, input: call.input,
+    }, this.options.control)));
+    const suspended = suspensionOf(responses.map((response) => response.status));
+    if (suspended) { await this.suspend(suspended); return true; }
+    await this.append([{ role: "tool", content: responses.map((response, i) => ({
+      type: "tool_result" as const,
+      toolCallId: calls[i]?.id ?? "unknown",
+      ...toolContent(response),
+    })) }]);
+    return false;
+  }
+
+  private async resolveUnansweredToolCalls(): Promise<boolean> {
+    const calls = unansweredToolCalls(this.transcript);
+    if (calls.length === 0) return false;
+    const stepId = this.options.bundle.execution.lastStepId;
+    if (!stepId) { await this.fail("RUNTIME_ERROR", "Cannot resume: the execution has unanswered tool calls but no recorded step"); return true; }
+    return this.runToolCalls(stepId, calls);
   }
 
   private async requestWithRetries(stepId: string): Promise<EngineResult | undefined> {
@@ -124,7 +147,7 @@ export class StepLoop {
   }
 
   private async cancel(): Promise<void> { await this.options.gateway.finish({ outcome: "cancelled" }); }
-  private async suspend(reason: "approval_pending" | "paused" | "held"): Promise<void> { await this.options.gateway.finish({ outcome: "suspended", reason }); }
+  private async suspend(reason: SuspendReason): Promise<void> { await this.options.gateway.finish({ outcome: "suspended", reason }); }
   private async fail(code: string, message: string, provider?: string): Promise<void> {
     await this.options.gateway.finish({ outcome: "failed", error: { code, message, ...(provider ? { provider } : {}) } });
   }

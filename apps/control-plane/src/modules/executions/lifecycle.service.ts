@@ -17,17 +17,19 @@ import type {
 } from "@nexus/contracts";
 import { ModelSettingsSchema } from "@nexus/contracts";
 import { estimateCostUsd, evaluateLimits, isTerminal, remainingLimits, transition, uuidv7 } from "@nexus/domain";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { NexusError, fromDomain, notFound } from "../../common/errors.js";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
 import { DATABASE, type Database, type Tx } from "../../infra/db/client.js";
-import { agents, executionSteps, executions, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
+import { agents, approvalRequests, executionSteps, executions, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { ToolResolutionService } from "../agents/tool-resolution.service.js";
 import { loadMemoryContents } from "../memory/memory.service.js";
 import { LeasesService } from "../leases/leases.service.js";
 import { ModelCatalogService } from "../providers/model-catalog.service.js";
 import { ProvidersService } from "../providers/providers.service.js";
+import { DispatcherService } from "./dispatcher.service.js";
 import { EventWriterService, type TxContext } from "./event-writer.service.js";
 import { mintExecutionToken, tokenMatches } from "./execution-token.js";
 import type { ExecutionRow } from "./execution-mapper.js";
@@ -72,9 +74,12 @@ export class LifecycleService {
     @Inject(RedactionService) private readonly redaction: RedactionService,
     @Inject(BLOB_STORE) private readonly blobs: BlobStore,
     @Inject(LeasesService) private readonly leases: LeasesService,
+    @Inject(DispatcherService) private readonly dispatcher: DispatcherService,
   ) {}
 
   private readonly releasedListeners = new Set<() => void>();
+  /** Set by the approvals module so a request cancelled by an ending execution reaches the `approvals` topic. */
+  approvalDecided: ((approvalId: string) => void) | undefined;
 
   /** Called (after commit) whenever an execution's end freed exclusive resources, so waiters can be promoted. */
   onLeasesReleased(listener: () => void): void {
@@ -129,6 +134,16 @@ export class LifecycleService {
       .update(toolInvocations)
       .set({ status: "cancelled", endedAt: new Date() })
       .where(and(eq(toolInvocations.executionId, row.id), inArray(toolInvocations.status, ["requested", "held", "awaiting_approval"])));
+    // A decision nobody can act on any more: its request is cancelled and the sealed input is wiped (T190).
+    const cancelled = await ctx.tx
+      .update(approvalRequests)
+      .set({ status: "cancelled", decidedAt: new Date(), outcome: "not_executed", inputCiphertext: null, inputKeyVersion: null })
+      .where(and(eq(approvalRequests.executionId, row.id), eq(approvalRequests.status, "pending")))
+      .returning({ id: approvalRequests.id });
+    for (const a of cancelled) {
+      await ctx.emit(row.id, { type: "approval.decided", actor: "platform", approvalRequestId: a.id, payload: { approvalRequestId: a.id, decision: "cancelled", note: "the execution ended" } });
+      ctx.afterCommit(() => { this.approvalDecided?.(a.id); });
+    }
     await ctx.tx.update(executionSteps).set({ status: row.state === "completed" ? "completed" : "cancelled", endedAt: new Date() }).where(and(eq(executionSteps.executionId, row.id), eq(executionSteps.status, "running")));
     this.providers.releaseExecutionSecrets(row.id);
     // Exclusive leases are held through approval/pause and released only here, on any terminal state (data-model).
@@ -213,8 +228,9 @@ export class LifecycleService {
       const resolved = await this.toolResolution.resolveForAgent(agent.id, agent.memoryMode as "none" | "persistent", row.resourceScope, ctx.tx);
       const transcript = await ctx.tx.select().from(transcriptEntries).where(eq(transcriptEntries.executionId, executionId)).orderBy(asc(transcriptEntries.version));
       const settings = (await ctx.tx.select().from(userSettings).where(eq(userSettings.ownerId, row.ownerId)).limit(1))[0];
+      const lastStep = (await ctx.tx.select({ id: executionSteps.id, index: executionSteps.index }).from(executionSteps).where(eq(executionSteps.executionId, executionId)).orderBy(desc(executionSteps.index)).limit(1))[0];
       const bundle: ClaimBundle = {
-        execution: { id: row.id, task: row.task, limits: row.limits, transcriptVersion: row.transcriptVersion },
+        execution: { id: row.id, task: row.task, limits: row.limits, transcriptVersion: row.transcriptVersion, nextStepIndex: lastStep ? lastStep.index + 1 : 0, ...(lastStep ? { lastStepId: lastStep.id } : {}) },
         agent: { id: agent.id, name: agent.name, instructions: agent.instructions, memoryItems: await loadMemoryContents(ctx.tx, agent.id, agent.memoryMode) },
         model: {
           providerKind: decrypted.kind,
@@ -400,6 +416,26 @@ export class LifecycleService {
     });
   }
 
+  // ---- approval hand-back ------------------------------------------------------------------------------------
+
+  /**
+   * `waiting_for_approval → running` + a `continue` job, once EVERY request of the execution is decided and no runner is
+   * still attached (a live runner is finishing its step and calls this itself from `finish`). Returns whether it resumed.
+   */
+  async resumeAfterApproval(ctx: TxContext, executionId: string): Promise<boolean> {
+    const row = await this.lock(ctx.tx, executionId);
+    if (row.state !== "waiting_for_approval") return false;
+    if (row.runnerId !== null && row.runnerLeaseExpiresAt !== null && row.runnerLeaseExpiresAt > new Date()) return false;
+    const [pending] = await ctx.tx.select({ n: count() }).from(approvalRequests).where(and(eq(approvalRequests.executionId, executionId), eq(approvalRequests.status, "pending")));
+    if ((pending?.n ?? 0) > 0) return false;
+    if (row.cancelRequestedAt !== null) return false; // the cancel flow ends it
+    await this.applyState(ctx, row, { to: "running", actor: "platform", reason: "approval decided", activity: "thinking" });
+    ctx.afterCommit(() => {
+      void this.dispatcher.enqueue("continue", executionId, row.transcriptVersion, randomBytes(4).toString("hex")).catch(() => undefined);
+    });
+    return true;
+  }
+
   // ---- finish -----------------------------------------------------------------------------------------------
 
   async finish(executionId: string, runnerId: string | undefined, req: FinishRequest): Promise<void> {
@@ -419,14 +455,22 @@ export class LifecycleService {
           await this.applyState(ctx, row, { to: "cancelled", actor: "runtime", reason: "cancelled by user request" });
           return;
         case "suspended": {
-          const to: ExecutionState = req.reason === "paused" ? "paused" : "waiting_for_approval";
+          const release = { runnerId: null, runnerLeaseExpiresAt: null, executionTokenHash: null };
           if (req.reason === "held") {
             // Stay `running`, but let go of the runner so the `continue` job queued when the hold ends can claim it.
-            await ctx.tx.update(executions).set({ runnerId: null, runnerLeaseExpiresAt: null, executionTokenHash: null }).where(eq(executions.id, executionId));
+            await ctx.tx.update(executions).set(release).where(eq(executions.id, executionId));
             return;
           }
-          await this.applyState(ctx, row, { to, actor: "runtime", reason: req.reason });
-          await ctx.tx.update(executions).set({ runnerId: null, runnerLeaseExpiresAt: null, executionTokenHash: null }).where(eq(executions.id, executionId));
+          if (req.reason === "paused") {
+            if (row.state === "running") await this.applyState(ctx, row, { to: "paused", actor: "runtime", reason: "paused by user" });
+            await ctx.tx.update(executions).set(release).where(eq(executions.id, executionId));
+            return;
+          }
+          // approval_pending: the gateway already moved the execution to `waiting_for_approval` when it queued the request
+          if (row.state === "running") await this.applyState(ctx, row, { to: "waiting_for_approval", actor: "runtime", reason: req.reason });
+          await ctx.tx.update(executions).set(release).where(eq(executions.id, executionId));
+          // every request may have been decided while the runner was still finishing: nobody else would wake it then
+          await this.resumeAfterApproval(ctx, executionId);
           return;
         }
       }

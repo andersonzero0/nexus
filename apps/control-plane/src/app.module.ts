@@ -26,6 +26,7 @@ import { StreamProxyModule } from "./modules/environments/stream-proxy/stream-pr
 import { ControlModule } from "./modules/resources/control.module.js";
 import { CapturesModule } from "./modules/captures/captures.module.js";
 import { ResourcesModule } from "./modules/resources/resources.module.js";
+import { ApprovalsModule } from "./modules/approvals/approvals.module.js";
 import { PermissionsModule } from "./modules/permissions/permissions.module.js";
 import { ToolsModule } from "./modules/tools/tools.module.js";
 import type { Pool } from "pg";
@@ -82,6 +83,7 @@ export class AppModule {
         MemoryModule,
         ResourcesModule,
         PermissionsModule,
+        ApprovalsModule,
         EnvironmentsModule,
         CapturesModule,
         StreamProxyModule,

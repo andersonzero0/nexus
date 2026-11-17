@@ -7,7 +7,8 @@ import { DomainError } from "../errors.js";
  */
 export const TOOL_TRANSITIONS: Readonly<Record<ToolInvocationStatus, readonly ToolInvocationStatus[]>> = {
   requested: ["denied", "awaiting_approval", "held", "executing", "failed", "cancelled"],
-  awaiting_approval: ["executing", "rejected", "cancelled"],
+  // `denied`/`failed`: the approval was granted, but the CURRENT grants/resource state no longer permit the operation.
+  awaiting_approval: ["executing", "rejected", "cancelled", "denied", "failed"],
   held: ["requested", "cancelled"],
   executing: ["succeeded", "failed", "outcome_unknown"],
   denied: [],

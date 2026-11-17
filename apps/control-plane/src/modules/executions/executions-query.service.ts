@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gte, lte, lt, or, type SQL } from "drizzle-orm";
 import { NexusError, notFound } from "../../common/errors.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
 import { executionSteps, executions, toolInvocations } from "../../infra/db/schema/index.js";
+import { ApprovalViewService } from "../approvals/approval-view.service.js";
 import { EXECUTION_EVENT_SOURCE, type ExecutionEventSource, type WireEvent } from "../realtime/event-source.js";
 import { toDetail, toSummary, type ExecutionRow } from "./execution-mapper.js";
 
@@ -23,6 +24,7 @@ export class ExecutionsQueryService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(EXECUTION_EVENT_SOURCE) private readonly eventSource: ExecutionEventSource,
+    @Inject(ApprovalViewService) private readonly approvals: ApprovalViewService,
   ) {}
 
   async list(ownerId: string, q: ExecutionListQuery): Promise<Page<ExecutionSummary>> {
@@ -59,7 +61,8 @@ export class ExecutionsQueryService {
   }
 
   async detail(ownerId: string, id: string): Promise<ExecutionDetail> {
-    return toDetail(await this.owned(ownerId, id));
+    const row = await this.owned(ownerId, id);
+    return toDetail(row, await this.approvals.pendingIds(id));
   }
 
   async events(ownerId: string, id: string, afterSeq: number, limit: number): Promise<WireEvent[]> {

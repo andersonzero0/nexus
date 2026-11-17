@@ -5,12 +5,13 @@ import { ProvidersModule } from "../providers/providers.module.js";
 import { CancelService } from "./cancel.service.js";
 import { DispatcherService } from "./dispatcher.service.js";
 import { EventWriterService } from "./event-writer.service.js";
+import { PauseService } from "./pause.service.js";
 import { LifecycleService } from "./lifecycle.service.js";
 
 /** State, events, cancellation and dispatch: used by the public executions API, the gateway and the internal API. */
 @Module({
   imports: [AgentsCoreModule, ProvidersModule],
-  providers: [EventWriterService, LifecycleService, CancelService, DispatcherService, LeasesService],
-  exports: [EventWriterService, LifecycleService, CancelService, DispatcherService, LeasesService],
+  providers: [EventWriterService, LifecycleService, CancelService, PauseService, DispatcherService, LeasesService],
+  exports: [EventWriterService, LifecycleService, CancelService, PauseService, DispatcherService, LeasesService],
 })
 export class ExecutionsCoreModule {}

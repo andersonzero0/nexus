@@ -42,7 +42,16 @@ export const ClaimRequestSchema = z.object({ runnerId: z.string().min(1).max(200
 export type ClaimRequest = z.infer<typeof ClaimRequestSchema>;
 
 export const ClaimBundleSchema = z.object({
-  execution: z.object({ id: z.uuid(), task: z.string(), limits: LimitsSchema, transcriptVersion: z.number().int().nonnegative() }),
+  execution: z.object({
+    id: z.uuid(),
+    task: z.string(),
+    limits: LimitsSchema,
+    transcriptVersion: z.number().int().nonnegative(),
+    /** Index the next model step must use (steps already recorded; a `continue` job resumes after them). */
+    nextStepIndex: z.number().int().nonnegative().default(0),
+    /** The most recent step: tool calls still unresolved at a `continue` claim are replayed under it. */
+    lastStepId: z.uuid().optional(),
+  }),
   agent: z.object({ id: z.uuid(), name: z.string(), instructions: z.string(), memoryItems: z.array(z.string()) }),
   model: z.object({
     providerKind: ProviderKindSchema,

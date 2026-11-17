@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { AgentAccessSchema, AgentCreateSchema, AgentDisableSchema, AgentPatchSchema, AgentSchema, AgentSummarySchema, ToolSummarySchema } from "./rest/agents.js";
 import { ProblemSchema, pageOf } from "./rest/common.js";
+import { ApprovalPolicyCreateSchema, ApprovalPolicyPatchSchema, ApprovalPolicySchema, ApprovalDecisionSchema, ApprovalRequestSchema } from "./rest/approvals.js";
 import { GrantCreateSchema, GrantPatchSchema, GrantSchema } from "./rest/grants.js";
 import { MemoryItemSchema } from "./rest/memory.js";
 import {
   CancelResultSchema,
+  PauseResultSchema,
   ExecutionDetailSchema,
   ExecutionStepSchema,
   ExecutionSubmitSchema,
@@ -66,6 +68,16 @@ export const REST_OPERATIONS: readonly RestOperation[] = [
   { method: "patch", path: "/grants/{id}", tag: "grants", summary: "Change a grant (revoke + new grant; returns the new grant)", body: GrantPatchSchema, response: { status: 200, schema: GrantSchema } },
   { method: "delete", path: "/grants/{id}", tag: "grants", summary: "Revoke a grant (effective on the next operation)", response: noContent() },
   { method: "post", path: "/executions/{id}/cancel", tag: "executions", summary: "Cancel an execution (idempotent)", response: { status: 202, schema: CancelResultSchema } },
+  { method: "post", path: "/executions/{id}/pause", tag: "executions", summary: "Pause at the next step boundary (409 INVALID_TRANSITION / PAUSE_UNSUPPORTED)", response: { status: 202, schema: PauseResultSchema } },
+  { method: "post", path: "/executions/{id}/resume", tag: "executions", summary: "Resume a paused execution", response: { status: 202, schema: PauseResultSchema } },
+  { method: "get", path: "/approval-policies", tag: "approvals", summary: "List approval policies (defaults included)", response: { status: 200, schema: z.array(ApprovalPolicySchema) } },
+  { method: "post", path: "/approval-policies", tag: "approvals", summary: "Create an approval policy (type-wide or resource-specific)", body: ApprovalPolicyCreateSchema, response: { status: 201, schema: ApprovalPolicySchema } },
+  { method: "patch", path: "/approval-policies/{id}", tag: "approvals", summary: "Change a policy", body: ApprovalPolicyPatchSchema, response: { status: 200, schema: ApprovalPolicySchema } },
+  { method: "delete", path: "/approval-policies/{id}", tag: "approvals", summary: "Delete a policy (a default resets to the catalog default)", response: noContent() },
+  { method: "get", path: "/approvals", tag: "approvals", summary: "List approval requests (status, executionId)", response: { status: 200, schema: z.array(ApprovalRequestSchema) } },
+  { method: "get", path: "/approvals/{id}", tag: "approvals", summary: "Get an approval request", response: { status: 200, schema: ApprovalRequestSchema } },
+  { method: "post", path: "/approvals/{id}/approve", tag: "approvals", summary: "Approve (409 APPROVAL_ALREADY_DECIDED)", body: ApprovalDecisionSchema, response: { status: 200, schema: ApprovalRequestSchema } },
+  { method: "post", path: "/approvals/{id}/reject", tag: "approvals", summary: "Reject", body: ApprovalDecisionSchema, response: { status: 200, schema: ApprovalRequestSchema } },
 ];
 
 type JsonSchemaDoc = Record<string, unknown>;

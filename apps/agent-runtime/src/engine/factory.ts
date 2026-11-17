@@ -13,7 +13,9 @@ export function engineFor(bundle: ClaimBundle, config: { scriptedProvider: boole
     // Dev/test only: a task starting with `script:<name>` picks `<scriptDir>/<name>.json` (name restricted to [a-z0-9-]).
     const picked = /^script:([a-z0-9-]{1,64})(?:\s|$)/.exec(bundle.execution.task)?.[1];
     const file = picked ? join(dir, `${picked}.json`) : (config.scriptFile ?? join(dir, "clock-and-calculator.json"));
-    return new ScriptedEngine(ScriptedProvider.fromFile(file));
+    // each assistant entry in the transcript is a model turn already taken: a resumed run continues the script, not restarts it
+    const taken = bundle.transcript.filter((entry) => entry.role === "assistant").length;
+    return new ScriptedEngine(ScriptedProvider.fromFile(file).skip(taken));
   }
   if (bundle.model.providerKind === "anthropic") {
     if (!bundle.model.apiKey) throw new Error("Anthropic claim is missing an API key");

@@ -10,3 +10,6 @@ export * from "./environments/state-machine.js";
 export * from "./permissions/url-restrictions.js";
 export * from "./permissions/authorize.js";
 export * from "./permissions/grant-rules.js";
+export * from "./approvals/state-machine.js";
+export * from "./approvals/policy-resolution.js";
+export * from "./executions/pause.js";

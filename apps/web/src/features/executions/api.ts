@@ -1,4 +1,4 @@
-import { CancelResultSchema, ExecutionDetailSchema, ExecutionEventSchema, ExecutionSummarySchema, pageOf } from "@nexus/contracts";
+import { CancelResultSchema, ExecutionDetailSchema, PauseResultSchema, ExecutionEventSchema, ExecutionSummarySchema, pageOf } from "@nexus/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
@@ -34,5 +34,24 @@ export function useCancelExecution(id: string) {
   return useMutation({
     mutationFn: () => api.post(`/executions/${id}/cancel`, undefined, { schema: CancelResultSchema }),
     onSuccess: () => qc.invalidateQueries({ queryKey: executionKeys.detail(id) }),
+  });
+}
+
+/** Pause takes effect at the next step boundary; both calls refresh the detail so the control reflects the result. */
+export function usePauseExecution(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post(`/executions/${id}/pause`, undefined, { schema: PauseResultSchema }),
+    onSettled: () => qc.invalidateQueries({ queryKey: executionKeys.detail(id) }),
+  });
+}
+
+export function useResumeExecution(id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post(`/executions/${id}/resume`, undefined, { schema: PauseResultSchema }),
+    onSettled: () => qc.invalidateQueries({ queryKey: executionKeys.detail(id) }),
   });
 }

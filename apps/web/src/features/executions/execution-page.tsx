@@ -5,6 +5,7 @@ import { Chip } from "../../shared/ui/dialog";
 import { ErrorState, LoadingState, PageLayout, QueryState } from "../../shared/ui/states";
 import { useCancelExecution, useExecution, useExecutionEvents, useExecutions } from "./api";
 import { useExecutionLive, useExecutionsListLive } from "./live-cache";
+import { ExecutionControls } from "../monitor/controls";
 import { Monitor } from "../monitor/monitor";
 import { ACTIVITY_LABEL } from "./timeline";
 
@@ -37,6 +38,7 @@ export function ExecutionPage() {
             <span role="status" aria-live="polite" data-testid="activity">{ACTIVITY_LABEL[d.activity]}</span>
             <span className="text-sm text-muted">{String(d.stepCount)} steps · {fmtDuration(d.durationMs)} · started {d.startedAt ? new Date(d.startedAt).toLocaleTimeString() : "—"}</span>
           </div>
+          {active ? <ExecutionControls detail={d} /> : null}
           {cancel.isError ? <ErrorState error={cancel.error} title="Could not cancel" /> : null}
           {d.result ? <section aria-label="Result" className="rounded-[var(--nx-radius-md)] border border-success p-4"><h2 className="font-semibold">Result</h2><p className="whitespace-pre-wrap" data-testid="result">{d.result}</p></section> : null}
           {d.error ? <div role="alert" className="rounded-[var(--nx-radius-md)] border border-danger p-4"><p className="font-semibold">{d.error.code}</p><p>{d.error.message}</p></div> : null}

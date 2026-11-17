@@ -55,6 +55,11 @@ export const ExecutionDetailSchema = ExecutionSummarySchema.extend({
   activeResourceId: z.uuid().nullable(),
   lastSeq: z.number().int().nonnegative(),
   cancelRequestedAt: IsoDateTimeSchema.nullable(),
+  /** A pause was requested and takes effect at the next step boundary. */
+  pauseRequestedAt: IsoDateTimeSchema.nullable(),
+  /** FR-017: pause needs a durable-suspension mechanism; otherwise the control is unavailable, with this explanation. */
+  pauseSupported: z.boolean(),
+  pauseUnsupportedReason: z.string().nullable(),
 });
 export type ExecutionDetail = z.infer<typeof ExecutionDetailSchema>;
 
@@ -131,3 +136,7 @@ export type ToolInvocation = z.infer<typeof ToolInvocationSchema>;
 
 export const CancelResultSchema = z.object({ state: ExecutionStateSchema });
 export type CancelResult = z.infer<typeof CancelResultSchema>;
+
+/** `POST /executions/:id/pause|resume` (202): `pauseRequested` while the pause waits for the next step boundary. */
+export const PauseResultSchema = z.object({ state: ExecutionStateSchema, pauseRequested: z.boolean() });
+export type PauseResult = z.infer<typeof PauseResultSchema>;
