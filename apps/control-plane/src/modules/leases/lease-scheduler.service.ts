@@ -1,7 +1,9 @@
 import { Inject, Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
 import { DATABASE, type Database } from "../../infra/db/client.js";
-import { executions, userSettings } from "../../infra/db/schema/index.js";
+import { executions, resourceLeases, resources, toolInvocations, userSettings } from "../../infra/db/schema/index.js";
+import { EnvironmentsService } from "../environments/environments.service.js";
 import { DispatcherService } from "../executions/dispatcher.service.js";
 import { EventWriterService } from "../executions/event-writer.service.js";
 import { LifecycleService } from "../executions/lifecycle.service.js";
@@ -27,7 +29,10 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
     @Inject(LifecycleService) private readonly lifecycle: LifecycleService,
     @Inject(DispatcherService) private readonly dispatcher: DispatcherService,
     @Inject(LeasesService) private readonly leases: LeasesService,
+    @Inject(EnvironmentsService) private readonly environments: EnvironmentsService,
   ) {}
+
+  private offEnvironment: (() => void) | undefined;
 
   onApplicationBootstrap(): void {
     this.timer = setInterval(() => {
@@ -37,10 +42,19 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
     this.lifecycle.onLeasesReleased(() => {
       void this.tick().catch(() => undefined);
     });
+    // An environment that comes back lets held calls resume; one that goes away ends any user control on it.
+    this.offEnvironment = this.environments.onChange((c) => {
+      void (async () => {
+        const ids = (await this.db.select({ id: resources.id }).from(resources).where(and(eq(resources.originKind, "environment"), eq(resources.originId, c.environmentId)))).map((r) => r.id);
+        if (c.status === "running") await this.resumeHeldFor(ids);
+        else if (ids.length > 0) await this.db.update(resourceLeases).set({ releasedAt: new Date() }).where(and(inArray(resourceLeases.resourceId, ids), eq(resourceLeases.holderKind, "user_control"), isNull(resourceLeases.releasedAt)));
+      })().catch(() => undefined);
+    });
   }
 
   async onApplicationShutdown(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
+    this.offEnvironment?.();
     await this.ticking?.catch(() => undefined);
   }
 
@@ -68,6 +82,29 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
     });
     if (step.outcome === "dispatched") await this.dispatcher.enqueue("start", executionId, step.transcriptVersion);
     return step.outcome;
+  }
+
+  /**
+   * Queues a `continue` job for every running execution whose runner stopped because a call on one of `resourceIds`
+   * was held. The replayed call is re-authorized with current state, so resuming is always safe.
+   */
+  async resumeHeldFor(resourceIds: readonly string[]): Promise<number> {
+    if (resourceIds.length === 0) return 0;
+    const rows = await this.db
+      .selectDistinct({ id: executions.id, transcriptVersion: executions.transcriptVersion })
+      .from(toolInvocations)
+      .innerJoin(executions, eq(executions.id, toolInvocations.executionId))
+      .where(and(eq(toolInvocations.status, "held"), inArray(toolInvocations.resourceId, [...resourceIds]), eq(executions.state, "running"), isNull(executions.runnerLeaseExpiresAt)));
+    let n = 0;
+    for (const r of rows) {
+      try {
+        await this.dispatcher.enqueue("continue", r.id, r.transcriptVersion, randomBytes(4).toString("hex"));
+        n++;
+      } catch {
+        // no queue: the execution stays suspended and is picked up by the next resume
+      }
+    }
+    return n;
   }
 
   /** Fails waiters past their wait limit, then offers freed resources to the oldest waiters first. */

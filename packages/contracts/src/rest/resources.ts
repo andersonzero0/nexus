@@ -31,3 +31,4 @@ export type ResourceDetail = z.infer<typeof ResourceDetailSchema>;
 
 export const ResourceListQuerySchema = z.object({ type: ResourceTypeSchema.optional(), originKind: ResourceOriginSchema.optional(), status: ResourceStatusSchema.optional() });
 export const ControlLeaseSchema = z.object({ leaseId: z.uuid() });
+export type ControlLease = z.infer<typeof ControlLeaseSchema>;

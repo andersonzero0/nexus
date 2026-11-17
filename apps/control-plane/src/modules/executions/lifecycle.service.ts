@@ -420,7 +420,11 @@ export class LifecycleService {
           return;
         case "suspended": {
           const to: ExecutionState = req.reason === "paused" ? "paused" : "waiting_for_approval";
-          if (req.reason === "held") return;
+          if (req.reason === "held") {
+            // Stay `running`, but let go of the runner so the `continue` job queued when the hold ends can claim it.
+            await ctx.tx.update(executions).set({ runnerId: null, runnerLeaseExpiresAt: null, executionTokenHash: null }).where(eq(executions.id, executionId));
+            return;
+          }
           await this.applyState(ctx, row, { to, actor: "runtime", reason: req.reason });
           await ctx.tx.update(executions).set({ runnerId: null, runnerLeaseExpiresAt: null, executionTokenHash: null }).where(eq(executions.id, executionId));
           return;

@@ -33,6 +33,13 @@ The browser must never reach a container directly, secrets must not reach the br
    `checkUrlRestrictions` to every request and CONNECT (hosts only for HTTPS) using the policy the control plane pushes
    with `PUT /browser/policy` before each browser operation, resets it when the session closes, and never proxies the
    agent's own loopback ports (CDP 9222, agent 7801, proxy 8899). The Playwright route stays as a second layer.
+7b. **The stream page shares the control plane's origin** (the proxy serves the stock Selkies client under
+   `/api/environments/:id/stream/**`). Mitigations: the path is validated and rebuilt against the fixed container host
+   (no backslash/encoded-slash/dot-segment tricks); Selkies' token/file/session/recording endpoints are unreachable;
+   only GET/HEAD; upstream cookies never reach the browser; a CSP (no external hosts, no framing), `X-Frame-Options` and
+   `Cross-Origin-Resource-Policy` are always sent. **Residual risk**: script served by the Selkies client runs with the
+   user's origin; it is vendor code, not guest content. A separate cookie-less origin for the stream is the follow-up if
+   Selkies is ever extended with guest-controlled content.
 8. **Isolation**: own `nexus-env-<id>` bridge, no published ports/socket/host mounts (S4 PASS). The one gap — host services
    on `0.0.0.0` reachable via the gateway — is closed by an opt-in `DOCKER-USER` rule installed by setup; `nexus doctor`
    warns without it.

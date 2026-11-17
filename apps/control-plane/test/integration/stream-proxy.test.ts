@@ -109,6 +109,35 @@ describe.skipIf(!desktopImageBuilt)("stream proxy against the real desktop image
     expect(post.status).toBe(405);
   });
 
+  it("never lets the path escape to another host or reach Selkies' control endpoints", async () => {
+    const view = await open(c, "view");
+    const cookie = streamCookie(c, view.body.token);
+    const base = view.body.streamPath;
+    // raw requests: fetch() would normalize these paths before sending them
+    const rawStatus = (path: string): Promise<number> =>
+      new Promise((resolve, reject) => {
+        const u = new URL(h.origin);
+        const req = httpRequest({ host: u.hostname, port: u.port, path, headers: { cookie } }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+        req.on("error", reject);
+        req.end();
+      });
+    for (const evil of ["\\evil.example/x", "%5Cevil.example/x", "%2e%2e/api/tokens", "..%2f..%2fetc", "a/../../b", "%00"]) {
+      expect(await rawStatus(`${base}${evil.startsWith("/") ? evil.slice(1) : evil}`), evil).toBe(400);
+    }
+    for (const denied of ["api/tokens", "api/files", "api/sessions/x", "api/switch", "api/recording"]) {
+      expect(await rawStatus(`${base}${denied}`), denied).toBe(400);
+    }
+  });
+
+  it("serves the stream page with a CSP, frame and resource policies of its own", async () => {
+    const view = await open(c, "view");
+    const r = await get(view.body.streamPath, streamCookie(c, view.body.token));
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
+    expect(r.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(r.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+  });
+
   it("a token is useless from another login session", async () => {
     const view = await open(c, "view");
     const other = h.client();

@@ -25,12 +25,33 @@ const MAX_WS_PAYLOAD = 32 * 1024 * 1024;
 
 const PATH = /^\/api\/environments\/([0-9a-f-]{36})\/stream\/(view|control)(\/[^?]*)?(\?.*)?$/i;
 const STRIP_REQUEST_HEADERS = new Set(["cookie", "authorization", "selkies-authorization", "origin", "referer", "host", "connection", "upgrade", "content-length", "transfer-encoding", "proxy-authorization"]);
-const STRIP_RESPONSE_HEADERS = new Set(["set-cookie", "connection", "keep-alive", "transfer-encoding", "www-authenticate", "content-security-policy"]);
+const STRIP_RESPONSE_HEADERS = new Set(["set-cookie", "connection", "keep-alive", "transfer-encoding", "www-authenticate"]);
+/** The stream page shares the control plane's origin; this keeps whatever it loads from reaching other hosts or framing us. */
+const STREAM_CSP = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self' ws: wss: blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'";
 
 export interface ParsedStreamUrl {
   readonly environmentId: string;
   readonly mode: StreamMode;
-  readonly rest: string;
+  /** Validated path + query to request from Selkies; undefined when the path is not acceptable. */
+  readonly rest: string | undefined;
+}
+
+/** Selkies endpoints that must never be reachable through the browser-facing proxy. */
+const DENIED_UPSTREAM = /^\/(api\/(tokens|files|sessions|switch|recording|print|printing|upload|download)|\.|_)/i;
+
+/**
+ * Only a plain absolute path is acceptable: no backslashes (the URL parser treats `\` as `/`, so `/\evil.com` would
+ * change the host), no encoded slashes/backslashes/dots, no dot segments, no control characters, never `//`.
+ */
+export function safeUpstreamPath(path: string): boolean {
+  if (!path.startsWith("/") || path.startsWith("//")) return false;
+  for (const ch of path) {
+    const code = ch.charCodeAt(0);
+    if (ch === "\\" || code <= 0x1f || code === 0x7f) return false;
+  }
+  if (/%(2f|5c|2e|00)/i.test(path)) return false;
+  if (path.split("/").some((seg) => seg === "." || seg === "..")) return false;
+  return !DENIED_UPSTREAM.test(path);
 }
 
 export function parseStreamUrl(url: string | undefined): ParsedStreamUrl | undefined {
@@ -41,8 +62,8 @@ export function parseStreamUrl(url: string | undefined): ParsedStreamUrl | undef
   query.delete("token");
   query.delete("nexus_token");
   const qs = query.toString();
-  const rest = (m[3] ?? "/").replace(/\/{2,}/g, "/");
-  return { environmentId: (m[1] ?? "").toLowerCase(), mode: m[2]?.toLowerCase() as StreamMode, rest: `${rest}${qs ? `?${qs}` : ""}` };
+  const path = m[3] ?? "/";
+  return { environmentId: (m[1] ?? "").toLowerCase(), mode: m[2]?.toLowerCase() as StreamMode, rest: safeUpstreamPath(path) ? `${path}${qs ? `?${qs}` : ""}` : undefined };
 }
 
 @Injectable()
@@ -140,6 +161,10 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
       res.writeHead(404).end();
       return;
     }
+    if (parsed.rest === undefined) {
+      res.writeHead(400).end();
+      return;
+    }
     const method = req.method ?? "GET";
     if (method !== "GET" && method !== "HEAD") {
       res.writeHead(405, { allow: "GET, HEAD" }).end();
@@ -150,12 +175,20 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
       res.writeHead(a.status).end();
       return;
     }
-    const target = new URL(parsed.rest, a.access.streamUrl);
+    // Build the upstream request from the fixed host: the validated path is never resolved as a URL reference.
+    const base = new URL(a.access.streamUrl);
+    const target = new URL(`${base.origin}${parsed.rest}`);
+    if (target.host !== base.host) {
+      res.writeHead(400).end();
+      return;
+    }
     const headers: Record<string, string | string[]> = { authorization: basicAuth(a.access.password) };
     for (const [k, v] of Object.entries(req.headers)) if (v !== undefined && !STRIP_REQUEST_HEADERS.has(k)) headers[k] = v;
     const up = httpRequest({ host: target.hostname, port: target.port, path: target.pathname + target.search, method, headers, timeout: UPSTREAM_TIMEOUT_MS }, (ur) => {
-      const out: Record<string, string | string[]> = { "cache-control": "no-store" };
+      const out: Record<string, string | string[]> = { "cache-control": "no-store", "x-frame-options": "SAMEORIGIN", "cross-origin-resource-policy": "same-origin", "referrer-policy": "no-referrer" };
       for (const [k, v] of Object.entries(ur.headers)) if (v !== undefined && !STRIP_RESPONSE_HEADERS.has(k) && k !== "cache-control") out[k] = v;
+      // Keep Selkies' own CSP when it sends one; otherwise apply ours.
+      if (!("content-security-policy" in out)) out["content-security-policy"] = STREAM_CSP;
       res.writeHead(ur.statusCode ?? 502, out);
       ur.pipe(res);
     });
@@ -180,7 +213,7 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
   private async upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     const parsed = parseStreamUrl(req.url);
     const wss = this.wss;
-    if (!parsed || !wss) {
+    if (!parsed || !wss || parsed.rest === undefined) {
       socket.destroy();
       return;
     }
@@ -192,9 +225,14 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
     const target = this.target(parsed.environmentId, a.access);
     const selkiesToken = await this.selkies.tokenFor(target, parsed.mode);
     await this.gate(parsed.environmentId);
-    const path = new URL(parsed.rest, "http://x");
+    const base = new URL(a.access.streamUrl);
+    const path = new URL(`${base.origin}${parsed.rest}`);
+    if (path.host !== base.host) {
+      this.reject(socket, 400);
+      return;
+    }
     path.searchParams.set("token", selkiesToken);
-    const upstream = new WebSocket(`${a.access.streamUrl.replace(/^http/, "ws")}${path.pathname}${path.search}`, ["selkies"], { headers: { authorization: basicAuth(a.access.password) }, handshakeTimeout: UPSTREAM_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD });
+    const upstream = new WebSocket(`${base.origin.replace(/^http/, "ws")}${path.pathname}${path.search}`, ["selkies"], { headers: { authorization: basicAuth(a.access.password) }, handshakeTimeout: UPSTREAM_TIMEOUT_MS, maxPayload: MAX_WS_PAYLOAD });
     upstream.once("unexpected-response", (_q, r) => {
       r.resume();
       this.reject(socket, r.statusCode === 401 || r.statusCode === 403 ? 403 : 502);
