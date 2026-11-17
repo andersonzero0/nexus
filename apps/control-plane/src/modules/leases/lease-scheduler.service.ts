@@ -7,6 +7,7 @@ import { EnvironmentsService } from "../environments/environments.service.js";
 import { DispatcherService } from "../executions/dispatcher.service.js";
 import { EventWriterService } from "../executions/event-writer.service.js";
 import { LifecycleService } from "../executions/lifecycle.service.js";
+import { followsEnvironment } from "../resources/resources.service.js";
 import { LeasesService } from "./leases.service.js";
 
 export type AdmitOutcome = "dispatched" | "waiting" | "skipped";
@@ -45,8 +46,8 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
     // An environment that comes back lets held calls resume; one that goes away ends any user control on it.
     this.offEnvironment = this.environments.onChange((c) => {
       void (async () => {
-        const ids = (await this.db.select({ id: resources.id }).from(resources).where(and(eq(resources.originKind, "environment"), eq(resources.originId, c.environmentId)))).map((r) => r.id);
-        if (c.status === "running") await this.resumeHeldFor(ids);
+        const ids = (await this.db.select({ id: resources.id }).from(resources).where(followsEnvironment(c.environmentId))).map((r) => r.id);
+        if (c.status === "running" || c.status === "deleting") await this.resumeHeldFor(ids); // deleting: the replayed call is denied, not left held forever
         else if (ids.length > 0) await this.db.update(resourceLeases).set({ releasedAt: new Date() }).where(and(inArray(resourceLeases.resourceId, ids), eq(resourceLeases.holderKind, "user_control"), isNull(resourceLeases.releasedAt)));
       })().catch(() => undefined);
     });

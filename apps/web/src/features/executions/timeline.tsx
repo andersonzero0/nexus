@@ -36,6 +36,7 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
     case "tool.succeeded": return { title: "Tool succeeded", detail: e.payload.resultSummary, tone: "success" };
     case "tool.failed": return { title: "Tool failed", detail: e.payload.error.message, tone: "danger" };
     case "tool.held": return { title: "Tool call on hold", detail: e.payload.reason === "user_control" ? "You are controlling the desktop; the call resumes when you hand control back." : "The resource is unavailable; the call resumes when it returns.", tone: "warning" };
+    case "resource.unavailable": return { title: "Resource became unavailable", detail: `${e.payload.reason}. This task keeps going: its next action on the resource waits until it is back, or is refused if it is gone.`, tone: "danger" };
     case "resource.control_taken": return { title: "You took control", detail: "Agent actions on this desktop are on hold.", tone: "warning" };
     case "resource.control_returned": return { title: "Control handed back to the agent", tone: "success" };
     case "tool.outcome_unknown": return { title: "Tool outcome unknown", tone: "warning" };

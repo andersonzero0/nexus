@@ -103,21 +103,42 @@ export class EnvironmentService {
     if (short) throw new RuntimeError(409, "CAPACITY_INSUFFICIENT", "not enough CPU or memory for this environment", { ...short });
   }
 
+  /** Bounds shared by `create` and `recreate`; the image must be built. */
+  private async validated(input: RuntimeEnvironmentCreate): Promise<{ imageRef: string; resolution: NonNullable<RuntimeEnvironmentCreate["resolution"]> }> {
+    const def = this.registry.get(input.templateKey);
+    if (!def) throw new RuntimeError(424, "TEMPLATE_UNAVAILABLE", `unknown template ${input.templateKey}`);
+    const p = def.manifest.params;
+    if (input.cpuCores < p.cpuCores.min || input.cpuCores > p.cpuCores.max || input.memoryMb < p.memoryMb.min || input.memoryMb > p.memoryMb.max) {
+      throw new RuntimeError(400, "INVALID_PARAMS", "cpuCores/memoryMb are outside the template's bounds");
+    }
+    if (input.resolution && !p.resolution.allowed.some((r) => r.width === input.resolution?.width && r.height === input.resolution.height)) {
+      throw new RuntimeError(400, "INVALID_PARAMS", "resolution is not allowed by the template");
+    }
+    if ((await this.images.status(def.key)).status !== "ready") throw new RuntimeError(424, "TEMPLATE_UNAVAILABLE", `image for template ${def.key} is not ready`);
+    return { imageRef: def.imageRef, resolution: input.resolution ?? p.resolution.default };
+  }
+
   create(input: RuntimeEnvironmentCreate): Promise<{ containerId: string; networkId: string }> {
     return this.serialized(async () => {
-      const def = this.registry.get(input.templateKey);
-      if (!def) throw new RuntimeError(424, "TEMPLATE_UNAVAILABLE", `unknown template ${input.templateKey}`);
-      const p = def.manifest.params;
-      if (input.cpuCores < p.cpuCores.min || input.cpuCores > p.cpuCores.max || input.memoryMb < p.memoryMb.min || input.memoryMb > p.memoryMb.max) {
-        throw new RuntimeError(400, "INVALID_PARAMS", "cpuCores/memoryMb are outside the template's bounds");
-      }
-      if (input.resolution && !p.resolution.allowed.some((r) => r.width === input.resolution?.width && r.height === input.resolution.height)) {
-        throw new RuntimeError(400, "INVALID_PARAMS", "resolution is not allowed by the template");
-      }
-      if ((await this.images.status(def.key)).status !== "ready") throw new RuntimeError(424, "TEMPLATE_UNAVAILABLE", `image for template ${def.key} is not ready`);
+      const v = await this.validated(input);
       if (await this.docker.inspect(input.id)) throw new RuntimeError(409, "ALREADY_EXISTS", `environment ${input.id} already exists`);
       await this.requireCapacity({ cpuCores: input.cpuCores, memoryMb: input.memoryMb });
-      return this.docker.create({ id: input.id, imageRef: def.imageRef, cpuCores: input.cpuCores, memoryMb: input.memoryMb, resolution: input.resolution ?? p.resolution.default, secrets: input.secrets });
+      return this.docker.create({ id: input.id, imageRef: v.imageRef, cpuCores: input.cpuCores, memoryMb: input.memoryMb, resolution: v.resolution, secrets: input.secrets });
+    });
+  }
+
+  /**
+   * Applies changed CPU/memory/resolution (US5 "applied on next start"): a container's limits and display size are fixed
+   * at creation, so the stopped container is replaced by one with the new values. Network and home volume are kept, so
+   * nothing the user or an agent stored in `/config` is lost. A running environment is never touched.
+   */
+  recreate(input: RuntimeEnvironmentCreate): Promise<{ containerId: string; networkId: string }> {
+    return this.serialized(async () => {
+      const info = await this.require(input.id);
+      if (info.state === "running") throw new RuntimeError(409, "NOT_STOPPED", "stop the environment before changing its parameters");
+      const v = await this.validated(input);
+      await this.requireCapacity({ cpuCores: input.cpuCores, memoryMb: input.memoryMb }, input.id);
+      return this.docker.recreate({ id: input.id, imageRef: v.imageRef, cpuCores: input.cpuCores, memoryMb: input.memoryMb, resolution: v.resolution, secrets: input.secrets });
     });
   }
 

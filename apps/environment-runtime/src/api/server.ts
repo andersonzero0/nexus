@@ -95,6 +95,11 @@ export async function startApiServer(deps: ApiDeps): Promise<{ server: Server; c
       const envId = idParam.parse(id);
       if (is("POST", "environments", null, "start")) return { status: 200, body: { endpoints: await deps.service.start(envId) } };
       if (is("POST", "environments", null, "restart")) return { status: 200, body: { endpoints: await deps.service.restart(envId) } };
+      if (is("POST", "environments", null, "recreate")) {
+        const body = RuntimeEnvironmentCreateSchema.parse(await readJson(req));
+        if (body.id !== envId) throw new RuntimeError(400, "ID_MISMATCH", "the body id must equal the path id");
+        return { status: 200, body: await deps.service.recreate(body) };
+      }
       if (is("POST", "environments", null, "stop")) {
         await deps.service.stop(envId, RuntimeStopSchema.parse((await readJson(req)) ?? {}).timeoutS);
         return { status: 204 };

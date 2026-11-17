@@ -149,6 +149,53 @@ describe("lifecycle: create → start → stop → start → restart → delete"
   });
 });
 
+describe("recreate (new CPU/memory/resolution applied on next start)", () => {
+  it("replaces a stopped container with the new limits, keeps the home volume and network, refuses a running one", async () => {
+    const sec = secrets();
+    const { id, res } = await t.createEnv({ cpuCores: 1, memoryMb: 2048, secrets: sec });
+    expect(res.status).toBe(201);
+    const first = RuntimeCreatedSchema.parse(res.body);
+    expect((await t.api("POST", `/environments/${id}/start`)).status).toBe(200);
+    // a marker in the home volume must survive the recreate
+    await exec(id, "sh", "-c", "echo keep > /tmp/x");
+    const body = { id, templateKey: TEMPLATE_READY, cpuCores: 2, memoryMb: 3072, resolution: { width: 1366, height: 768 }, secrets: sec };
+
+    const running = await t.api("POST", `/environments/${id}/recreate`, body);
+    expect(running.status).toBe(409);
+    expect(running.body).toMatchObject({ error: { code: "NOT_STOPPED" } });
+
+    expect((await t.api("POST", `/environments/${id}/stop`)).status).toBe(204);
+    const created = async (): Promise<string | undefined> => ((await t.docker.getVolume(volumeName(id)).inspect()) as { CreatedAt?: string }).CreatedAt;
+    const volumeBefore = await created();
+    const re = await t.api("POST", `/environments/${id}/recreate`, body);
+    expect(re.status).toBe(200);
+    const second = RuntimeCreatedSchema.parse(re.body);
+    expect(second.containerId).not.toBe(first.containerId);
+    expect(second.networkId).toBe(first.networkId);
+    expect(await created()).toBe(volumeBefore);
+
+    const inspected = await t.docker.getContainer(containerName(id)).inspect();
+    expect(inspected.HostConfig.NanoCpus).toBe(2e9);
+    expect(inspected.HostConfig.Memory).toBe(3072 * 1024 * 1024);
+    expect(inspected.Config.Env).toEqual(expect.arrayContaining(["SELKIES_MANUAL_WIDTH=1366", "SELKIES_MANUAL_HEIGHT=768"]));
+    expect(inspected.HostConfig.Privileged).toBe(false);
+    expect(inspected.HostConfig.CapDrop).toEqual(["ALL"]);
+
+    expect((await t.api("POST", `/environments/${id}/start`)).status).toBe(200);
+    expect((await t.api("GET", `/environments/${id}/status`)).body).toMatchObject({ state: "running" });
+  });
+
+  it("validates like create: bounds, id mismatch, unknown environment", async () => {
+    const sec = secrets();
+    const { id } = await t.createEnv({ secrets: sec });
+    const ok = { id, templateKey: TEMPLATE_READY, cpuCores: 1, memoryMb: 2048, secrets: sec };
+    expect((await t.api("POST", `/environments/${id}/recreate`, { ...ok, cpuCores: 99 })).status).toBe(400);
+    expect((await t.api("POST", `/environments/${id}/recreate`, { ...ok, id: randomUUID() })).status).toBe(400);
+    const ghost = randomUUID();
+    expect((await t.api("POST", `/environments/${ghost}/recreate`, { ...ok, id: ghost })).status).toBe(404);
+  });
+});
+
 describe("container invariants (contracts/environment-runtime.md §A)", () => {
   it("every created container is hardened exactly as specified", async () => {
     const { id, res } = await t.createEnv({ cpuCores: 2, memoryMb: 3072, resolution: { width: 1366, height: 768 } });

@@ -40,6 +40,8 @@ export interface DockerGateway {
   stop(environmentId: string, timeoutS: number): Promise<void>;
   restart(environmentId: string, timeoutS: number): Promise<void>;
   remove(environmentId: string): Promise<void>;
+  /** Replaces the (stopped) container with one built from `input`, keeping the environment's network and volume. */
+  recreate(input: ContainerInput): Promise<{ containerId: string; networkId: string }>;
   inspect(environmentId: string): Promise<ContainerInfo | undefined>;
   list(): Promise<ContainerInfo[]>;
   stats(environmentId: string): Promise<ContainerStats>;
@@ -141,6 +143,32 @@ export class DockerodeGateway implements DockerGateway {
     await this.docker.getContainer(containerName(id)).remove({ force: true, v: true }).catch(ignoreMissing);
     await this.docker.getNetwork(networkName(id)).remove().catch(ignoreMissing);
     await this.docker.getVolume(volumeName(id)).remove({ force: true }).catch(ignoreMissing);
+  }
+
+  async recreate(input: ContainerInput): Promise<{ containerId: string; networkId: string }> {
+    const id = input.id;
+    const ignoreMissing = (e: unknown): void => {
+      if (statusCode(e) !== 404) throw e;
+    };
+    await this.docker.getContainer(containerName(id)).remove({ force: true }).catch(ignoreMissing);
+    // The network and the home volume are what must survive; recreate them only if something removed them meanwhile.
+    let network = this.docker.getNetwork(networkName(id));
+    let networkId: string;
+    try {
+      networkId = ((await network.inspect()) as { Id: string }).Id;
+    } catch (e) {
+      ignoreMissing(e);
+      network = await this.docker.createNetwork(buildNetworkSpec(id));
+      networkId = network.id;
+    }
+    await this.docker.createVolume({ Name: volumeName(id), Labels: { "nexus.environment": id, "nexus.managed": "true" } });
+    try {
+      const container = await this.docker.createContainer(buildContainerSpec(input) satisfies ContainerCreateOptions);
+      return { containerId: container.id, networkId };
+    } catch (e) {
+      if (statusCode(e) === 404) throw new RuntimeError(424, "TEMPLATE_UNAVAILABLE", `image ${input.imageRef} is not available`);
+      throw e;
+    }
   }
 
   async inspect(id: string): Promise<ContainerInfo | undefined> {

@@ -50,6 +50,8 @@ export const EnvironmentSchema = z.object({
   cpuCores: z.number(),
   memoryMb: z.number().int(),
   resolution: ResolutionSchema.nullable(),
+  /** True while CPU/memory/resolution were changed but the container still runs with the old values (applied on next start). */
+  paramsPending: z.boolean(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -67,8 +69,37 @@ export const EnvironmentDetailSchema = EnvironmentSchema.extend({
   resources: z.array(EnvironmentResourceRefSchema),
   utilization: EnvironmentStatsSchema.nullable(),
   activeExecutions: z.array(z.object({ id: z.uuid(), agentName: z.string() })),
+  /** Agents that hold a grant on one of this environment's resources (they lose it if the environment is deleted). */
+  agentsWithAccess: z.array(z.object({ id: z.uuid(), name: z.string() })),
 });
 export type EnvironmentDetail = z.infer<typeof EnvironmentDetailSchema>;
 
 export const EnvironmentLogsSchema = z.object({ lines: z.array(z.string()) });
 export type EnvironmentLogs = z.infer<typeof EnvironmentLogsSchema>;
+
+// ---- confirmation flow and delete (US5, FR-026) ----------------------------------------------------------------
+
+export const ConfirmQuerySchema = z.object({ confirmToken: z.string().min(1).max(512).optional() }).strict();
+export type ConfirmQuery = z.infer<typeof ConfirmQuerySchema>;
+
+export const CONFIRM_ACTIONS = ["environment.stop", "environment.restart", "environment.delete", "resource.delete"] as const;
+export const ConfirmActionSchema = z.enum(CONFIRM_ACTIONS);
+export type ConfirmAction = z.infer<typeof ConfirmActionSchema>;
+
+export const AffectedExecutionSchema = z.object({ id: z.uuid(), agentName: z.string(), state: z.string() });
+export type AffectedExecution = z.infer<typeof AffectedExecutionSchema>;
+export const AgentRefSchema = z.object({ id: z.uuid(), name: z.string() });
+export type AgentRef = z.infer<typeof AgentRefSchema>;
+
+/** Full `context` of a `409 CONFIRMATION_REQUIRED` problem for lifecycle actions (extends the generic one). */
+export const LifecycleConfirmationSchema = z.object({
+  action: ConfirmActionSchema,
+  target: z.object({ kind: z.enum(["environment", "resource"]), id: z.uuid(), name: z.string() }),
+  affected: z.object({ executions: z.array(AffectedExecutionSchema), agents: z.array(AgentRefSchema) }),
+  confirmToken: z.string(),
+  expiresAt: IsoDateTimeSchema,
+});
+export type LifecycleConfirmation = z.infer<typeof LifecycleConfirmationSchema>;
+
+export const EnvironmentDeleteResultSchema = z.object({ agentsLosingAccess: z.array(AgentRefSchema) });
+export type EnvironmentDeleteResult = z.infer<typeof EnvironmentDeleteResultSchema>;

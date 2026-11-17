@@ -15,6 +15,7 @@ import { MemoryService } from "../memory/memory.service.js";
 import { fail as adapterFail, type AdapterContext, type AdapterRegistry, type OperationResult, type ResourceRecord } from "../adapters/adapter.js";
 import { EnvironmentsService } from "../environments/environments.service.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
+import { InFlightOperations } from "../executions/in-flight.registry.js";
 import type { ExecutionRow } from "../executions/execution-mapper.js";
 import { ApprovalFlow } from "./approval-flow.js";
 import { AUTHORIZER, type Authorizer } from "./authorizer.js";
@@ -64,6 +65,7 @@ export class GatewayService {
     @Inject(ADAPTER_REGISTRY) private readonly adapters: AdapterRegistry,
     @Inject(EnvironmentsService) private readonly environments: EnvironmentsService,
     @Inject(ApprovalFlow) private readonly approvalFlow: ApprovalFlow,
+    @Inject(InFlightOperations) private readonly inFlight: InFlightOperations,
   ) {
     addFormats.default(this.ajv);
   }
@@ -474,22 +476,26 @@ export class GatewayService {
     if (!adapter || !row || !tool.capabilityKey) {
       outcome = adapterFail("TOOL_UNAVAILABLE", `No adapter is registered for ${tool.key}`);
     } else {
-      record = { id: row.id, type: row.type as ResourceType, name: row.name, ownerId: row.ownerId, environmentId: row.originKind === "environment" ? row.originId : null, config: row.config };
+      record = { id: row.id, type: row.type as ResourceType, name: row.name, ownerId: row.ownerId, environmentId: row.originKind === "environment" || row.originKind === "manual" ? row.originId : null, config: row.config };
       const grant = grantId ? (await this.db.select({ restrictions: permissionGrants.restrictions }).from(permissionGrants).where(eq(permissionGrants.id, grantId)).limit(1))[0] : undefined;
       const timeoutMs = RESOURCE_OP_TIMEOUT_MS;
-      const ac = new AbortController();
-      const timer = setTimeout(() => { ac.abort(); }, timeoutMs);
+      // The platform aborts this call when the environment behind the resource stops, dies or is deleted (T204).
+      const flight = this.inFlight.begin(invocationId, row.id);
+      const timer = setTimeout(() => { flight.controller.abort(); }, timeoutMs);
       timer.unref();
       try {
         outcome = await adapter.execute(this.adapterCtx, {
           invocationId, executionId, agentId: execution.agentId, resource: record, toolKey: tool.key, capabilityKey: tool.capabilityKey as CapabilityKey, input,
-          restrictions: grant?.restrictions ?? {}, deadline: new Date(started + timeoutMs), signal: ac.signal,
+          restrictions: grant?.restrictions ?? {}, deadline: new Date(started + timeoutMs), signal: flight.controller.signal,
         });
       } catch (e) {
         outcome = adapterFail("TOOL_ERROR", e instanceof Error ? e.message : "The tool failed unexpectedly");
       } finally {
         clearTimeout(timer);
       }
+      const lost = flight.end();
+      // An operation the platform cut short reports WHY, whatever low-level error the aborted call produced.
+      if (lost !== undefined && !outcome.ok) outcome = adapterFail("RESOURCE_UNAVAILABLE", lost, true);
     }
     const durationMs = Date.now() - started;
 

@@ -33,6 +33,14 @@ const MUTATING = [
   ["POST", "/auth/login", { passphrase: PASS }],
   ["POST", "/auth/logout", undefined],
   ["PATCH", "/settings", { retention_visual_days: 5 }],
+  // US5: every lifecycle and registry mutation must be CSRF/Origin-guarded too
+  ["POST", "/environments/00000000-0000-4000-8000-000000000001/stop", undefined],
+  ["POST", "/environments/00000000-0000-4000-8000-000000000001/restart", undefined],
+  ["PATCH", "/environments/00000000-0000-4000-8000-000000000001", { name: "x" }],
+  ["DELETE", "/environments/00000000-0000-4000-8000-000000000001", undefined],
+  ["POST", "/resources", { type: "terminal", name: "x", config: {} }],
+  ["PATCH", "/resources/00000000-0000-4000-8000-000000000001", { name: "x" }],
+  ["DELETE", "/resources/00000000-0000-4000-8000-000000000001", undefined],
 ] as const;
 const PROTECTED_GET = ["/settings"] as const;
 

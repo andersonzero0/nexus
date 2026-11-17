@@ -107,7 +107,7 @@ async function boot(): Promise<void> {
   runner = fakeRunner();
   clock = 1_000_000;
   launches = 0;
-  cfg = { token: TOKEN, host: "127.0.0.1", port: 0, display: ":1", cdpHost: "127.0.0.1", cdpPort: chromium.port, chromiumPath: "/usr/bin/chromium", chromiumFlags: [], userDataDir: "/tmp/x" };
+  cfg = { token: TOKEN, host: "127.0.0.1", port: 0, display: ":1", cdpHost: "127.0.0.1", cdpPort: chromium.port, chromiumPath: "/usr/bin/chromium", chromiumFlags: [], userDataDir: "/tmp/x", workspaceRoot: "/tmp/nexus-test-workspace" };
   server = createEnvAgentServer(cfg, { runner: runner.run, now: () => clock });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   baseUrl = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;

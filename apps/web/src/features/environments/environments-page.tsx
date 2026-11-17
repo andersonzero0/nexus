@@ -1,23 +1,13 @@
 import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
-import type { EnvironmentCreateBody, EnvironmentState, EnvironmentSummary, EnvironmentTemplate } from "@nexus/contracts";
+import type { EnvironmentCreateBody, EnvironmentSummary, EnvironmentTemplate } from "@nexus/contracts";
 import { useState } from "react";
 import { Chip, Dialog } from "../../shared/ui/dialog";
 import { ErrorState, PageLayout, QueryState } from "../../shared/ui/states";
 import { useCreateEnvironment, useEnvironmentAction, useEnvironments, useEnvironmentTemplates, useEnvironmentsLive, usePrepareTemplate } from "./api";
-
-const STATUS_TONE: Record<EnvironmentState, "success" | "danger" | "warning" | "neutral"> = {
-  running: "success",
-  failed: "danger",
-  creating: "warning",
-  starting: "warning",
-  restarting: "warning",
-  stopping: "warning",
-  deleting: "warning",
-  stopped: "neutral",
-};
-
-const resolutionLabel = (r: { width: number; height: number } | null): string => (r ? `${String(r.width)}×${String(r.height)}` : "default");
-const memoryLabel = (mb: number): string => (mb >= 1024 ? `${String(Math.round((mb / 1024) * 10) / 10)} GB` : `${String(mb)} MB`);
+import { ConfirmDialog } from "./confirm-dialog";
+import { EnvironmentDetailDialog, STATUS_TONE } from "./detail";
+import { useEnvironmentLifecycle } from "./lifecycle-controls";
+import { memoryLabel, resolutionLabel } from "./model";
 
 export interface CreateFormValues {
   name: string;
@@ -168,21 +158,22 @@ function CreateEnvironmentDialog({ open, templates, onClose }: { open: boolean; 
   );
 }
 
-function EnvironmentRow({ environment }: { environment: EnvironmentSummary }) {
+function EnvironmentRow({ environment, onOpen }: { environment: EnvironmentSummary; onOpen: () => void }) {
   const start = useEnvironmentAction("start");
-  const stop = useEnvironmentAction("stop");
+  const life = useEnvironmentLifecycle(environment.id);
   const canStart = environment.status === "stopped" || environment.status === "failed";
   const canStop = environment.status === "running";
-  const error = start.error ?? stop.error;
+  const error = start.error ?? life.error;
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nx-radius-md)] border border-separator p-4" data-testid="environment-row">
       <div>
         <p className="font-medium">{environment.name}</p>
         <p className="text-sm text-muted">
           {environment.templateKey} · {environment.cpuCores} CPU · {memoryLabel(environment.memoryMb)} · {resolutionLabel(environment.resolution)} · {environment.resourceCount} resources
+          {environment.paramsPending ? " · new settings apply on next start" : ""}
         </p>
-        {environment.statusReason ? <p className="text-sm text-danger">{environment.statusReason}</p> : null}
-        {error ? <p role="alert" className="text-sm text-danger">{error.message}</p> : null}
+        {environment.statusReason ? <p className="text-sm border-l-4 border-danger pl-2 text-foreground">{environment.statusReason}</p> : null}
+        {error ? <p role="alert" className="text-sm border-l-4 border-danger pl-2 text-foreground">{error instanceof Error ? error.message : "The action failed."}</p> : null}
       </div>
       <div className="flex items-center gap-2">
         <Chip tone={STATUS_TONE[environment.status]}>{environment.status}</Chip>
@@ -192,11 +183,22 @@ function EnvironmentRow({ environment }: { environment: EnvironmentSummary }) {
           </Button>
         ) : null}
         {canStop ? (
-          <Button size="sm" variant="secondary" isDisabled={stop.isPending} onPress={() => { stop.mutate(environment.id); }}>
+          <Button size="sm" variant="secondary" isDisabled={life.busy} onPress={() => { life.request("stop"); }}>
             Stop
           </Button>
         ) : null}
+        <Button size="sm" variant="secondary" onPress={onOpen}>Details</Button>
       </div>
+      <ConfirmDialog
+        open={life.pending !== null}
+        action={life.pending?.action ?? "stop"}
+        environmentName={environment.name}
+        confirmation={life.pending?.confirmation}
+        busy={life.busy}
+        error={life.dialogError}
+        onConfirm={life.confirm}
+        onCancel={life.cancel}
+      />
     </li>
   );
 }
@@ -206,10 +208,12 @@ export function EnvironmentsPage() {
   const environments = useEnvironments();
   const templates = useEnvironmentTemplates();
   const [creating, setCreating] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openTemplate = (templates.data ?? []).find((t) => t.key === (environments.data ?? []).find((e) => e.id === openId)?.templateKey);
   return (
     <PageLayout
       title="Environments"
-      description="Isolated desktops your agents can use. Each one exposes a desktop and a browser as resources."
+      description="Isolated desktops your agents can use. Each one exposes a desktop, a browser, a terminal and files as resources."
       actions={<Button onPress={() => { setCreating(true); }}>New environment</Button>}
     >
       <QueryState
@@ -221,11 +225,12 @@ export function EnvironmentsPage() {
         {(items) => (
           <ul className="flex flex-col gap-3" aria-label="Environments">
             {items.map((e) => (
-              <EnvironmentRow key={e.id} environment={e} />
+              <EnvironmentRow key={e.id} environment={e} onOpen={() => { setOpenId(e.id); }} />
             ))}
           </ul>
         )}
       </QueryState>
+      <EnvironmentDetailDialog environmentId={openId} template={openTemplate} onClose={() => { setOpenId(null); }} />
       <CreateEnvironmentDialog open={creating} templates={templates.data ?? []} onClose={() => { setCreating(false); }} />
     </PageLayout>
   );

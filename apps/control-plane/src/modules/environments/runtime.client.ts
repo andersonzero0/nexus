@@ -189,6 +189,10 @@ export class RuntimeClient {
   createEnvironment(input: RuntimeEnvironmentCreate): Promise<RuntimeCreated> {
     return this.typed(RuntimeCreatedSchema, "POST", "/environments", input);
   }
+  /** Replaces the STOPPED container with one built from the new parameters; network and volume are kept. */
+  recreateEnvironment(input: RuntimeEnvironmentCreate): Promise<RuntimeCreated> {
+    return this.typed(RuntimeCreatedSchema, "POST", `/environments/${input.id}/recreate`, input, 60_000);
+  }
   async start(id: string): Promise<EnvEndpoints> {
     return (await this.typed(RuntimeStartedSchema, "POST", `/environments/${id}/start`, undefined, START_TIMEOUT_MS)).endpoints;
   }

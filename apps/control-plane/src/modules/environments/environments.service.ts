@@ -21,10 +21,12 @@ import { isUniqueViolation } from "../../common/pg-errors.js";
 import { CONFIG, type NexusConfig } from "../../infra/config/config.js";
 import { CRYPTO, type CryptoService } from "../../infra/crypto/crypto.service.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
-import { agents, environments, environmentTemplates, executions, resourceLeases, resources } from "../../infra/db/schema/index.js";
+import { environments, environmentTemplates, resources } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { AuditService } from "../audit/audit.service.js";
+import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import { ResourcesService } from "../resources/resources.service.js";
+import { ResourceLossService } from "./event-sync.service.js";
 import { RuntimeCapacityError, RuntimeClientError, RuntimeTemplateUnavailableError, RuntimeUnreachableError, type RuntimeClient } from "./runtime.client.js";
 
 /** DI token for the environment-runtime client (tests substitute a fake). */
@@ -59,14 +61,23 @@ const toEnvironment = (r: Row, templateKey: string): Environment => ({
   cpuCores: Number(r.cpuCores),
   memoryMb: r.memoryMb,
   resolution: r.resolution,
+  paramsPending: r.paramsPending,
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt.toISOString(),
 });
 
 const toTemplate = (t: TemplateRow): EnvironmentTemplate => ({ id: t.id, key: t.key, name: t.name, imageStatus: t.imageStatus as ImageStatus, imageError: t.imageError, manifest: t.manifest });
 
+/** Why the execution timelines say a resource went away (the cause of leaving `running`). */
+function lossReason(to: EnvironmentState, reason: string | null): string {
+  if (to === "stopping") return "The environment was stopped";
+  if (to === "restarting") return "The environment is restarting";
+  if (to === "deleting") return "The environment was deleted";
+  return reason ?? "The environment stopped unexpectedly";
+}
+
 /** Human-readable reason shown on a failed environment (US5-AS5). Never contains secrets. */
-function failureReason(e: unknown): string {
+export function failureReason(e: unknown): string {
   if (e instanceof RuntimeCapacityError) {
     const { requested, available } = e.capacity;
     return `Not enough capacity: needs ${String(requested.cpuCores)} CPU / ${String(requested.memoryMb)} MB, available ${String(available.cpuCores)} CPU / ${String(available.memoryMb)} MB`;
@@ -81,6 +92,7 @@ function failureReason(e: unknown): string {
 export class EnvironmentsService implements OnApplicationShutdown {
   private readonly listeners = new Set<(c: EnvironmentChange) => void>();
   private readonly imageListeners = new Set<(c: ImageChange) => void>();
+  private readonly removedListeners = new Set<(e: { environmentId: string; ownerId: string }) => void>();
   private readonly inflight = new Set<Promise<void>>();
   private readonly endpoints = new Map<string, EnvEndpoints>();
 
@@ -92,6 +104,8 @@ export class EnvironmentsService implements OnApplicationShutdown {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RedactionService) private readonly redaction: RedactionService,
     @Inject(ResourcesService) private readonly resources: ResourcesService,
+    @Inject(EventWriterService) private readonly events: EventWriterService,
+    @Inject(ResourceLossService) private readonly loss: ResourceLossService,
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
@@ -103,21 +117,39 @@ export class EnvironmentsService implements OnApplicationShutdown {
     while (this.inflight.size > 0) await Promise.allSettled([...this.inflight]);
   }
 
+  /** @internal */
+  toDto(row: Row, templateKey: string): Environment {
+    return toEnvironment(row, templateKey);
+  }
+
   onChange(listener: (c: EnvironmentChange) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+  /** Fires after an environment's row is gone (delete finished). */
+  onRemoved(listener: (e: { environmentId: string; ownerId: string }) => void): () => void {
+    this.removedListeners.add(listener);
+    return () => this.removedListeners.delete(listener);
+  }
+  /** @internal for the lifecycle service. */
+  notifyRemoved(e: { environmentId: string; ownerId: string }): void {
+    for (const l of this.removedListeners) {
+      try { l(e); } catch { /* a failing listener must not break the lifecycle */ }
+    }
   }
   onImageChange(listener: (c: ImageChange) => void): () => void {
     this.imageListeners.add(listener);
     return () => this.imageListeners.delete(listener);
   }
 
-  private background(task: () => Promise<void>): void {
+  /** @internal runs a lifecycle step in the background; `idle()` waits for it. */
+  background(task: () => Promise<void>): void {
     const p = task().catch(() => undefined).finally(() => { this.inflight.delete(p); });
     this.inflight.add(p);
   }
 
-  private notify(row: Row): void {
+  /** @internal */
+  notify(row: Row): void {
     const change: EnvironmentChange = { environmentId: row.id, ownerId: row.ownerId, status: row.status as EnvironmentState, statusReason: row.statusReason };
     for (const l of this.listeners) {
       try { l(change); } catch { /* a failing listener must not break the lifecycle */ }
@@ -172,7 +204,8 @@ export class EnvironmentsService implements OnApplicationShutdown {
 
   // ---- create / read --------------------------------------------------------------------------------------------
 
-  private validateAgainst(manifest: TemplateManifest, body: { cpuCores: number; memoryMb: number; resolution?: { width: number; height: number } | undefined }): { width: number; height: number } {
+  /** @internal */
+  validateParams(manifest: TemplateManifest, body: { cpuCores: number; memoryMb: number; resolution?: { width: number; height: number } | undefined }): { width: number; height: number } {
     const p = manifest.params;
     const issues: Array<{ path: string[]; message: string }> = [];
     if (body.cpuCores < p.cpuCores.min || body.cpuCores > p.cpuCores.max) issues.push({ path: ["cpuCores"], message: `must be between ${String(p.cpuCores.min)} and ${String(p.cpuCores.max)}` });
@@ -186,7 +219,7 @@ export class EnvironmentsService implements OnApplicationShutdown {
   async create(ownerId: string, raw: EnvironmentCreateBody): Promise<Environment> {
     const body = EnvironmentCreateBodySchema.parse(raw);
     const template = await this.templateById(body.templateId);
-    const resolution = this.validateAgainst(template.manifest, body);
+    const resolution = this.validateParams(template.manifest, body);
     const token = this.crypto.encrypt(randomBytes(32).toString("base64url"));
     const password = this.crypto.encrypt(randomBytes(18).toString("base64url"));
     const master = this.crypto.encrypt(randomBytes(32).toString("base64url"));
@@ -222,7 +255,8 @@ export class EnvironmentsService implements OnApplicationShutdown {
     return toEnvironment(row, template.key);
   }
 
-  private async rowFor(ownerId: string, id: string): Promise<{ row: Row; template: TemplateRow }> {
+  /** @internal */
+  async rowFor(ownerId: string, id: string): Promise<{ row: Row; template: TemplateRow }> {
     const r = (await this.db.select({ env: environments, template: environmentTemplates }).from(environments).innerJoin(environmentTemplates, eq(environmentTemplates.id, environments.templateId)).where(and(eq(environments.id, id), eq(environments.ownerId, ownerId))).limit(1))[0];
     if (!r) throw notFound("Environment");
     return { row: r.env, template: r.template };
@@ -235,7 +269,7 @@ export class EnvironmentsService implements OnApplicationShutdown {
     const counts = await this.db
       .select({ originId: resources.originId, n: sql<number>`count(*)::int` })
       .from(resources)
-      .where(and(eq(resources.originKind, "environment"), inArray(resources.originId, rows.map((r) => r.env.id)), isNull(resources.deletedAt)))
+      .where(and(inArray(resources.originKind, ["environment", "manual"]), inArray(resources.originId, rows.map((r) => r.env.id)), isNull(resources.deletedAt)))
       .groupBy(resources.originId);
     const byEnv = new Map(counts.map((c) => [c.originId ?? "", c.n]));
     return rows.map((r) => ({ ...toEnvironment(r.env, r.key), resourceCount: byEnv.get(r.env.id) ?? 0 }));
@@ -246,14 +280,14 @@ export class EnvironmentsService implements OnApplicationShutdown {
     const res = await this.resources.idsForEnvironment(id);
     let utilization: EnvironmentStats | null = null;
     if (row.status === "running") utilization = await this.runtime.stats(id).catch(() => null);
-    const active = await this.db
-      .select({ id: executions.id, agentName: agents.name })
-      .from(resourceLeases)
-      .innerJoin(resources, eq(resources.id, resourceLeases.resourceId))
-      .innerJoin(executions, eq(executions.id, resourceLeases.executionId))
-      .innerJoin(agents, eq(agents.id, executions.agentId))
-      .where(and(eq(resources.originKind, "environment"), eq(resources.originId, id), isNull(resourceLeases.releasedAt)));
-    return { ...toEnvironment(row, template.key), resources: res, utilization, activeExecutions: [...new Map(active.map((a) => [a.id, a])).values()] };
+    const affected = await this.resources.affectedByEnvironment(id);
+    return {
+      ...toEnvironment(row, template.key),
+      resources: res,
+      utilization,
+      activeExecutions: affected.executions.map((e) => ({ id: e.id, agentName: e.agentName })),
+      agentsWithAccess: affected.agents,
+    };
   }
 
   async stats(ownerId: string, id: string): Promise<EnvironmentStats> {
@@ -287,32 +321,45 @@ export class EnvironmentsService implements OnApplicationShutdown {
 
   // ---- lifecycle ------------------------------------------------------------------------------------------------
 
-  /** Conditional state change: applies only if the row is still in one of `from`, so concurrent events cannot overwrite each other. */
-  private async move(id: string, from: readonly EnvironmentState[], to: EnvironmentState, reason: string | null, extra: Partial<typeof environments.$inferInsert> = {}): Promise<Row | undefined> {
+  /**
+   * Conditional state change: applies only if the row is still in one of `from`, so concurrent events cannot overwrite
+   * each other. Everything it implies commits in ONE transaction: the new status, the resources' availability (FR-025)
+   * and, when a running environment is left, the `resource.unavailable` event of every execution that was using it.
+   * `inTx` lets a caller (delete) add its own writes to that same transaction.
+   * @internal
+   */
+  async move(id: string, from: readonly EnvironmentState[], to: EnvironmentState, reason: string | null, extra: Partial<typeof environments.$inferInsert> = {}, inTx?: (ctx: TxContext, row: Row, prevStatus: EnvironmentState) => Promise<void>): Promise<Row | undefined> {
     for (const f of from) if (!canTransitionEnvironment(f, to)) throw new Error(`illegal environment transition ${f} -> ${to}`);
-    const row = await this.db.transaction(async (tx) => {
-      const rows = await tx.update(environments).set({ status: to, statusReason: reason, updatedAt: new Date(), ...extra }).where(and(eq(environments.id, id), inArray(environments.status, [...from]))).returning();
+    const row = await this.events.run(async (ctx) => {
+      const tx = ctx.tx;
+      const prev = (await tx.select().from(environments).where(eq(environments.id, id)).for("update").limit(1))[0];
+      if (!prev || !from.includes(prev.status as EnvironmentState)) return undefined;
+      const rows = await tx.update(environments).set({ status: to, statusReason: reason, updatedAt: new Date(), ...extra }).where(eq(environments.id, id)).returning();
       const updated = rows[0];
       if (!updated) return undefined;
       if (to === "running") {
         const tpl = (await tx.select({ manifest: environmentTemplates.manifest }).from(environmentTemplates).where(eq(environmentTemplates.id, updated.templateId)).limit(1))[0];
         if (tpl) await this.resources.registerForEnvironment(tx, { id: updated.id, ownerId: updated.ownerId }, tpl.manifest);
-      } else if (from.includes("running")) {
-        await this.resources.setEnvironmentStatus(tx, id, "unavailable");
+      } else if (prev.status === "running") {
+        const ids = await this.resources.setEnvironmentStatus(tx, id, "unavailable");
+        await this.loss.onResourcesLost(ctx, { environmentId: id, resourceIds: ids, reason: lossReason(to, reason) });
       }
+      if (inTx) await inTx(ctx, updated, prev.status as EnvironmentState);
       return updated;
     });
     if (row) this.notify(row);
     return row;
   }
 
-  private secretsFor(row: Row): { envAgentToken: string; streamPassword: string; streamMasterToken: string } {
+  /** @internal */
+  secretsFor(row: Row): { envAgentToken: string; streamPassword: string; streamMasterToken: string } {
     const open = (c: Buffer): string => this.crypto.decrypt({ ciphertext: c, keyVersion: row.keyVersion });
     return { envAgentToken: open(row.envAgentTokenCiphertext), streamPassword: open(row.streamPasswordCiphertext), streamMasterToken: open(row.streamMasterTokenCiphertext) };
   }
 
   /** Creates the container if it does not exist yet (a capacity failure at create time leaves no container). */
-  private async ensureContainer(row: Row, template: TemplateRow): Promise<void> {
+  /** @internal */
+  async ensureContainer(row: Row, template: TemplateRow): Promise<void> {
     if (row.containerId) return;
     const created = await this.runtime.createEnvironment({
       id: row.id,
@@ -323,6 +370,31 @@ export class EnvironmentsService implements OnApplicationShutdown {
       secrets: this.secretsFor(row),
     });
     await this.db.update(environments).set({ containerId: created.containerId, networkId: created.networkId }).where(eq(environments.id, row.id));
+  }
+
+  /**
+   * Parameters changed while the container existed (PATCH): replace the STOPPED container with one built from the new
+   * values before it starts. Network and home volume are kept. No-op when nothing is pending.
+   * @internal
+   */
+  async applyPendingParams(row: Row, template: TemplateRow): Promise<Row> {
+    if (!row.paramsPending || !row.containerId) return row;
+    const created = await this.runtime.recreateEnvironment({
+      id: row.id,
+      templateKey: template.key,
+      cpuCores: Number(row.cpuCores),
+      memoryMb: row.memoryMb,
+      ...(row.resolution ? { resolution: row.resolution } : {}),
+      secrets: this.secretsFor(row),
+    });
+    const rows = await this.db.update(environments).set({ containerId: created.containerId, networkId: created.networkId, paramsPending: false, updatedAt: new Date() }).where(eq(environments.id, row.id)).returning();
+    return rows[0] ?? row;
+  }
+
+  /** @internal */
+  setEndpoints(id: string, eps: EnvEndpoints | undefined): void {
+    if (eps) this.endpoints.set(id, eps);
+    else this.endpoints.delete(id);
   }
 
   private async provision(row: Row, template: TemplateRow, startNow: boolean): Promise<void> {
@@ -348,7 +420,8 @@ export class EnvironmentsService implements OnApplicationShutdown {
     await this.audit.record({ actorKind: "user", actorId: ownerId, action: "environment.started", targetKind: "environment", targetId: id, outcome: "success" });
     this.background(async () => {
       try {
-        await this.ensureContainer(moved, template);
+        const fresh = await this.applyPendingParams(moved, template);
+        await this.ensureContainer(fresh, template);
         this.endpoints.set(id, await this.runtime.start(id));
         await this.move(id, ["starting"], "running", null, { lastStartedAt: new Date() });
       } catch (e) {
@@ -359,13 +432,13 @@ export class EnvironmentsService implements OnApplicationShutdown {
     return toEnvironment(moved, template.key);
   }
 
-  /** M1 stop: no confirmation flow yet (US5 adds it). */
-  async stop(ownerId: string, id: string): Promise<Environment> {
+  /** The state change itself; the confirmation flow around it lives in `EnvironmentLifecycleService`. */
+  async stop(ownerId: string, id: string, details?: Record<string, unknown>): Promise<Environment> {
     const { row, template } = await this.rowFor(ownerId, id);
     if (row.status !== "running") throw invalidState(id, row.status, "stop");
     const moved = await this.move(id, ["running"], "stopping", null);
     if (!moved) throw invalidState(id, "changing", "stop");
-    await this.audit.record({ actorKind: "user", actorId: ownerId, action: "environment.stopped", targetKind: "environment", targetId: id, outcome: "success" });
+    await this.audit.record({ actorKind: "user", actorId: ownerId, action: "environment.stopped", targetKind: "environment", targetId: id, outcome: "success", ...(details ? { details } : {}) });
     this.background(async () => {
       try {
         await this.runtime.stop(id);
@@ -437,12 +510,36 @@ export class EnvironmentsService implements OnApplicationShutdown {
 
   /** After (re)connecting to the runtime: environments the DB believes are running but whose container is gone become `failed`. */
   async reconcile(): Promise<void> {
-    const rows = await this.db.select({ id: environments.id, status: environments.status }).from(environments).where(inArray(environments.status, ["running", "stopping"]));
+    const rows = await this.db.select({ id: environments.id, status: environments.status }).from(environments).where(inArray(environments.status, ["running", "stopping", "deleting"]));
     for (const r of rows) {
+      if (r.status === "deleting") {
+        // a delete that was interrupted (runtime down, restart): finish removing the container, then the row
+        await this.finishDelete(r.id).catch(() => undefined);
+        continue;
+      }
       const s = await this.runtime.status(r.id).catch(() => undefined);
       if (!s) continue;
       if (r.status === "running" && s.state !== "running") await this.move(r.id, ["running"], "failed", s.oomKilled ? "The environment ran out of memory and was stopped" : "The environment container is not running");
       else if (r.status === "stopping" && s.state !== "running") await this.move(r.id, ["stopping"], "stopped", null);
     }
+  }
+
+  /**
+   * Last step of a delete: the runtime removes container, network and volume, then the row goes. If the runtime is down
+   * the row stays `deleting` (visible, with the reason) and `reconcile` retries it when the runtime is back.
+   * @internal
+   */
+  async finishDelete(id: string): Promise<void> {
+    const row = (await this.db.select().from(environments).where(eq(environments.id, id)).limit(1))[0];
+    if (!row || row.status !== "deleting") return;
+    try {
+      await this.runtime.remove(id);
+    } catch (e) {
+      await this.db.update(environments).set({ statusReason: `Removal is pending: ${failureReason(e)}`, updatedAt: new Date() }).where(and(eq(environments.id, id), eq(environments.status, "deleting")));
+      throw e;
+    }
+    this.endpoints.delete(id);
+    await this.db.delete(environments).where(and(eq(environments.id, id), eq(environments.status, "deleting")));
+    this.notifyRemoved({ environmentId: id, ownerId: row.ownerId });
   }
 }

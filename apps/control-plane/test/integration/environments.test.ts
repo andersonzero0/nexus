@@ -66,12 +66,14 @@ describe("create → running → stop → start", () => {
     expect(JSON.stringify(r.body)).not.toMatch(/ciphertext|token|password/i);
 
     const d = await waitStatus(r.body.id, "running");
-    expect(d.resources.map((x) => x.type).sort()).toEqual(["browser", "desktop"]);
+    expect(d.resources.map((x) => x.type).sort()).toEqual(["browser", "desktop", "filesystem", "terminal"]);
     expect(d.utilization).toMatchObject({ cpuPercent: 3.5 });
 
     const list = (await c.get<ResourceSummary[]>("/resources")).body.filter((x) => x.originId === r.body.id);
-    expect(list).toHaveLength(2);
-    expect(list.every((x) => x.status === "available" && x.exclusive && x.originKind === "environment" && x.agentCount === 0)).toBe(true);
+    expect(list).toHaveLength(4);
+    expect(list.every((x) => x.status === "available" && x.originKind === "environment" && x.agentCount === 0)).toBe(true);
+    // desktop and browser share one screen (exclusive); the terminal and the files can be used side by side
+    expect(Object.fromEntries(list.map((x) => [x.type, x.exclusive]))).toEqual({ desktop: true, browser: true, terminal: false, filesystem: false });
     const desk = list.find((x) => x.type === "desktop") as ResourceSummary;
     expect(desk.capabilities).toEqual(["desktop.view", "desktop.input"]);
     const rd = (await c.get<ResourceDetail>(`/resources/${desk.id}`)).body;
@@ -83,7 +85,7 @@ describe("create → running → stop → start", () => {
     expect((await c.post<Environment>(`/environments/${r.body.id}/stop`)).status).toBe(202);
     await waitStatus(r.body.id, "stopped");
     const afterStop = (await c.get<ResourceSummary[]>("/resources")).body.filter((x) => x.originId === r.body.id);
-    expect(afterStop.map((x) => x.status)).toEqual(["unavailable", "unavailable"]);
+    expect(afterStop.map((x) => x.status)).toEqual(["unavailable", "unavailable", "unavailable", "unavailable"]);
     expect((await c.post(`/environments/${r.body.id}/stop`)).status).toBe(409);
 
     expect((await c.post<Environment>(`/environments/${r.body.id}/start`)).status).toBe(202);
@@ -100,7 +102,7 @@ describe("create → running → stop → start", () => {
     expect((await c.get<ResourceSummary[]>("/resources")).body.filter((x) => x.originId === r.body.id)).toHaveLength(0);
     await c.post(`/environments/${r.body.id}/start`);
     const d = await waitStatus(r.body.id, "running");
-    expect(d.resources).toHaveLength(2);
+    expect(d.resources).toHaveLength(4);
   });
 });
 
@@ -115,7 +117,7 @@ describe("failures", () => {
     expect((await c.get<ResourceSummary[]>("/resources")).body.filter((x) => x.originId === r.body.id)).toHaveLength(0);
 
     await c.post(`/environments/${r.body.id}/start`);
-    expect((await waitStatus(r.body.id, "running")).resources).toHaveLength(2);
+    expect((await waitStatus(r.body.id, "running")).resources).toHaveLength(4);
   });
 
   it("a start whose env-agent never becomes healthy ends `failed` with the reason", async () => {
@@ -191,7 +193,7 @@ describe("realtime topics (T155)", () => {
 
     const created = await create();
     const running = await ws.waitFor((f) => f["topic"] === "environments" && (f["event"] as { type?: string; environment?: { id: string; status: string } } | undefined)?.type === "environment.changed" && (f["event"] as { environment: { id: string; status: string } }).environment.id === created.body.id && (f["event"] as { environment: { status: string } }).environment.status === "running");
-    expect((running["event"] as { environment: { resourceCount: number } }).environment.resourceCount).toBe(2);
+    expect((running["event"] as { environment: { resourceCount: number } }).environment.resourceCount).toBe(4);
     const changed = await ws.waitFor((f) => f["topic"] === "resources" && (f["event"] as { resource?: { originId: string; status: string } } | undefined)?.resource?.originId === created.body.id);
     expect((changed["event"] as { type: string }).type).toBe("resource.changed");
 

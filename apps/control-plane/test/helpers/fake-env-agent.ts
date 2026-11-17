@@ -11,6 +11,9 @@ export class FakeEnvAgent {
   readonly hits: AgentHit[] = [];
   /** When set, `/desktop/input` answers 500 (an approved operation that runs and fails). */
   failInput = false;
+  /** When set, `/desktop/input` is accepted but never answered until `releaseHung()` (an operation in flight). */
+  hangInput = false;
+  private readonly hung: ServerResponse[] = [];
   private server: Server | undefined;
   url = "";
 
@@ -22,7 +25,13 @@ export class FakeEnvAgent {
     this.url = `http://127.0.0.1:${String(addr.port)}`;
   }
 
+  /** Answers every hung request (so the server can close). */
+  releaseHung(): void {
+    for (const r of this.hung.splice(0)) r.writeHead(200, { "content-type": "application/json" }).end("{}");
+  }
+
   async stop(): Promise<void> {
+    this.releaseHung();
     await new Promise<void>((r) => { if (this.server) this.server.close(() => { r(); }); else r(); });
   }
 
@@ -39,6 +48,10 @@ export class FakeEnvAgent {
       this.hits.push({ method: req.method ?? "GET", path, body: raw ? (JSON.parse(raw) as unknown) : undefined });
       if (path === "/health") res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ready: true }));
       else if (path === "/desktop/input") {
+        if (this.hangInput) {
+          this.hung.push(res);
+          return;
+        }
         if (this.failInput) res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "input failed" } }));
         else res.writeHead(200, { "content-type": "application/json" }).end("{}");
       } else res.writeHead(404).end();

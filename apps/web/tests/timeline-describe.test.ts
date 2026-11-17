@@ -16,6 +16,15 @@ describe("handover entries", () => {
   });
 });
 
+describe("resource loss (US5)", () => {
+  it("tells the user a resource went away, why, and that the task keeps going", () => {
+    const d = describeEvent(ev("resource.unavailable", { resourceId: "00000000-0000-4000-8000-000000000008", reason: "The environment was stopped" }));
+    expect(d).toMatchObject({ title: "Resource became unavailable", tone: "danger" });
+    expect(d?.detail).toContain("The environment was stopped");
+    expect(d?.detail).toContain("keeps going");
+  });
+});
+
 describe("access entries (US3)", () => {
   it("renders a denial with a plain headline per code and the server's reason as detail", () => {
     expect(describeEvent(ev("tool.denied", { reason: "the agent has no access to Desk", code: "NOT_AUTHORIZED" }))).toMatchObject({ kind: "denied", tone: "danger", title: "Denied: no permission for this", detail: "the agent has no access to Desk" });

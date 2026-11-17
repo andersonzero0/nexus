@@ -168,7 +168,7 @@ describe("FilterProxy", () => {
 describe("PUT/GET /browser/policy", () => {
   it("is authenticated, validates strictly and drives the proxy", async () => {
     const { createEnvAgentServer } = await import("../src/server.js");
-    const cfg = { token: "t".repeat(24), host: "127.0.0.1", port: 0, display: ":1", cdpHost: "127.0.0.1", cdpPort: 9222, chromiumPath: "/bin/true", chromiumFlags: [], userDataDir: "/tmp/x" };
+    const cfg = { token: "t".repeat(24), host: "127.0.0.1", port: 0, display: ":1", cdpHost: "127.0.0.1", cdpPort: 9222, chromiumPath: "/bin/true", chromiumFlags: [], userDataDir: "/tmp/x", workspaceRoot: "/tmp/nexus-test-workspace" };
     const p = new FilterProxy(9222);
     const server = createEnvAgentServer(cfg, { proxy: p, runner: () => Promise.reject(new Error("unused")) });
     await new Promise<void>((r) => { server.listen(0, "127.0.0.1", r); });

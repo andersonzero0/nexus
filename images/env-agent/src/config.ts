@@ -1,3 +1,5 @@
+import { ENV_WORKSPACE_ROOT } from "@nexus/contracts";
+
 export interface EnvAgentConfig {
   /** Bearer token every request must carry (`EnvironmentCreate.secrets.envAgentToken`). */
   readonly token: string;
@@ -11,6 +13,8 @@ export interface EnvAgentConfig {
   readonly chromiumPath: string;
   readonly chromiumFlags: readonly string[];
   readonly userDataDir: string;
+  /** The only directory the `/fs/*` and `/terminal/exec` endpoints can reach (`ENV_WORKSPACE_ROOT` in production). */
+  readonly workspaceRoot: string;
 }
 
 const MIN_TOKEN_CHARS = 16;
@@ -32,5 +36,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EnvAgentConfig
     chromiumPath: env["NEXUS_CHROMIUM_PATH"] ?? "/usr/bin/chromium",
     chromiumFlags: (env["CHROMIUM_FLAGS"] ?? "").split(/\s+/).filter((f) => f.length > 0),
     userDataDir: env["NEXUS_CHROMIUM_USER_DATA_DIR"] ?? "/config/.chromium",
+    workspaceRoot: env["NEXUS_WORKSPACE_ROOT"] ?? ENV_WORKSPACE_ROOT,
   };
 }

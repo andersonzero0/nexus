@@ -9,9 +9,13 @@ import { Desktop } from "./desktop.js";
 import { HttpError } from "./errors.js";
 import { createSpawnRunner, type CommandRunner } from "./exec.js";
 import { FilterProxy } from "./filter-proxy.js";
+import { Workspace } from "./fs.js";
+import { execInWorkspace } from "./terminal.js";
 
 /** `type` text is capped at 10,000 characters; JSON escaping can inflate that, so allow a generous but bounded body. */
 const MAX_BODY_BYTES = 256 * 1024;
+/** `/fs/write` carries file content (up to FS_MAX_WRITE_BYTES, base64 or JSON-escaped), so it gets a larger bound. */
+const MAX_FS_BODY_BYTES = 12 * 1024 * 1024;
 
 export interface EnvAgentDeps {
   readonly runner?: CommandRunner;
@@ -27,13 +31,13 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
   res.end(payload);
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readJson(req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) {
     const buf = c as Buffer;
     size += buf.length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, "BODY_TOO_LARGE", `request body exceeds ${String(MAX_BODY_BYTES)} bytes`);
+    if (size > limit) throw new HttpError(413, "BODY_TOO_LARGE", `request body exceeds ${String(limit)} bytes`);
     chunks.push(buf);
   }
   if (size === 0) return undefined;
@@ -59,6 +63,7 @@ export function createEnvAgentServer(cfg: EnvAgentConfig, deps: EnvAgentDeps = {
   const desktop = new Desktop(cfg, run, now);
   const browser = deps.browser ?? new BrowserControl(cfg, now);
   const proxy = deps.proxy ?? new FilterProxy(cfg.cdpPort, now);
+  const workspace = new Workspace(cfg.workspaceRoot);
 
   const health = async (): Promise<EnvAgentHealth> => {
     const resolution = await desktop.geometry().catch(() => null);
@@ -100,7 +105,28 @@ export function createEnvAgentServer(cfg: EnvAgentConfig, deps: EnvAgentDeps = {
       send(res, 200, proxy.state());
       return;
     }
-    const known = ["/browser/policy", "/health", "/desktop/screenshot", "/desktop/cursor", "/desktop/input", "/browser/ensure"];
+    if (is("POST", "/fs/list")) {
+      send(res, 200, await workspace.list(await readJson(req)));
+      return;
+    }
+    if (is("POST", "/fs/read")) {
+      send(res, 200, await workspace.read(await readJson(req)));
+      return;
+    }
+    if (is("POST", "/fs/write")) {
+      send(res, 200, await workspace.write(await readJson(req, MAX_FS_BODY_BYTES)));
+      return;
+    }
+    if (is("POST", "/fs/delete")) {
+      await workspace.delete(await readJson(req));
+      res.writeHead(204).end();
+      return;
+    }
+    if (is("POST", "/terminal/exec")) {
+      send(res, 200, await execInWorkspace(workspace, cfg.display, await readJson(req)));
+      return;
+    }
+    const known = ["/fs/list", "/fs/read", "/fs/write", "/fs/delete", "/terminal/exec", "/browser/policy", "/health", "/desktop/screenshot", "/desktop/cursor", "/desktop/input", "/browser/ensure"];
     throw known.includes(url.pathname) ? new HttpError(405, "METHOD_NOT_ALLOWED", `${method} not allowed on ${url.pathname}`) : new HttpError(404, "NOT_FOUND", "no such route");
   }
 

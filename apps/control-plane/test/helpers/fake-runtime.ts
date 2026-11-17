@@ -16,6 +16,7 @@ interface FakeEnv {
   id: string;
   secrets: { envAgentToken: string; streamPassword: string; streamMasterToken: string };
   state: "created" | "running" | "exited";
+  params?: { cpuCores: number; memoryMb: number; resolution: unknown };
 }
 
 /** A scriptable stand-in for apps/environment-runtime, served on the real socket/token paths under `$NEXUS_DATA`. */
@@ -53,6 +54,15 @@ export class FakeRuntime {
     await new Promise<void>((r) => { if (this.server) this.server.close(() => { r(); }); else r(); });
   }
 
+  /** Waits until the control plane has subscribed to `/events` (it reconnects with a backoff after the runtime appears). */
+  async untilSubscribed(timeoutMs = 15_000): Promise<void> {
+    for (let t = 0; t < timeoutMs; t += 50) {
+      if (this.sse.size > 0) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error("the control plane never subscribed to the fake runtime's events");
+  }
+
   emit(e: EnvRuntimeEvent): void {
     for (const r of this.sse) r.write(`data: ${JSON.stringify(e)}\n\n`);
   }
@@ -86,6 +96,14 @@ export class FakeRuntime {
       this.envs.set(id, { id, secrets: body["secrets"] as FakeEnv["secrets"], state: "created" });
       return this.send(res, 201, { containerId: "c".repeat(64), networkId: "n".repeat(64) });
     }
+    if (method === "POST" && (m = /^\/environments\/([^/]+)\/recreate$/.exec(path))) {
+      const env = this.envs.get(m[1] ?? "");
+      if (!env) return this.send(res, 404, { error: { code: "NOT_FOUND", message: "no env" } });
+      if (env.state === "running") return this.send(res, 409, { error: { code: "NOT_STOPPED", message: "stop first" } });
+      if (this.behavior.capacityShort) return this.send(res, 409, { error: { code: "CAPACITY_INSUFFICIENT", message: "not enough", requested: { cpuCores: body["cpuCores"], memoryMb: body["memoryMb"] }, available: { cpuCores: 1, memoryMb: 512 } } });
+      env.params = { cpuCores: body["cpuCores"] as number, memoryMb: body["memoryMb"] as number, resolution: body["resolution"] };
+      return this.send(res, 200, { containerId: "d".repeat(64), networkId: "n".repeat(64) });
+    }
     if ((m = /^\/environments\/([^/]+)\/(start|stop|restart|status|stats|logs)$/.exec(path)) || (m = /^\/environments\/([^/]+)\/logs\?tail=\d+$/.exec(path))) {
       const env = this.envs.get(m[1] ?? "");
       const action = m[2] ?? "logs";
@@ -102,11 +120,18 @@ export class FakeRuntime {
         env.state = "exited";
         return this.send(res, 204);
       }
+      if (action === "restart") {
+        env.state = "running";
+        return this.send(res, 200, { endpoints: this.endpoints });
+      }
       if (action === "status") return this.send(res, 200, { state: env.state });
       if (action === "stats") return this.send(res, 200, { cpuPercent: 3.5, memoryBytes: 1_000_000, memoryLimitBytes: 4_000_000_000, at: new Date().toISOString() });
       return this.send(res, 200, { lines: [`boot ok token=${env.secrets.envAgentToken}`, `login pass ${env.secrets.streamPassword}`, "ready"] });
     }
-    if (method === "DELETE") return this.send(res, 204);
+    if (method === "DELETE" && (m = /^\/environments\/([^/]+)$/.exec(path))) {
+      this.envs.delete(m[1] ?? "");
+      return this.send(res, 204);
+    }
     return this.send(res, 404, { error: { code: "NOT_FOUND", message: `${method} ${path}` } });
   }
 }

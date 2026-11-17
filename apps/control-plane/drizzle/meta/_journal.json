@@ -50,6 +50,13 @@
       "when": 1794941254331,
       "tag": "0006_us4_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794942176044,
+      "tag": "0007_us5_env_params_pending",
+      "breakpoints": true
     }
   ]
 }

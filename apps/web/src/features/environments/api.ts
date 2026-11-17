@@ -1,13 +1,63 @@
-import { EnvironmentSchema, EnvironmentSummarySchema, EnvironmentTemplateSchema, type EnvironmentCreateBody } from "@nexus/contracts";
+import { EnvironmentDeleteResultSchema, EnvironmentDetailSchema, EnvironmentLogsSchema, EnvironmentSchema, EnvironmentSummarySchema, EnvironmentTemplateSchema, type EnvironmentCreateBody, type EnvironmentPatch } from "@nexus/contracts";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { z } from "zod";
 import { useApi, useWs } from "../../app/providers";
 
+// `detail` and `logs` share the `list` prefix, so invalidating the list also refreshes every open detail.
 export const environmentKeys = {
   list: ["environments"] as const,
   templates: ["environment-templates"] as const,
+  detail: (id: string) => ["environments", "detail", id] as const,
+  logs: (id: string) => ["environments", "logs", id] as const,
 };
+
+export function useEnvironment(id: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: environmentKeys.detail(id ?? ""),
+    enabled: id !== null,
+    queryFn: () => api.get(`/environments/${id ?? ""}`, { schema: EnvironmentDetailSchema }),
+    // utilization is sampled by the server; keep the open detail fresh without a push channel per environment
+    refetchInterval: (q) => (q.state.data?.status === "running" ? 5000 : false),
+  });
+}
+
+export function useEnvironmentLogs(id: string, enabled: boolean, tail = 500) {
+  const api = useApi();
+  return useQuery({
+    queryKey: environmentKeys.logs(id),
+    enabled,
+    queryFn: () => api.get(`/environments/${id}/logs`, { query: { tail }, schema: EnvironmentLogsSchema }),
+    refetchInterval: enabled ? 5000 : false,
+  });
+}
+
+export function useUpdateEnvironment() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: EnvironmentPatch }) => api.patch(`/environments/${id}`, body, { schema: EnvironmentSchema }),
+    onSettled: () => qc.invalidateQueries({ queryKey: environmentKeys.list }),
+  });
+}
+
+/**
+ * stop / restart / delete. When tasks are using the environment the server answers `409 CONFIRMATION_REQUIRED` (the
+ * mutation fails with that ApiError; see `parseConfirmation`); repeating with its `confirmToken` proceeds.
+ */
+export function useLifecycleAction(action: "stop" | "restart" | "delete") {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, confirmToken }: { id: string; confirmToken?: string }): Promise<void> => {
+      const query = confirmToken ? { confirmToken } : undefined;
+      if (action === "delete") await api.delete(`/environments/${id}`, { ...(query ? { query } : {}), schema: EnvironmentDeleteResultSchema });
+      else await api.post(`/environments/${id}/${action}`, undefined, { ...(query ? { query } : {}), schema: EnvironmentSchema });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: environmentKeys.list }),
+  });
+}
 
 export function useEnvironments() {
   const api = useApi();
@@ -57,6 +107,7 @@ export function invalidationFor(event: unknown): Array<readonly string[]> {
   if (!parsed.success) return [];
   switch (parsed.data.type) {
     case "environment.changed":
+    case "environment.removed":
       return [environmentKeys.list];
     case "template.image_progress":
       return [environmentKeys.templates];

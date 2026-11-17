@@ -35,6 +35,9 @@ export class EnvironmentsRealtimeService implements OnApplicationBootstrap, OnAp
           for (const r of await this.resources.summariesForEnvironment(c.environmentId)) this.realtime.publish("resources", { type: "resource.changed", resource: r });
         })().catch(() => undefined);
       }),
+      this.environments.onRemoved((e) => {
+        this.realtime.publish("environments", { type: "environment.removed", environmentId: e.environmentId });
+      }),
       this.environments.onImageChange((c) => {
         this.realtime.publish("environments", { type: "template.image_progress", templateKey: c.templateKey, imageStatus: c.imageStatus, ...(c.line ? { line: c.line } : {}) });
       }),

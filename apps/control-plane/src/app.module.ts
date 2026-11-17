@@ -24,6 +24,7 @@ import { MemoryModule } from "./modules/memory/memory.module.js";
 import { EnvironmentsModule } from "./modules/environments/environments.module.js";
 import { StreamProxyModule } from "./modules/environments/stream-proxy/stream-proxy.module.js";
 import { ControlModule } from "./modules/resources/control.module.js";
+import { ManualResourcesModule } from "./modules/resources/manual.module.js";
 import { CapturesModule } from "./modules/captures/captures.module.js";
 import { ResourcesModule } from "./modules/resources/resources.module.js";
 import { ApprovalsModule } from "./modules/approvals/approvals.module.js";
@@ -88,6 +89,7 @@ export class AppModule {
         CapturesModule,
         StreamProxyModule,
         ControlModule,
+        ManualResourcesModule,
         ExecutionsModule,
         GatewayModule,
         InternalApiModule,

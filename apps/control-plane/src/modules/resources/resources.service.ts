@@ -1,10 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ResourceDetail, ResourceStatus, ResourceSummary, TemplateManifest } from "@nexus/contracts";
+import type { AffectedExecution, AgentRef, ResourceDetail, ResourceStatus, ResourceSummary, TemplateManifest } from "@nexus/contracts";
 import { uuidv7 } from "@nexus/domain";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { notFound } from "../../common/errors.js";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
-import { agents, permissionGrants, resourceLeases, resources } from "../../infra/db/schema/index.js";
+import { agents, executions, permissionGrants, resourceLeases, resources } from "../../infra/db/schema/index.js";
 
 type Row = typeof resources.$inferSelect;
 
@@ -15,7 +15,17 @@ export interface ResourceListFilter {
 }
 
 /** Milestones whose resources exist in this release (manifest `exposes[].milestone`). */
-const ACTIVE_MILESTONES: ReadonlySet<string> = new Set(["M1"]);
+const ACTIVE_MILESTONES: ReadonlySet<string> = new Set(["M1", "M2"]);
+
+/** Executions that can still use resources (anything not terminal). */
+const LIVE_EXECUTION_STATES = ["queued", "initializing", "running", "waiting_for_approval", "paused"] as const;
+
+/**
+ * Resources that follow an environment's state: the ones the template exposes (`environment`) and manual ones the user
+ * bound to it (`manual`, `origin_id` = the environment). Both disappear with it.
+ */
+export const followsEnvironment = (environmentId: string): SQL | undefined =>
+  and(or(eq(resources.originKind, "environment"), eq(resources.originKind, "manual")), eq(resources.originId, environmentId));
 
 const toSummary = (r: Row, agentCount: number): ResourceSummary => ({
   id: r.id,
@@ -55,13 +65,75 @@ export class ResourcesService {
     const rows = await tx
       .update(resources)
       .set({ status, updatedAt: new Date() })
-      .where(and(eq(resources.originKind, "environment"), eq(resources.originId, environmentId), isNull(resources.deletedAt)))
+      .where(and(followsEnvironment(environmentId), isNull(resources.deletedAt)))
+      .returning({ id: resources.id });
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Who is affected if an environment stops, restarts or goes away: live executions whose scope includes one of its
+   * resources, and agents holding an active grant on one of them (FR-026, US5-AS2/AS4).
+   */
+  async affectedByEnvironment(environmentId: string, db: DbOrTx = this.db): Promise<{ executions: AffectedExecution[]; agents: AgentRef[] }> {
+    const execs = await db
+      .selectDistinct({ id: executions.id, agentName: agents.name, state: executions.state, createdAt: executions.createdAt })
+      .from(executions)
+      .innerJoin(agents, eq(agents.id, executions.agentId))
+      .where(
+        and(
+          inArray(executions.state, [...LIVE_EXECUTION_STATES]),
+          sql`exists (select 1 from ${resources} where ${resources.originKind} in ('environment', 'manual') and ${resources.originId} = ${environmentId} and ${resources.deletedAt} is null and ${executions.resourceScope} @> jsonb_build_array(${resources.id}::text))`,
+        ),
+      )
+      .orderBy(asc(executions.createdAt), asc(executions.id));
+    const grantees = await db
+      .selectDistinct({ id: agents.id, name: agents.name })
+      .from(permissionGrants)
+      .innerJoin(resources, eq(resources.id, permissionGrants.resourceId))
+      .innerJoin(agents, eq(agents.id, permissionGrants.agentId))
+      .where(and(followsEnvironment(environmentId), isNull(resources.deletedAt), isNull(permissionGrants.revokedAt), isNull(agents.deletedAt)))
+      .orderBy(asc(agents.name), asc(agents.id));
+    return { executions: execs.map((e) => ({ id: e.id, agentName: e.agentName, state: e.state })), agents: grantees };
+  }
+
+  /** Live executions that have this one resource in scope, and the agents holding an active grant on it. */
+  async affectedByResource(resourceId: string, db: DbOrTx = this.db): Promise<{ executions: AffectedExecution[]; agents: AgentRef[] }> {
+    const execs = await db
+      .selectDistinct({ id: executions.id, agentName: agents.name, state: executions.state, createdAt: executions.createdAt })
+      .from(executions)
+      .innerJoin(agents, eq(agents.id, executions.agentId))
+      .where(and(inArray(executions.state, [...LIVE_EXECUTION_STATES]), sql`${executions.resourceScope} @> ${JSON.stringify([resourceId])}::jsonb`))
+      .orderBy(asc(executions.createdAt), asc(executions.id));
+    const grantees = await db
+      .selectDistinct({ id: agents.id, name: agents.name })
+      .from(permissionGrants)
+      .innerJoin(agents, eq(agents.id, permissionGrants.agentId))
+      .where(and(eq(permissionGrants.resourceId, resourceId), isNull(permissionGrants.revokedAt), isNull(agents.deletedAt)))
+      .orderBy(asc(agents.name), asc(agents.id));
+    return { executions: execs.map((e) => ({ id: e.id, agentName: e.agentName, state: e.state })), agents: grantees };
+  }
+
+  /** Active grants on `resourceIds` with the agent they belong to (for revocation when the resources go away). */
+  async activeGrantsOn(db: DbOrTx, resourceIds: readonly string[]): Promise<Array<{ id: string; agentId: string; resourceId: string | null; toolId: string | null; capabilities: string[] }>> {
+    if (resourceIds.length === 0) return [];
+    return db
+      .select({ id: permissionGrants.id, agentId: permissionGrants.agentId, resourceId: permissionGrants.resourceId, toolId: permissionGrants.toolId, capabilities: permissionGrants.capabilities })
+      .from(permissionGrants)
+      .where(and(inArray(permissionGrants.resourceId, [...resourceIds]), isNull(permissionGrants.revokedAt)));
+  }
+
+  /** Soft-deletes (history keeps the reference) every live resource of the environment; returns their ids. */
+  async softDeleteForEnvironment(tx: DbOrTx, environmentId: string): Promise<string[]> {
+    const rows = await tx
+      .update(resources)
+      .set({ deletedAt: new Date(), status: "unavailable", updatedAt: new Date() })
+      .where(and(followsEnvironment(environmentId), isNull(resources.deletedAt)))
       .returning({ id: resources.id });
     return rows.map((r) => r.id);
   }
 
   async idsForEnvironment(environmentId: string, db: DbOrTx = this.db): Promise<Array<{ id: string; type: string; name: string; status: string }>> {
-    return db.select({ id: resources.id, type: resources.type, name: resources.name, status: resources.status }).from(resources).where(and(eq(resources.originKind, "environment"), eq(resources.originId, environmentId), isNull(resources.deletedAt))).orderBy(asc(resources.createdAt), asc(resources.id));
+    return db.select({ id: resources.id, type: resources.type, name: resources.name, status: resources.status }).from(resources).where(and(followsEnvironment(environmentId), isNull(resources.deletedAt))).orderBy(asc(resources.createdAt), asc(resources.id));
   }
 
   private async agentCounts(ids: string[]): Promise<Map<string, number>> {
@@ -95,7 +167,7 @@ export class ResourcesService {
   }
 
   async summariesForEnvironment(environmentId: string): Promise<ResourceSummary[]> {
-    const rows = await this.db.select().from(resources).where(and(eq(resources.originKind, "environment"), eq(resources.originId, environmentId), isNull(resources.deletedAt))).orderBy(asc(resources.createdAt), asc(resources.id));
+    const rows = await this.db.select().from(resources).where(and(followsEnvironment(environmentId), isNull(resources.deletedAt))).orderBy(asc(resources.createdAt), asc(resources.id));
     const counts = await this.agentCounts(rows.map((r) => r.id));
     return rows.map((r) => toSummary(r, counts.get(r.id) ?? 0));
   }

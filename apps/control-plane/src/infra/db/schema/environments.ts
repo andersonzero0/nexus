@@ -1,6 +1,6 @@
 import { ENVIRONMENT_STATES, IMAGE_STATUSES, type TemplateManifest } from "@nexus/contracts";
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, numeric, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, numeric, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { bytea, inList, nexus, tstz } from "./_shared.js";
 import { localUsers } from "./identity.js";
 
@@ -36,6 +36,8 @@ export const environments = nexus.table(
     resolution: jsonb("resolution").$type<{ width: number; height: number } | null>(),
     status: text("status").notNull(),
     statusReason: text("status_reason"),
+    /** CPU/memory/resolution changed (PATCH) but the container was created with the old values: applied on the next start. */
+    paramsPending: boolean("params_pending").notNull().default(false),
     containerId: text("container_id"),
     networkId: text("network_id"),
     /** AES-256-GCM, generated at create, never returned by the API. */

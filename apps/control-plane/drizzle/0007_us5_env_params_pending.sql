@@ -1,0 +1,1 @@
+ALTER TABLE "nexus"."environments" ADD COLUMN "params_pending" boolean DEFAULT false NOT NULL;

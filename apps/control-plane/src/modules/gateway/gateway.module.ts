@@ -4,6 +4,8 @@ import { AgentsCoreModule } from "../agents/agents-core.module.js";
 import { AdapterRegistry } from "../adapters/adapter.js";
 import { BrowserAdapter } from "../adapters/browser/browser.adapter.js";
 import { DesktopAdapter } from "../adapters/desktop/desktop.adapter.js";
+import { EnvFsAdapter } from "../adapters/env-fs/env-fs.adapter.js";
+import { EnvTerminalAdapter } from "../adapters/env-terminal/env-terminal.adapter.js";
 import { EnvironmentsModule } from "../environments/environments.module.js";
 import { ExecutionsCoreModule } from "../executions/executions-core.module.js";
 import { AUTHORIZER } from "./authorizer.js";
@@ -18,7 +20,7 @@ import { DomainAuthorizer } from "./domain-authorizer.js";
   imports: [ExecutionsCoreModule, AgentsCoreModule, MemoryModule, EnvironmentsModule, ApprovalsCoreModule],
   providers: [
     { provide: AUTHORIZER, useClass: DomainAuthorizer },
-    { provide: ADAPTER_REGISTRY, useFactory: () => new AdapterRegistry([new BrowserAdapter(), new DesktopAdapter()]) },
+    { provide: ADAPTER_REGISTRY, useFactory: () => new AdapterRegistry([new BrowserAdapter(), new DesktopAdapter(), new EnvFsAdapter(), new EnvTerminalAdapter()]) },
     ApprovalFlow,
     GatewayService,
     LiveCaptureService,

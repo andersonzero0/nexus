@@ -1,4 +1,4 @@
-import { ControlLeaseSchema, ResourceDetailSchema, ResourceSummarySchema } from "@nexus/contracts";
+import { ControlLeaseSchema, ManualResourceDeleteResultSchema, ResourceDetailSchema, ResourceSummarySchema, type ManualResourceCreate, type ResourcePatch } from "@nexus/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { z } from "zod";
@@ -40,4 +40,32 @@ export function useControlLease(resourceId: string) {
   const take = useMutation({ mutationFn: () => api.post(`/resources/${resourceId}/control`, undefined, { schema: ControlLeaseSchema }), onSettled: settled });
   const release = useMutation({ mutationFn: () => api.delete(`/resources/${resourceId}/control`), onSettled: settled });
   return { take, release };
+}
+
+export function useCreateManualResource() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ManualResourceCreate) => api.post("/resources", body, { schema: ResourceSummarySchema }),
+    onSettled: () => qc.invalidateQueries({ queryKey: resourceKeys.list }),
+  });
+}
+
+export function useUpdateResource() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ResourcePatch }) => api.patch(`/resources/${id}`, body, { schema: ResourceSummarySchema }),
+    onSettled: () => qc.invalidateQueries({ queryKey: resourceKeys.list }),
+  });
+}
+
+/** Deleting a manual resource; tasks using it make the server ask for a confirmation first (`409 CONFIRMATION_REQUIRED`). */
+export function useDeleteResource() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, confirmToken }: { id: string; confirmToken?: string }) => api.delete(`/resources/${id}`, { ...(confirmToken ? { query: { confirmToken } } : {}), schema: ManualResourceDeleteResultSchema }),
+    onSettled: () => qc.invalidateQueries({ queryKey: resourceKeys.list }),
+  });
 }

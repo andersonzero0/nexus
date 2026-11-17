@@ -40,6 +40,15 @@ The browser must never reach a container directly, secrets must not reach the br
    `Cross-Origin-Resource-Policy` are always sent. **Residual risk**: script served by the Selkies client runs with the
    user's origin; it is vendor code, not guest content. A separate cookie-less origin for the stream is the follow-up if
    Selkies is ever extended with guest-controlled content.
+7c. **Environment filesystem and terminal (US5).** `fs.*` and `terminal.exec` run through the env-agent, confined to
+   `/config/workspace`: paths are relative with no `..`/NUL, no component may be a symlink (checked with `lstat`), and the
+   opened descriptor's real location (`/proc/self/fd/<fd>`) must still be inside the root (closes the check/open race).
+   Writes create parents one level at a time, each verified, so a link is never followed out. The terminal runs ONE program
+   with an argv array (no shell), a confined `cwd`, a scrubbed environment (no env-agent token or Selkies secrets), a hard
+   timeout that kills the process group, and capped output. **Residual risk**: `terminal.exec` runs as the desktop user
+   inside the container, so a command can read that user's other processes (for example `/proc/<env-agent pid>/environ`,
+   which holds the env-agent token) and drive the X display. The container is the boundary, not the terminal: the token is
+   only valid on the environment's own network. Treat a `terminal.exec` grant as full control of that one environment.
 8. **Isolation**: own `nexus-env-<id>` bridge, no published ports/socket/host mounts (S4 PASS). The one gap — host services
    on `0.0.0.0` reachable via the gateway — is closed by an opt-in `DOCKER-USER` rule installed by setup; `nexus doctor`
    warns without it.

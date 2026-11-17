@@ -84,7 +84,8 @@ function relativeSegments(raw: string): string[] | undefined {
   return segments;
 }
 
-function pathAllowed(path: unknown, allowed: readonly string[]): boolean {
+/** True when `path` is a traversal-free relative path under one of the allowed sub-paths (adapters re-check this too). */
+export function pathAllowed(path: unknown, allowed: readonly string[]): boolean {
   if (typeof path !== "string" || path === "") return false;
   const target = relativeSegments(path);
   if (!target) return false;
@@ -96,7 +97,8 @@ function pathAllowed(path: unknown, allowed: readonly string[]): boolean {
 
 const ARGS_LIMIT = 4096;
 
-function commandAllowed(input: Readonly<Record<string, unknown>>, allowed: NonNullable<PermissionRestrictions["commands"]>): boolean {
+/** True when the command (and its arguments) match an allowlist entry exactly (adapters re-check this too). */
+export function commandAllowed(input: Readonly<Record<string, unknown>>, allowed: NonNullable<PermissionRestrictions["commands"]>): boolean {
   const command = input["command"];
   if (typeof command !== "string" || command === "" || command.includes("\0")) return false;
   const args = Array.isArray(input["args"]) ? (input["args"] as unknown[]) : [];

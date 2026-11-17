@@ -66,6 +66,23 @@ export class LeasesService {
     return named;
   }
 
+  /**
+   * Ends every open lease on `resourceIds` (the resources are going away, e.g. their environment is deleted). Executions
+   * that held one are told with `resource.released`; a user-control lease just ends. Returns what was released.
+   */
+  async releaseForResources(ctx: TxContext, resourceIds: readonly string[]): Promise<Array<{ resourceId: string; holderKind: string; executionId: string | null }>> {
+    if (resourceIds.length === 0) return [];
+    const freed = await ctx.tx
+      .update(resourceLeases)
+      .set({ releasedAt: new Date() })
+      .where(and(inArray(resourceLeases.resourceId, [...resourceIds]), isNull(resourceLeases.releasedAt)))
+      .returning({ resourceId: resourceLeases.resourceId, holderKind: resourceLeases.holderKind, executionId: resourceLeases.executionId });
+    for (const f of freed) {
+      if (f.executionId) await ctx.emit(f.executionId, { type: "resource.released", actor: "platform", resourceId: f.resourceId, payload: { resourceId: f.resourceId, exclusive: true } });
+    }
+    return freed;
+  }
+
   /** True when the execution holds a lease on every exclusive resource in its scope (a claim precondition). */
   async holdsAll(db: DbOrTx, executionId: string, scope: readonly string[]): Promise<boolean> {
     const wanted = await this.exclusiveInScope(db, scope);
