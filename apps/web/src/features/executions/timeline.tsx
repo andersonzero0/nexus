@@ -1,4 +1,6 @@
 import type { Activity, ExecutionEvent } from "@nexus/contracts";
+import { useEffect, useRef } from "react";
+import { isHighlighted, isSelectableEvent, type Selection } from "../monitor/correlation";
 
 export const ACTIVITY_LABEL: Record<Activity, string> = {
   idle: "Idle",
@@ -38,19 +40,44 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
 
 const TONE_CLS = { neutral: "border-separator", success: "border-success", danger: "border-danger", warning: "border-warning" } as const;
 
-export function Timeline({ events }: { events: readonly ExecutionEvent[] }) {
+export interface TimelineSelection {
+  readonly selection: Selection;
+  readonly onSelect: (event: ExecutionEvent) => void;
+}
+
+export function Timeline({ events, selectable }: { events: readonly ExecutionEvent[]; selectable?: TimelineSelection | undefined }) {
+  const ref = useRef<HTMLOListElement>(null);
+  const selectedSeq = selectable?.selection.seq ?? null;
+  // A pick made on the capture side scrolls its entry into view.
+  useEffect(() => {
+    if (selectedSeq === null) return;
+    const el = ref.current?.querySelector(`[data-seq="${String(selectedSeq)}"]`);
+    if (el && "scrollIntoView" in el) el.scrollIntoView({ block: "nearest" });
+  }, [selectedSeq]);
   return (
-    <ol aria-label="Execution timeline" className="flex flex-col gap-2" data-testid="timeline">
+    <ol ref={ref} aria-label="Execution timeline" className="flex flex-col gap-2" data-testid="timeline">
       {events.map((e) => {
         const d = describeEvent(e);
         if (!d) return null;
-        return (
-          <li key={e.seq} data-seq={e.seq} data-type={e.type} className={`border-l-4 pl-3 ${TONE_CLS[d.tone]}`}>
+        const highlighted = selectable ? isHighlighted(e, selectable.selection) : false;
+        const body = (
+          <>
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="font-medium">{d.title}</span>
               <time className="text-xs text-muted" dateTime={e.at}>{new Date(e.at).toLocaleTimeString()}</time>
             </div>
             {d.detail ? <p className="whitespace-pre-wrap break-words text-sm text-muted">{d.detail}</p> : null}
+          </>
+        );
+        return (
+          <li key={e.seq} data-seq={e.seq} data-type={e.type} data-highlighted={highlighted ? "true" : undefined} className={`border-l-4 pl-3 ${TONE_CLS[d.tone]} ${highlighted ? "bg-default" : ""}`}>
+            {selectable && isSelectableEvent(e) ? (
+              <button type="button" aria-pressed={highlighted} onClick={() => { selectable.onSelect(e); }} className="block w-full cursor-pointer text-left">
+                {body}
+              </button>
+            ) : (
+              body
+            )}
           </li>
         );
       })}
