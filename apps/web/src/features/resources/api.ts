@@ -1,10 +1,11 @@
-import { ResourceSummarySchema } from "@nexus/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ControlLeaseSchema, ResourceDetailSchema, ResourceSummarySchema } from "@nexus/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { z } from "zod";
 import { useApi, useWs } from "../../app/providers";
 
-export const resourceKeys = { list: ["resources"] as const };
+// `detail` shares the `list` prefix, so invalidating the list also refreshes every open detail.
+export const resourceKeys = { list: ["resources"] as const, detail: (id: string) => ["resources", "detail", id] as const };
 
 export function useResources() {
   const api = useApi();
@@ -24,4 +25,19 @@ export function useResourcesLive(): void {
       ),
     [ws, qc],
   );
+}
+
+export function useResource(id: string | null) {
+  const api = useApi();
+  return useQuery({ queryKey: resourceKeys.detail(id ?? ""), enabled: id !== null, queryFn: () => api.get(`/resources/${id ?? ""}`, { schema: ResourceDetailSchema }) });
+}
+
+/** User take-control of a desktop/browser (FR-048): the lease holds the whole environment's screen for the user. */
+export function useControlLease(resourceId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const settled = (): Promise<void> => qc.invalidateQueries({ queryKey: resourceKeys.list });
+  const take = useMutation({ mutationFn: () => api.post(`/resources/${resourceId}/control`, undefined, { schema: ControlLeaseSchema }), onSettled: settled });
+  const release = useMutation({ mutationFn: () => api.delete(`/resources/${resourceId}/control`), onSettled: settled });
+  return { take, release };
 }

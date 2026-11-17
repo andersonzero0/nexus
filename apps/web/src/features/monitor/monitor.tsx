@@ -64,7 +64,7 @@ export function Monitor({ detail, events }: { detail: ExecutionDetail; events: r
             {shown ? (
               <CaptureView capture={shown} onBack={active && selected ? () => { setSelection(NO_SELECTION); } : null} />
             ) : active ? (
-              <LiveView environmentId={target.environmentId} input={latestInput(events, target.desktopResourceId)} resolution={environment?.resolution ?? null} />
+              <LiveView environmentId={target.environmentId} desktopResourceId={target.desktopResourceId} input={latestInput(events, target.desktopResourceId)} resolution={environment?.resolution ?? null} />
             ) : (
               <EmptyState title="No captures recorded" description="This run finished without capturing the screen." />
             )}

@@ -293,7 +293,7 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 - [X] T158 [US2] Implement the Live Monitor core (`apps/web/src/features/monitor/`): layout with state/activity header, timeline pane, visual pane; live Selkies view embedded via stream session; "In use: <resource>" label from `resource.in_use`; click/typing overlay from `input.activity`; hide the visual pane entirely when the execution used no visual resources (US2-AS5)
 - [X] T159 [US2] Implement timeline ↔ visual correlation in the monitor (select `tool.*` entry → show its `visual_capture`; select a capture → highlight its timeline entry; FR-047) in `apps/web/src/features/monitor/correlation.ts`
 - [X] T160 [US2] Implement live-view fallback (screenshot polling from `/environments/:id/screenshot`, "Live view unavailable — showing screenshots" within 5 s, "Reconnecting…" state, backfill after reconnect), monitoring-quality selector, and stream start/stop on mount/unmount, in `apps/web/src/features/monitor/live-view.tsx`
-- [ ] T161 [US2] Implement take-control / hand-back controls in the monitor, shown only when authorized, with handover entries rendered in the timeline, in `apps/web/src/features/monitor/take-control.tsx`
+- [X] T161 [US2] Implement take-control / hand-back controls in the monitor, shown only when authorized, with handover entries rendered in the timeline, in `apps/web/src/features/monitor/take-control.tsx`
 - [X] T162 [US2] Add testkit helpers to seed environments/resources/grants directly in the DB so US2 can be validated independently of the US3 grants API in `packages/testkit/src/fixtures/{environments.ts,grants.ts}`
 
 **Checkpoint**: US2 independently functional — V2 passes; SC-004/SC-005 checks green; isolation probes pass.

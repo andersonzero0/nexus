@@ -3,6 +3,7 @@ import { useApi } from "../../app/providers";
 import { ErrorState, LoadingState } from "../../shared/ui/states";
 import { STREAM_QUALITIES, fetchStreamStatus, useMonitoringQuality, useStreamSession } from "./api";
 import { InputOverlay } from "./input-overlay";
+import { TakeControlBar, useTakeControlState } from "./take-control";
 import { FALLBACK_AFTER_MS, LIVENESS_POLL_MS, PHASE_TEXT, SCREENSHOT_POLL_MS, initialLiveState, nextLiveState, type LivePhase } from "./live-state";
 import type { InputActivity } from "./monitor-model";
 
@@ -101,10 +102,13 @@ function QualitySelector({ onChanged }: { onChanged: () => void }) {
  * (SameSite=Strict) and a real `Origin` on its WebSocket, none of which an opaque-origin frame sends. The residual risk
  * (vendor script on the app origin) and its mitigations (path allowlist, CSP, CORP, GET-only) are in ADR-0006 7b.
  */
-export function LiveView({ environmentId, input, resolution }: { environmentId: string; input: InputActivity | null; resolution: { width: number; height: number } | null }) {
+export function LiveView({ environmentId, desktopResourceId, input, resolution }: { environmentId: string; desktopResourceId: string | null; input: InputActivity | null; resolution: { width: number; height: number } | null }) {
   const { mutate, data, error, isPending, reset } = useStreamSession(environmentId);
+  const control = useTakeControlState(desktopResourceId);
+  // The control stream exists only while the user holds the lease; handing back returns to the read-only view.
+  const mode = control.held ? "control" : "view";
   const [epoch, setEpoch] = useState(0);
-  const start = useCallback(() => { mutate("view"); }, [mutate]);
+  const start = useCallback(() => { mutate(mode); }, [mutate, mode]);
   useEffect(() => {
     start();
     return reset;
@@ -118,11 +122,14 @@ export function LiveView({ environmentId, input, resolution }: { environmentId: 
   const phase = useStreamLiveness(environmentId, ready, epoch);
   const shots = useScreenshotFallback(environmentId, ready && phase === "fallback");
 
-  if (isPending) return <LoadingState label="Opening live view…" />;
-  if (error) return <ErrorState error={error} title="Live view unavailable" onRetry={start} />;
+  // The control bar stays available in every state: a failed stream must never leave the user unable to hand control back.
+  const bar = desktopResourceId ? <TakeControlBar desktopResourceId={desktopResourceId} state={control} /> : null;
+  if (isPending) return <div className="flex flex-col gap-2">{bar}<LoadingState label={control.held ? "Opening control stream…" : "Opening live view…"} /></div>;
+  if (error) return <div className="flex flex-col gap-2">{bar}<ErrorState error={error} title="Live view unavailable" onRetry={start} /></div>;
   if (!data) return null;
   return (
     <div className="flex flex-col gap-2">
+      {bar}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <QualitySelector onChanged={restart} />
         {phase !== "live" ? (
@@ -133,7 +140,7 @@ export function LiveView({ environmentId, input, resolution }: { environmentId: 
       </div>
       <div className="relative aspect-video w-full overflow-hidden rounded-[var(--nx-radius-md)] border border-separator bg-black" data-testid="live-view" data-phase={phase}>
         {/* Stays mounted in fallback so the stock client can reconnect on its own; hidden then, so screenshots are what is seen. */}
-        <iframe key={`${data.token}:${String(epoch)}`} title="Live desktop view" src={data.streamPath} referrerPolicy="no-referrer" className={`h-full w-full border-0 ${phase === "fallback" ? "invisible" : ""}`} />
+        <iframe key={`${data.token}:${String(epoch)}`} title={control.held ? "Live desktop (you are in control)" : "Live desktop view"} src={data.streamPath} referrerPolicy="no-referrer" className={`h-full w-full border-0 ${phase === "fallback" ? "invisible" : ""}`} />
         {phase === "fallback" ? (
           shots.url ? (
             <img src={shots.url} alt="Latest screenshot of the desktop" data-testid="screenshot-fallback" className="absolute inset-0 h-full w-full object-contain" />
