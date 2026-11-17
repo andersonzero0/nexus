@@ -228,8 +228,9 @@ export class EnvironmentsService implements OnApplicationShutdown {
     return { row: r.env, template: r.template };
   }
 
-  async list(ownerId: string): Promise<EnvironmentSummary[]> {
-    const rows = await this.db.select({ env: environments, key: environmentTemplates.key }).from(environments).innerJoin(environmentTemplates, eq(environmentTemplates.id, environments.templateId)).where(eq(environments.ownerId, ownerId)).orderBy(asc(environments.createdAt), asc(environments.id));
+  /** `ownerId` undefined = every owner (realtime snapshots; the first release has exactly one user). */
+  async list(ownerId?: string): Promise<EnvironmentSummary[]> {
+    const rows = await this.db.select({ env: environments, key: environmentTemplates.key }).from(environments).innerJoin(environmentTemplates, eq(environmentTemplates.id, environments.templateId)).where(ownerId === undefined ? undefined : eq(environments.ownerId, ownerId)).orderBy(asc(environments.createdAt), asc(environments.id));
     if (rows.length === 0) return [];
     const counts = await this.db
       .select({ originId: resources.originId, n: sql<number>`count(*)::int` })
@@ -263,6 +264,11 @@ export class EnvironmentsService implements OnApplicationShutdown {
     } catch (e) {
       throw runtimeDown(e);
     }
+  }
+
+  /** Utilization of a running environment without an owner check (internal; realtime publishing). */
+  statsFor(id: string): Promise<EnvironmentStats> {
+    return this.runtime.stats(id);
   }
 
   /** Container logs with the environment's own secrets (and any registered secret) redacted. */

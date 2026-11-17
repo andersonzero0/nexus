@@ -1,5 +1,5 @@
 import type { Environment, EnvironmentDetail, EnvironmentTemplate, ResourceDetail, ResourceSummary } from "@nexus/contracts";
-import type { TestApiClient } from "@nexus/testkit";
+import { TestWsClient, type TestApiClient } from "@nexus/testkit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startHarness, type Harness } from "../helpers/app-harness.js";
 import { FakeRuntime } from "../helpers/fake-runtime.js";
@@ -175,5 +175,34 @@ describe("validation, isolation of secrets, logs", () => {
   it("requires a session for every route", async () => {
     const anon = h.client();
     for (const p of ["/environment-templates", "/environments", "/resources"]) expect((await anon.get(p)).status, p).toBe(401);
+  });
+});
+
+describe("realtime topics (T155)", () => {
+  it("environments and resources subscribers get snapshots, then status, image and resource deltas", async () => {
+    const ws = new TestWsClient(`ws://127.0.0.1:${String(h.config.port)}/api/ws`, { cookie: c.sessionCookie ?? "", origin: h.origin });
+    await ws.opened;
+    ws.send({ op: "subscribe", id: "e", topic: "environments" });
+    ws.send({ op: "subscribe", id: "r", topic: "resources" });
+    const envSnap = await ws.waitFor((f) => f["op"] === "subscribed" && f["id"] === "e");
+    const resSnap = await ws.waitFor((f) => f["op"] === "subscribed" && f["id"] === "r");
+    expect((envSnap["snapshot"] as { templates: unknown[] }).templates.length).toBeGreaterThan(0);
+    expect(Array.isArray((resSnap["snapshot"] as { items: unknown[] }).items)).toBe(true);
+
+    const created = await create();
+    const running = await ws.waitFor((f) => f["topic"] === "environments" && (f["event"] as { type?: string; environment?: { id: string; status: string } } | undefined)?.type === "environment.changed" && (f["event"] as { environment: { id: string; status: string } }).environment.id === created.body.id && (f["event"] as { environment: { status: string } }).environment.status === "running");
+    expect((running["event"] as { environment: { resourceCount: number } }).environment.resourceCount).toBe(2);
+    const changed = await ws.waitFor((f) => f["topic"] === "resources" && (f["event"] as { resource?: { originId: string; status: string } } | undefined)?.resource?.originId === created.body.id);
+    expect((changed["event"] as { type: string }).type).toBe("resource.changed");
+
+    // image progress reaches environment subscribers
+    rt.emit({ environmentId: null, kind: "image_progress", detail: { templateKey: "linux-desktop", status: "building", line: "step 3/9" } });
+    const progress = await ws.waitFor((f) => (f["event"] as { type?: string } | undefined)?.type === "template.image_progress");
+    expect(progress["event"]).toMatchObject({ templateKey: "linux-desktop", imageStatus: "building", line: "step 3/9" });
+
+    // stopping flips the resources to unavailable on the wire
+    await c.post(`/environments/${created.body.id}/stop`);
+    await ws.waitFor((f) => f["topic"] === "resources" && (f["event"] as { resource?: { originId: string; status: string } } | undefined)?.resource?.originId === created.body.id && (f["event"] as { resource: { status: string } }).resource.status === "unavailable");
+    ws.close();
   });
 });

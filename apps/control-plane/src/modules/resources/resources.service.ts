@@ -75,12 +75,20 @@ export class ResourcesService {
     return new Map(rows.map((r) => [r.resourceId ?? "", r.n]));
   }
 
-  async list(ownerId: string, filter: ResourceListFilter = {}): Promise<ResourceSummary[]> {
-    const conds = [eq(resources.ownerId, ownerId), isNull(resources.deletedAt)];
+  /** `ownerId` undefined = every owner (realtime snapshots; the first release has exactly one user). */
+  async list(ownerId: string | undefined, filter: ResourceListFilter = {}): Promise<ResourceSummary[]> {
+    const conds = [isNull(resources.deletedAt)];
+    if (ownerId !== undefined) conds.push(eq(resources.ownerId, ownerId));
     if (filter.type) conds.push(eq(resources.type, filter.type));
     if (filter.originKind) conds.push(eq(resources.originKind, filter.originKind));
     if (filter.status) conds.push(eq(resources.status, filter.status));
     const rows = await this.db.select().from(resources).where(and(...conds)).orderBy(asc(resources.createdAt), asc(resources.id));
+    const counts = await this.agentCounts(rows.map((r) => r.id));
+    return rows.map((r) => toSummary(r, counts.get(r.id) ?? 0));
+  }
+
+  async summariesForEnvironment(environmentId: string): Promise<ResourceSummary[]> {
+    const rows = await this.db.select().from(resources).where(and(eq(resources.originKind, "environment"), eq(resources.originId, environmentId), isNull(resources.deletedAt))).orderBy(asc(resources.createdAt), asc(resources.id));
     const counts = await this.agentCounts(rows.map((r) => r.id));
     return rows.map((r) => toSummary(r, counts.get(r.id) ?? 0));
   }

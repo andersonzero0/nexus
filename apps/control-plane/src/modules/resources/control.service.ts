@@ -8,6 +8,7 @@ import { StreamProxyService } from "../environments/stream-proxy/stream-proxy.se
 import { AuditService } from "../audit/audit.service.js";
 import { EventWriterService } from "../executions/event-writer.service.js";
 import { LifecycleService } from "../executions/lifecycle.service.js";
+import { RealtimeService } from "../realtime/realtime.service.js";
 import { LeaseSchedulerService } from "../leases/lease-scheduler.service.js";
 
 type ResourceRow = typeof resources.$inferSelect;
@@ -27,7 +28,12 @@ export class ControlService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(StreamProxyService) private readonly stream: StreamProxyService,
     @Inject(LeaseSchedulerService) private readonly scheduler: LeaseSchedulerService,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
   ) {}
+
+  private announce(group: readonly ResourceRow[], heldByUser: boolean): void {
+    for (const r of group) this.realtime.publish("resources", { type: "resource.control_changed", resourceId: r.id, heldByUser });
+  }
 
   private async target(ownerId: string, resourceId: string): Promise<{ resource: ResourceRow; group: ResourceRow[] }> {
     const resource = (await this.db.select().from(resources).where(and(eq(resources.id, resourceId), eq(resources.ownerId, ownerId), isNull(resources.deletedAt))).limit(1))[0];
@@ -67,6 +73,7 @@ export class ControlService {
       await this.audit.record({ actorKind: "user", actorId: ownerId, action: "resource.control_taken", targetKind: "resource", targetId: resource.id, outcome: "success" }, ctx.tx);
       return mine as string;
     });
+    this.announce(group, true);
     return { leaseId };
   }
 
@@ -94,6 +101,7 @@ export class ControlService {
         void this.scheduler.tick().catch(() => undefined);
       });
     });
+    this.announce(group, false);
     if (resource.originId) await this.stream.endControl(ownerId, resource.originId);
   }
 }
