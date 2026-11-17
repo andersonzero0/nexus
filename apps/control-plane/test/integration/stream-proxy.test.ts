@@ -121,7 +121,7 @@ describe.skipIf(!desktopImageBuilt)("stream proxy against the real desktop image
         req.on("error", reject);
         req.end();
       });
-    for (const evil of ["\\evil.example/x", "%5Cevil.example/x", "%2e%2e/api/tokens", "..%2f..%2fetc", "a/../../b", "%00"]) {
+    for (const evil of ["\\evil.example/x", "%5Cevil.example/x", "%2e%2e/api/tokens", "..%2f..%2fetc", "a/../../b", "%00", "api/%74okens", "api/%46iles", "a%2Fb", "a//b", "api//tokens"]) {
       expect(await rawStatus(`${base}${evil.startsWith("/") ? evil.slice(1) : evil}`), evil).toBe(400);
     }
     for (const denied of ["api/tokens", "api/files", "api/sessions/x", "api/switch", "api/recording"]) {

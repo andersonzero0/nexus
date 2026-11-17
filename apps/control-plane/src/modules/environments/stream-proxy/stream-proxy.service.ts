@@ -49,7 +49,9 @@ export function safeUpstreamPath(path: string): boolean {
     const code = ch.charCodeAt(0);
     if (ch === "\\" || code <= 0x1f || code === 0x7f) return false;
   }
-  if (/%(2f|5c|2e|00)/i.test(path)) return false;
+  // Any percent-encoding could spell a denied name differently from how the denylist sees it (`/api/%74okens`), and the
+  // Selkies client needs none, so it is refused outright. Empty segments (`//`) are refused anywhere.
+  if (path.includes("%") || path.includes("//")) return false;
   if (path.split("/").some((seg) => seg === "." || seg === "..")) return false;
   return !DENIED_UPSTREAM.test(path);
 }

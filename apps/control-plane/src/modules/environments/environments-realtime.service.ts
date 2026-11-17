@@ -7,7 +7,12 @@ import { EnvironmentsService } from "./environments.service.js";
 
 const UTILIZATION_EVERY_MS = 5000;
 
-/** Publishes environment, template-image, resource and utilization changes on the `environments` / `resources` topics. */
+/**
+ * Single-tenant by design: the first release has exactly one local user (`/auth/setup` only works while no user exists),
+ * and the `executions` topic is global in the same way. Snapshots and deltas are therefore not owner-filtered. Before a
+ * second user can exist, the realtime layer needs the subscriber's owner on `Connection` and owner-scoped publishing.
+ *
+ * Publishes environment, template-image, resource and utilization changes on the `environments` / `resources` topics. */
 @Injectable()
 export class EnvironmentsRealtimeService implements OnApplicationBootstrap, OnApplicationShutdown {
   private offs: Array<() => void> = [];
