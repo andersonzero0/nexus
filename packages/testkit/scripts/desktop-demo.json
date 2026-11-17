@@ -1,0 +1,10 @@
+{
+  "name": "desktop-demo",
+  "turns": [
+    { "text": "Looking at the desktop first.", "toolCalls": [ { "name": "desktop.screenshot", "input": {} } ] },
+    { "text": "Clicking in the middle of the screen.", "toolCalls": [ { "name": "desktop.mouse", "input": { "action": "click", "x": 640, "y": 360 } } ] },
+    { "text": "Typing a note.", "toolCalls": [ { "name": "desktop.keyboard", "input": { "text": "hello from nexus" } } ] },
+    { "text": "Checking the result.", "toolCalls": [ { "name": "desktop.screenshot", "input": {} } ], "delayMs": 6000 },
+    { "text": "Done: I clicked, typed and checked the screen.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

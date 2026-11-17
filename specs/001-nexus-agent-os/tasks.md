@@ -241,8 +241,8 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 - [X] T124 [P] [US2] Integration tests for the exclusive-resource lease (partial unique index on `resource_id WHERE released_at IS NULL`; second execution waits in `queued` with reason "waiting for resource"; wait-limit exceeded → `failed`) in `apps/control-plane/test/integration/leases.test.ts`
 - [X] T125 [P] [US2] Integration tests for the browser and desktop adapters + after-action capture correlation (`visual.captured`, `input.activity`, `visual_captures.tool_invocation_id`/`event_id`) in `apps/control-plane/test/integration/adapters-visual.test.ts`
 - [X] T126 [P] [US2] Integration test for the stream proxy (session cookie + stream token required; `view` vs `control` modes; control requires authorized take-control; unauthorized requests rejected) in `apps/control-plane/test/integration/stream-proxy.test.ts`
-- [ ] T127 [P] [US2] E2E for V2 (core acceptance scenario with scripted provider; axe on monitor; timeline ↔ capture selection both directions; fallback banner; timeline-only layout) in `tests/e2e/us2-live-monitor.spec.ts`
-- [ ] T128 [P] [US2] Performance checks: event commit → UI ≤ 2 s p95 (SC-004); under the SC-005 fixed profile (reference Linux machine, loopback, 1280×720, `balanced`, one visual session, no proxy), live-view lag ≤ 1 s and screenshot fallback ≤ 5 s, in `tests/perf/events-and-stream.test.ts`
+- [X] T127 [P] [US2] E2E for V2 (core acceptance scenario with scripted provider; axe on monitor; timeline ↔ capture selection both directions; fallback banner; timeline-only layout) in `tests/e2e/us2-live-monitor.spec.ts`
+- [X] T128 [P] [US2] Performance checks: event commit → UI ≤ 2 s p95 (SC-004); under the SC-005 fixed profile (reference Linux machine, loopback, 1280×720, `balanced`, one visual session, no proxy), live-view lag ≤ 1 s and screenshot fallback ≤ 5 s, in `tests/perf/events-and-stream.test.ts`
 
 ### Contracts and domain (US2)
 

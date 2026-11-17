@@ -30,6 +30,12 @@ const STRIP_RESPONSE_HEADERS = new Set(["set-cookie", "connection", "keep-alive"
 /** The stream page shares the control plane's origin; this keeps whatever it loads from reaching other hosts or framing us. */
 const STREAM_CSP = "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; connect-src 'self' ws: wss: blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'";
 
+/** Text of a `ws` message (`Buffer | ArrayBuffer | Buffer[]`). */
+function rawText(d: Buffer | ArrayBuffer | Buffer[]): string {
+  if (Buffer.isBuffer(d)) return d.toString("utf8");
+  return Buffer.concat(Array.isArray(d) ? d : [Buffer.from(d)]).toString("utf8");
+}
+
 export interface ParsedStreamUrl {
   readonly environmentId: string;
   readonly mode: StreamMode;
@@ -262,7 +268,7 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
         client.on("message", (d, bin) => {
           if (upstream.readyState !== WebSocket.OPEN) return;
           // Encoder preferences follow the user's monitoring quality, not whatever the stock client defaults to.
-          const forced = bin ? undefined : applyStreamQuality(d.toString(), quality);
+          const forced = bin ? undefined : applyStreamQuality(rawText(d), quality);
           if (forced !== undefined) upstream.send(forced);
           else upstream.send(d, { binary: bin });
         });

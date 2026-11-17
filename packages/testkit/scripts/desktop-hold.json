@@ -1,0 +1,8 @@
+{
+  "name": "desktop-hold",
+  "turns": [
+    { "text": "Looking at the desktop.", "toolCalls": [ { "name": "desktop.screenshot", "input": {} } ] },
+    { "text": "Waiting while the user watches.", "toolCalls": [ { "name": "desktop.screenshot", "input": {} } ], "delayMs": 20000 },
+    { "text": "Finished watching.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

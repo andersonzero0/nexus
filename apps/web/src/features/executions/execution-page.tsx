@@ -29,7 +29,7 @@ export function ExecutionPage() {
     <PageLayout
       title={d.agent.name}
       description={d.task}
-      actions={active ? <Button variant="danger" isDisabled={cancel.isPending || d.cancelRequestedAt !== null} onPress={() => { cancel.mutate(); }}>{d.cancelRequestedAt ? "Cancelling…" : "Cancel"}</Button> : undefined}
+      actions={active ? <Button variant="danger-soft" isDisabled={cancel.isPending || d.cancelRequestedAt !== null} onPress={() => { cancel.mutate(); }}>{d.cancelRequestedAt ? "Cancelling…" : "Cancel"}</Button> : undefined}
       execution={
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3" data-testid="execution-status">
