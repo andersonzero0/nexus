@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Inject, Param, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from "@nestjs/common";
 import { StreamSessionRequestSchema, type StreamSession } from "@nexus/contracts";
 import type { Response } from "express";
 import { z } from "zod";
@@ -23,5 +23,11 @@ export class StreamController {
     // The page and its sub-requests carry the token in this cookie, scoped to the stream path only.
     res.cookie(STREAM_COOKIE, s.token, { httpOnly: true, sameSite: "strict", path: s.streamPath, expires: new Date(s.expiresAt), secure: false });
     return s;
+  }
+
+  /** `GET /environments/:id/stream/status`: whether a stream is connected (drives the monitor's fallback and reconnect states). */
+  @Get("status")
+  status(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string): Promise<{ connected: boolean }> {
+    return this.stream.status(req.session?.ownerId ?? "", id);
   }
 }

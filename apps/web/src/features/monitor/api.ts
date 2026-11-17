@@ -1,5 +1,5 @@
-import { StreamSessionSchema, VisualCaptureSchema, type StreamMode } from "@nexus/contracts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { STREAM_QUALITIES, StreamSessionSchema, UserSettingsSchema, VisualCaptureSchema, type StreamMode, type StreamQuality } from "@nexus/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
 
@@ -20,3 +20,24 @@ export function useExecutionCaptures(executionId: string) {
 }
 
 export const captureImageUrl = (captureId: string): string => `/api/captures/${captureId}/image`;
+
+const StreamStatusSchema = z.object({ connected: z.boolean() });
+
+export function fetchStreamStatus(api: ReturnType<typeof useApi>, environmentId: string): Promise<{ connected: boolean }> {
+  return api.get(`/environments/${environmentId}/stream/status`, { schema: StreamStatusSchema });
+}
+
+const SETTINGS_KEY = ["settings"] as const;
+
+export function useMonitoringQuality() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => api.get("/settings", { schema: UserSettingsSchema }) });
+  const change = useMutation({
+    mutationFn: (quality: StreamQuality) => api.patch("/settings", { monitoring_quality: quality }, { schema: UserSettingsSchema }),
+    onSuccess: (next) => { qc.setQueryData(SETTINGS_KEY, next); },
+  });
+  return { quality: settings.data?.monitoring_quality, change };
+}
+
+export { STREAM_QUALITIES };

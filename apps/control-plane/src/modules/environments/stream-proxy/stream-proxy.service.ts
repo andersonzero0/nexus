@@ -15,6 +15,7 @@ import { AuthService, type SessionInfo } from "../../auth/auth.service.js";
 import { LeasesService } from "../../leases/leases.service.js";
 import { EnvironmentsService } from "../environments.service.js";
 import { SelkiesAuth, basicAuth, type SelkiesTarget } from "./selkies-auth.js";
+import { applyStreamQuality } from "./stream-quality.js";
 import { StreamTokenStore } from "./stream-tokens.js";
 
 export const STREAM_COOKIE = "nexus_stream";
@@ -236,6 +237,7 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
       return;
     }
     const target = this.target(parsed.environmentId, a.access);
+    const quality = await this.quality(a.session.ownerId);
     const selkiesToken = await this.selkies.tokenFor(target, parsed.mode);
     await this.gate(parsed.environmentId);
     const base = new URL(a.access.streamUrl);
@@ -257,7 +259,13 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
         let set = this.live.get(key);
         if (!set) this.live.set(key, (set = new Set()));
         set.add(client);
-        client.on("message", (d, bin) => { if (upstream.readyState === WebSocket.OPEN) upstream.send(d, { binary: bin }); });
+        client.on("message", (d, bin) => {
+          if (upstream.readyState !== WebSocket.OPEN) return;
+          // Encoder preferences follow the user's monitoring quality, not whatever the stock client defaults to.
+          const forced = bin ? undefined : applyStreamQuality(d.toString(), quality);
+          if (forced !== undefined) upstream.send(forced);
+          else upstream.send(d, { binary: bin });
+        });
         upstream.on("message", (d, bin) => { if (client.readyState === WebSocket.OPEN) client.send(d, { binary: bin }); });
         const done = (): void => {
           set.delete(client);
@@ -277,5 +285,11 @@ export class StreamProxyService implements OnApplicationBootstrap, OnApplication
     let n = 0;
     for (const [k, set] of this.live) if (environmentId === undefined || k.startsWith(`${environmentId}:`)) n += set.size;
     return n;
+  }
+
+  /** Liveness for the monitor: is a browser stream to this (owned) environment connected through the proxy right now? */
+  async status(ownerId: string, environmentId: string): Promise<{ connected: boolean }> {
+    await this.environments.streamAccess(ownerId, environmentId);
+    return { connected: this.openStreams(environmentId) > 0 };
   }
 }

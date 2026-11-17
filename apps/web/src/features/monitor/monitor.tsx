@@ -9,6 +9,7 @@ import { captureKeys, useExecutionCaptures } from "./api";
 import { CaptureStrip, CaptureView } from "./capture-strip";
 import { NO_SELECTION, selectCapture, selectEvent, type Selection } from "./correlation";
 import { LiveView } from "./live-view";
+import { useBackfillOnReconnect } from "./reconnect";
 import { inUseLabel, latestInput, visualTarget } from "./monitor-model";
 
 const ACTIVE: readonly ExecutionState[] = ["queued", "initializing", "running", "waiting_for_approval", "paused"];
@@ -20,6 +21,7 @@ const ACTIVE: readonly ExecutionState[] = ["queued", "initializing", "running", 
  */
 export function Monitor({ detail, events }: { detail: ExecutionDetail; events: readonly ExecutionEvent[] }) {
   useResourcesLive();
+  useBackfillOnReconnect(detail.id);
   const qc = useQueryClient();
   const resources = useResources();
   const environments = useEnvironments();

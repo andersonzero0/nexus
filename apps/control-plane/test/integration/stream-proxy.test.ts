@@ -156,6 +156,29 @@ describe.skipIf(!desktopImageBuilt)("stream proxy against the real desktop image
     expect(sneaky).not.toContain("controller");
   }, 60_000);
 
+  it("reports whether a stream is connected, to a logged-in owner only", async () => {
+    const status = async (): Promise<{ status: number; connected?: boolean }> => {
+      const r = await fetch(`${h.baseUrl}/environments/${env.id}/stream/status`, { headers: { cookie: sessionCookie(c), origin: h.origin } });
+      return { status: r.status, ...(r.ok ? ((await r.json()) as { connected: boolean }) : {}) };
+    };
+    expect((await fetch(`${h.baseUrl}/environments/${env.id}/stream/status`)).status).toBe(401);
+    expect(await status()).toEqual({ status: 200, connected: false });
+    const view = await open(c, "view");
+    const ws = new WebSocket(`${h.origin.replace("http", "ws")}${view.body.streamPath}api/websockets`, ["selkies"], { headers: { cookie: streamCookie(c, view.body.token), origin: h.origin } });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        ws.on("message", (d) => { if ((d as Buffer).toString().startsWith("AUTH_SUCCESS")) resolve(); });
+        ws.on("error", reject);
+        setTimeout(() => { reject(new Error("no AUTH_SUCCESS")); }, 20_000).unref();
+      });
+      expect(await status()).toEqual({ status: 200, connected: true });
+    } finally {
+      ws.terminate();
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await status()).toEqual({ status: 200, connected: false });
+  }, 60_000);
+
   it("rejects WebSocket handshakes from a foreign Origin, without a token, or without a session", async () => {
     const view = await open(c, "view");
     expect(await roles(view.body.streamPath, streamCookie(c, view.body.token), "http://evil.example")).toBe("rejected 403");
