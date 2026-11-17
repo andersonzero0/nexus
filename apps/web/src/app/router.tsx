@@ -6,7 +6,9 @@ import { AppLayout } from "./layout";
 import { useState } from "react";
 import { AgentsPage } from "../features/agents/agents-page";
 import { ExecutionPage, ExecutionsPage } from "../features/executions/execution-page";
+import { EnvironmentsPage } from "../features/environments/environments-page";
 import { ProvidersPage } from "../features/providers/providers-page";
+import { ResourcesPage } from "../features/resources/resources-page";
 
 const rootRoute = createRootRoute({ component: AppLayout });
 
@@ -55,9 +57,11 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/set
 const providersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/providers", component: ProvidersPage });
 const agentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/agents", component: AgentsPage });
 const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: ExecutionsPage });
+const environmentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/environments", component: EnvironmentsPage });
+const resourcesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/resources", component: ResourcesPage });
 const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: ExecutionPage });
 
-const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 
