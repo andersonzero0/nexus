@@ -1,8 +1,6 @@
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { E2E_ENV } from "./env.ts";
+import { E2E_WEB_PORT } from "./env.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 const suffix = Date.now().toString(36);
@@ -22,23 +20,14 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
   expect(results.violations.map((v) => `${v.id}: ${v.help} -> ${v.nodes.map((n) => `${n.target.join(" ")} ${n.html.slice(0, 160)}`).join(" | ")}`)).toEqual([]);
 }
 
-/** US3's grants API does not exist yet, so the grant is written the way the testkit fixtures do (direct insert, E2E database only). */
-async function grantDesktopAndBrowser(agentId: string, desktopId: string, browserId: string): Promise<void> {
-  interface PgClient { connect(): Promise<void>; query(sql: string, values?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>; end(): Promise<void> }
-  const { Client } = createRequire(resolve(process.cwd(), "apps/control-plane/package.json"))("pg") as { Client: new (o: { connectionString?: string }) => PgClient };
-  const db = new Client({ connectionString: E2E_ENV["DATABASE_URL"] });
-  await db.connect();
-  try {
-    const owner = (await db.query("SELECT owner_id FROM nexus.resources WHERE id = $1", [desktopId])).rows[0]?.["owner_id"];
-    expect(owner).toBeTruthy();
-    for (const [resourceId, caps] of [[desktopId, ["desktop.view", "desktop.input"]], [browserId, ["browser.navigate", "browser.read", "browser.interact"]]] as const) {
-      await db.query(
-        `INSERT INTO nexus.permission_grants (id, owner_id, agent_id, target_kind, resource_id, capabilities, restrictions) VALUES (gen_random_uuid(), $1, $2, 'resource', $3, $4::jsonb, '{}'::jsonb)`,
-        [owner, agentId, resourceId, JSON.stringify(caps)],
-      );
-    }
-  } finally {
-    await db.end();
+/** Grants through the public grants API (US3), exactly as the UI does: same session, CSRF header and allowed Origin. */
+async function grantDesktopAndBrowser(page: Page, agentId: string, desktopId: string, browserId: string): Promise<void> {
+  for (const [resourceId, capabilities] of [[desktopId, ["desktop.view", "desktop.input"]], [browserId, ["browser.navigate", "browser.read", "browser.interact"]]] as const) {
+    const r = await page.request.post("/api/grants", {
+      data: { agentId, targetKind: "resource", resourceId, capabilities },
+      headers: { "x-nexus-csrf": "1", origin: `http://127.0.0.1:${E2E_WEB_PORT}` },
+    });
+    expect(r.status(), await r.text()).toBe(201);
   }
 }
 
@@ -111,7 +100,7 @@ test("V2: environment → desktop run → live monitor, correlation, fallback, t
   const desktopId = resources.find((r) => r.type === "desktop")?.id;
   const browserId = resources.find((r) => r.type === "browser")?.id;
   expect(agentId && desktopId && browserId).toBeTruthy();
-  await grantDesktopAndBrowser(agentId as string, desktopId as string, browserId as string);
+  await grantDesktopAndBrowser(page, agentId as string, desktopId as string, browserId as string);
 
   // 1. a desktop run: split layout, In use label, live view, captures correlated with the timeline
   await runTask(page, visualAgent, "script:desktop-demo drive the desktop");

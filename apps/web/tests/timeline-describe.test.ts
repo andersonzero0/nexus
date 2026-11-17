@@ -15,3 +15,19 @@ describe("handover entries", () => {
     expect(describeEvent(ev("tool.held", { reason: "resource_unavailable" }))?.detail).toContain("unavailable");
   });
 });
+
+describe("access entries (US3)", () => {
+  it("renders a denial with a plain headline per code and the server's reason as detail", () => {
+    expect(describeEvent(ev("tool.denied", { reason: "the agent has no access to Desk", code: "NOT_AUTHORIZED" }))).toMatchObject({ kind: "denied", tone: "danger", title: "Denied: no permission for this", detail: "the agent has no access to Desk" });
+    expect(describeEvent(ev("tool.denied", { reason: "revoked", code: "GRANT_REVOKED" }))?.title).toBe("Denied: access was revoked");
+    expect(describeEvent(ev("tool.denied", { reason: "host evil.test is not in this grant's allowed hosts", code: "RESTRICTION_VIOLATION" }))?.title).toContain("limit on the grant");
+    expect(describeEvent(ev("tool.denied", { reason: "x", code: "SOMETHING_NEW" }))?.title).toBe("Denied");
+  });
+  it("renders a revocation distinctly from a denial and from a failure", () => {
+    const r = describeEvent(ev("grant.revoked", { grantId: "00000000-0000-4000-8000-000000000009", resourceId: "00000000-0000-4000-8000-000000000008" }));
+    expect(r).toMatchObject({ kind: "revoked", tone: "warning", title: "Access revoked" });
+    expect(r?.detail).toContain("next action");
+    expect(describeEvent(ev("grant.revoked", { grantId: "00000000-0000-4000-8000-000000000009", toolKey: "mcp.x" }))?.detail).toContain("mcp.x");
+    expect(describeEvent(ev("tool.failed", { error: { message: "boom" }, durationMs: 1 }))?.kind).toBeUndefined();
+  });
+});

@@ -9,13 +9,13 @@ import { AUTHORIZER } from "./authorizer.js";
 import { MemoryModule } from "../memory/memory.module.js";
 import { ADAPTER_REGISTRY, GatewayService } from "./gateway.service.js";
 import { LiveCaptureService } from "./live-capture.service.js";
-import { GrantsAuthorizer } from "./grants-authorizer.js";
+import { DomainAuthorizer } from "./domain-authorizer.js";
 
-/** US2 binds the grants-aware authorizer and the M1 adapters; US3 (T171) swaps in the full policy authorizer. */
+/** The domain-backed authorizer (T171) and the M1 adapters. */
 @Module({
   imports: [ExecutionsCoreModule, AgentsCoreModule, MemoryModule, EnvironmentsModule],
   providers: [
-    { provide: AUTHORIZER, useClass: GrantsAuthorizer },
+    { provide: AUTHORIZER, useClass: DomainAuthorizer },
     { provide: ADAPTER_REGISTRY, useFactory: () => new AdapterRegistry([new BrowserAdapter(), new DesktopAdapter()]) },
     GatewayService,
     LiveCaptureService,

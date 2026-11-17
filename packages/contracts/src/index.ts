@@ -10,6 +10,7 @@ export * from "./rest/agents.js";
 export * from "./rest/executions.js";
 export * from "./rest/memory.js";
 export * from "./rest/resources.js";
+export * from "./rest/grants.js";
 export * from "./rest/streams.js";
 export * from "./rest/captures.js";
 export * from "./environments/manifest.js";

@@ -87,6 +87,13 @@ export class ResourcesService {
     return rows.map((r) => toSummary(r, counts.get(r.id) ?? 0));
   }
 
+  /** One live resource as a registry summary (for `resource.changed` after a grant change); undefined when gone. */
+  async summaryFor(id: string): Promise<ResourceSummary | undefined> {
+    const row = (await this.db.select().from(resources).where(and(eq(resources.id, id), isNull(resources.deletedAt))).limit(1))[0];
+    if (!row) return undefined;
+    return toSummary(row, (await this.agentCounts([id])).get(id) ?? 0);
+  }
+
   async summariesForEnvironment(environmentId: string): Promise<ResourceSummary[]> {
     const rows = await this.db.select().from(resources).where(and(eq(resources.originKind, "environment"), eq(resources.originId, environmentId), isNull(resources.deletedAt))).orderBy(asc(resources.createdAt), asc(resources.id));
     const counts = await this.agentCounts(rows.map((r) => r.id));
@@ -97,7 +104,7 @@ export class ResourcesService {
     const row = (await this.db.select().from(resources).where(and(eq(resources.id, id), eq(resources.ownerId, ownerId), isNull(resources.deletedAt))).limit(1))[0];
     if (!row) throw notFound("Resource");
     const grants = await this.db
-      .select({ agentId: agents.id, agentName: agents.name, capabilities: permissionGrants.capabilities, restrictions: permissionGrants.restrictions })
+      .select({ grantId: permissionGrants.id, agentId: agents.id, agentName: agents.name, capabilities: permissionGrants.capabilities, restrictions: permissionGrants.restrictions })
       .from(permissionGrants)
       .innerJoin(agents, eq(agents.id, permissionGrants.agentId))
       .where(and(eq(permissionGrants.resourceId, id), isNull(permissionGrants.revokedAt), isNull(agents.deletedAt)))
@@ -106,7 +113,7 @@ export class ResourcesService {
     return {
       ...toSummary(row, new Set(grants.map((g) => g.agentId)).size),
       config: row.config,
-      agents: grants.map((g) => ({ agent: { id: g.agentId, name: g.agentName }, capabilities: g.capabilities, restrictions: Object.keys(g.restrictions).length > 0 ? g.restrictions : null })),
+      agents: grants.map((g) => ({ grantId: g.grantId, agent: { id: g.agentId, name: g.agentName }, capabilities: g.capabilities, restrictions: Object.keys(g.restrictions).length > 0 ? g.restrictions : null })),
       heldByUser: held !== undefined,
     };
   }

@@ -55,7 +55,8 @@ export class ToolResolutionService {
           g.resource.type === tool.resourceType &&
           (resourceScope === undefined || resourceScope.includes(g.resource.id)) &&
           capability !== null &&
-          g.grant.capabilities.includes(capability),
+          g.grant.capabilities.includes(capability) &&
+          g.resource.capabilities.includes(capability),
       );
       return ok ? { tool, usable: true, reason: null } : { tool, usable: false, reason: `no permission grant for ${capability ?? tool.key}` };
     });

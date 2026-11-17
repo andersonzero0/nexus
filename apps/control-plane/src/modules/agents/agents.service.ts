@@ -248,6 +248,10 @@ export class AgentsService {
     const warnings: string[] = [];
     for (const r of resolved) if (!r.usable && r.tool.kind !== "global") warnings.push(`${r.tool.key}: ${r.reason ?? "not usable"}`);
     if (agent.status === "misconfigured") for (const reason of agent.statusReasons) warnings.push(`agent: ${reason}`);
+    for (const { grant, resource } of grantRows) {
+      if (resource.status !== "available") warnings.push(`${resource.name}: ${resource.status}; calls on it are held until it is available again`);
+      for (const c of grant.capabilities) if (!resource.capabilities.includes(c)) warnings.push(`${resource.name}: granted ${c}, but the resource no longer exposes it`);
+    }
     return {
       tools: resolved.map((r) => ({ key: r.tool.key, kind: r.tool.kind as "global" | "resource" | "mcp", usable: r.usable, reason: r.reason })),
       resources: grantRows.map(({ grant, resource }) => ({

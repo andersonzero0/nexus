@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startHarness, type Harness } from "../../apps/control-plane/test/helpers/app-harness.js";
 import { claimAndStartStep, createAgent, loggedInClient, scriptedProvider, submit } from "../../apps/control-plane/test/helpers/scenario.js";
 import { InternalApiServer } from "../../apps/control-plane/src/modules/internal-api/internal-api.server.js";
+import { assertInternalRoutesAllowed, internalRouteViolations } from "../../apps/control-plane/src/modules/internal-api/allowlist.js";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { INTERNAL_SOCKET_RELATIVE } from "@nexus/contracts";
@@ -25,6 +26,14 @@ describe("internal API route allowlist (FR-037, Principle III)", () => {
     const forbidden = /grant|approval|polic|agent(?!-)|credential|provider|environment|resource|secret|setting|audit/i;
     const paths = h.app.get(InternalApiServer).routeIds().map((r) => r.split(" ")[1] ?? "");
     for (const p of paths) expect(p, p).not.toMatch(forbidden);
+  });
+
+  it("the allowlist guard (T175) passes the live table and rejects any route that touches grants, resources or config", () => {
+    const live = h.app.get(InternalApiServer).routes.map((r) => ({ id: r.def.id, path: r.def.path }));
+    expect(() => { assertInternalRoutesAllowed(live); }).not.toThrow();
+    for (const bad of ["/executions/:id/grants", "/agents/:id", "/resources", "/approval-policies", "/executions/:id/credentials", "/environments/:id", "/settings", "/executions/:id/permissions"]) {
+      expect(internalRouteViolations([...live, { id: `GET ${bad}`, path: bad }]).length, bad).toBeGreaterThan(0);
+    }
   });
 
   it("answers 404 for every public/config route name on the internal socket, even with a valid execution token", async () => {

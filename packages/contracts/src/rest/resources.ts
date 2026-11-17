@@ -24,7 +24,7 @@ export type ResourceSummary = z.infer<typeof ResourceSummarySchema>;
 
 export const ResourceDetailSchema = ResourceSummarySchema.extend({
   config: z.record(z.string(), z.unknown()),
-  agents: z.array(z.object({ agent: z.object({ id: z.uuid(), name: z.string() }), capabilities: z.array(z.string()), restrictions: z.record(z.string(), z.unknown()).nullable() })),
+  agents: z.array(z.object({ grantId: z.uuid(), agent: z.object({ id: z.uuid(), name: z.string() }), capabilities: z.array(z.string()), restrictions: z.record(z.string(), z.unknown()).nullable() })),
   heldByUser: z.boolean(),
 });
 export type ResourceDetail = z.infer<typeof ResourceDetailSchema>;

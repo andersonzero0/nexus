@@ -1,13 +1,22 @@
 import { z } from "zod";
 import { ToolResultContentSchema } from "./claim.js";
 
+/** Postgres `text` and `jsonb` cannot hold U+0000: such a request is malformed, never a denial to record. */
+const noNul = (s: string): boolean => !s.includes("\u0000");
+const jsonHasNul = (v: unknown): boolean => {
+  if (typeof v === "string") return !noNul(v);
+  if (Array.isArray(v)) return v.some(jsonHasNul);
+  if (v !== null && typeof v === "object") return Object.entries(v).some(([k, x]) => !noNul(k) || jsonHasNul(x));
+  return false;
+};
+
 export const ToolCallRequestSchema = z.object({
   /** `${executionId}:${toolCallId}` */
-  idempotencyKey: z.string().min(3).max(300),
+  idempotencyKey: z.string().min(3).max(300).refine(noNul, "must not contain NUL"),
   stepId: z.uuid(),
-  toolCallId: z.string().min(1).max(200),
-  toolKey: z.string().min(1).max(200),
-  input: z.unknown(),
+  toolCallId: z.string().min(1).max(200).refine(noNul, "must not contain NUL"),
+  toolKey: z.string().min(1).max(200).refine(noNul, "must not contain NUL"),
+  input: z.unknown().refine((v) => !jsonHasNul(v), "input must not contain NUL characters"),
 });
 export type ToolCallRequest = z.infer<typeof ToolCallRequestSchema>;
 

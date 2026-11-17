@@ -12,6 +12,7 @@ import { RUNTIME_SERVICE_TOKEN } from "../../infra/runtime-token.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { LifecycleService } from "../executions/lifecycle.service.js";
 import { GatewayService } from "../gateway/gateway.service.js";
+import { assertInternalRoutesAllowed } from "./allowlist.js";
 import { buildInternalRoutes, type InternalRouteDef } from "./routes.js";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -51,7 +52,9 @@ export class InternalApiServer implements OnApplicationBootstrap, OnApplicationS
     @Inject(GatewayService) gateway: GatewayService,
     @Inject(RedactionService) private readonly redaction: RedactionService,
   ) {
-    this.routes = buildInternalRoutes(lifecycle, gateway).map(compile);
+    const defs = buildInternalRoutes(lifecycle, gateway);
+    assertInternalRoutesAllowed(defs);
+    this.routes = defs.map(compile);
     this.socketPath = join(config.dataDir, INTERNAL_SOCKET_RELATIVE);
   }
 

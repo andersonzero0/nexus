@@ -1,0 +1,10 @@
+{
+  "name": "permissions-probe",
+  "turns": [
+    { "text": "Looking at the desktop.", "toolCalls": [ { "name": "desktop.screenshot", "input": {} } ] },
+    { "text": "Waiting while the user changes what I may do.", "toolCalls": [ { "name": "desktop.screenshot", "input": {} } ], "delayMs": 25000 },
+    { "text": "Trying to click.", "toolCalls": [ { "name": "desktop.mouse", "input": { "action": "click", "x": 320, "y": 240 } } ] },
+    { "text": "Checking the screen once more.", "toolCalls": [ { "name": "desktop.screenshot", "input": {} } ] },
+    { "text": "Done: I did what I was allowed to do.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

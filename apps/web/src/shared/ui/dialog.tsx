@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /** Accessible modal built on the native <dialog>: focus trap, Esc to close, labelled by its title. */
-export function Dialog({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ open, title, onClose, children, wide = false }: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId(); // unique per dialog: a grant dialog can open on top of an access dialog
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -12,13 +13,13 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
   return (
     <dialog
       ref={ref}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-full max-w-lg rounded-[var(--nx-radius-md)] border border-separator bg-background p-6 text-foreground backdrop:bg-black/40"
+      className={`m-auto w-full ${wide ? "max-w-2xl" : "max-w-lg"} rounded-[var(--nx-radius-md)] border border-separator bg-background p-6 text-foreground backdrop:bg-black/40`}
     >
       {open ? (
         <>
-          <h2 id="dialog-title" className="mb-4 text-lg font-semibold">
+          <h2 id={titleId} className="mb-4 text-lg font-semibold">
             {title}
           </h2>
           {children}

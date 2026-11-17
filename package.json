@@ -28,6 +28,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@nexus/contracts": "workspace:*",
+    "@nexus/testkit": "workspace:*",
     "@playwright/test": "^1.65.1",
     "@types/node": "^24.0.0",
     "dependency-cruiser": "^18.0.0",

@@ -200,11 +200,15 @@ export class GatewayService {
       });
       await this.setActivity(ctx, exec, "requesting_tool");
 
+      let targetResourceId: string | null = null;
       const deny = async (reason: string, code: string): Promise<Prepared> => {
         await ctx.tx.update(toolInvocations).set({ status: "denied", decision: "denied", decisionReason: reason, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
-        await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, payload: { reason, code } });
+        await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, ...(targetResourceId ? { resourceId: targetResourceId } : {}), payload: { reason, code } });
         await this.audit.record(
-          { actorKind: "agent", actorId: exec.agentId, action: "operation.denied", targetKind: "tool", targetId: tool?.id ?? null, executionId: exec.id, outcome: "denied", details: { toolKey: req.toolKey, reason, code } },
+          {
+            actorKind: "agent", actorId: exec.agentId, action: "operation.denied", targetKind: "tool", targetId: tool?.id ?? null, executionId: exec.id, outcome: "denied",
+            details: { toolKey: req.toolKey, reason, code, ...(tool?.capabilityKey ? { capabilityKey: tool.capabilityKey } : {}), ...(targetResourceId ? { resourceId: targetResourceId } : {}), params },
+          },
           ctx.tx,
         );
         return { response: { status: "denied", invocationId, reason } };
@@ -237,11 +241,12 @@ export class GatewayService {
         const resolved = await this.resolveResource(ctx, exec, tool, input);
         if ("failure" in resolved) return resolved.failure === "ambiguous" ? fail("RESOURCE_AMBIGUOUS", resolved.message) : deny(resolved.message, "RESOURCE_NOT_IN_SCOPE");
         resourceId = resolved.resourceId;
+        targetResourceId = resourceId;
         await ctx.tx.update(toolInvocations).set({ resourceId }).where(eq(toolInvocations.id, invocationId));
       }
 
       // 7. authorize with CURRENT grants/policies (default deny)
-      const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId, input });
+      const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId, input, db: ctx.tx });
       if (decision.kind === "deny") return deny(decision.reason, decision.code);
       if (decision.kind === "hold") {
         await ctx.tx.update(toolInvocations).set({ status: "held", decision: "held", decisionReason: decision.reason }).where(eq(toolInvocations.id, invocationId));
@@ -258,11 +263,34 @@ export class GatewayService {
         .set({ status: "executing", decision: "allowed", startedAt: new Date(), ...(decision.grantId ? { grantId: decision.grantId } : {}) })
         .where(eq(toolInvocations.id, invocationId));
       await ctx.emit(exec.id, { type: "tool.authorized", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, payload: { decision: "allowed", ...(decision.grantId ? { grantId: decision.grantId } : {}) } });
+      await this.auditAllowed(ctx, exec, tool, resourceId, decision.grantId ?? null, params);
       await ctx.emit(exec.id, { type: "tool.executing", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, payload: {} });
       if (resourceId) await ctx.emit(exec.id, { type: "resource.in_use", actor: "platform", resourceId, toolInvocationId: invocationId, payload: { resourceId, resourceType: tool.resourceType ?? "" } });
       await this.setActivity(ctx, exec, "executing");
       return { run: { invocationId, tool, input, resourceId, grantId: decision.grantId ?? null } };
     });
+  }
+
+  /** FR-038: every authorized operation on a resource leaves a persisted, redacted audit record (same transaction). */
+  private async auditAllowed(ctx: TxContext, exec: ExecutionRow, tool: ToolRow, resourceId: string | null, grantId: string | null, params: unknown): Promise<void> {
+    if (tool.kind === "global") return; // global tools touch no resource; their calls are in the execution timeline
+    await this.audit.record(
+      {
+        actorKind: "agent", actorId: exec.agentId, action: "operation.allowed", targetKind: "tool", targetId: tool.id, executionId: exec.id, outcome: "success",
+        details: { toolKey: tool.key, ...(tool.capabilityKey ? { capabilityKey: tool.capabilityKey } : {}), ...(resourceId ? { resourceId } : {}), ...(grantId ? { grantId } : {}), params },
+      },
+      ctx.tx,
+    );
+  }
+
+  private async auditDenied(ctx: TxContext, exec: ExecutionRow, tool: ToolRow, resourceId: string | null, reason: string, code: string, params: unknown): Promise<void> {
+    await this.audit.record(
+      {
+        actorKind: "agent", actorId: exec.agentId, action: "operation.denied", targetKind: "tool", targetId: tool.id, executionId: exec.id, outcome: "denied",
+        details: { toolKey: tool.key, reason, code, ...(tool.capabilityKey ? { capabilityKey: tool.capabilityKey } : {}), ...(resourceId ? { resourceId } : {}), params },
+      },
+      ctx.tx,
+    );
   }
 
   private async setActivity(ctx: TxContext, exec: ExecutionRow, activity: ExecutionRow["activity"]): Promise<void> {
@@ -309,7 +337,10 @@ export class GatewayService {
       const stop = async (status: "failed" | "denied" | "cancelled", code: string, message: string): Promise<{ response: ToolCallResponse }> => {
         await ctx.tx.update(toolInvocations).set({ status: status === "failed" ? "failed" : status === "cancelled" ? "cancelled" : "denied", ...(status === "failed" ? { error: { code, message } } : { decision: "denied", decisionReason: message }), endedAt: new Date() }).where(eq(toolInvocations.id, inv.id));
         if (status === "failed") await ctx.emit(exec.id, { type: "tool.failed", actor: "platform", toolInvocationId: inv.id, payload: { durationMs: 0, error: { code, message } } });
-        if (status === "denied") await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", toolInvocationId: inv.id, payload: { reason: message, code } });
+        if (status === "denied") {
+          await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", toolInvocationId: inv.id, ...(current.resourceId ? { resourceId: current.resourceId } : {}), payload: { reason: message, code } });
+          await this.auditDenied(ctx, exec, tool, current.resourceId, message, code, current.params);
+        }
         return { response: status === "failed" ? { status: "failed", invocationId: inv.id, error: { code, message } } : status === "denied" ? { status: "denied", invocationId: inv.id, reason: message } : { status: "cancelled", invocationId: inv.id } };
       };
       // The same gates as `prepare`, re-run on every replay: nothing about the original decision is trusted.
@@ -324,16 +355,18 @@ export class GatewayService {
       if (!validate(input)) return stop("failed", "INVALID_INPUT", "input does not match the tool schema");
       // A held call may only resume with the input it was first requested with (what was authorized is what runs).
       if (!(await this.sameInput(current, tool, input))) return stop("denied", "INPUT_CHANGED", "the replayed call does not match the original request");
-      const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId: current.resourceId, input });
+      const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId: current.resourceId, input, db: ctx.tx });
       if (decision.kind === "hold") return { response: { status: "held", invocationId: inv.id, reason: decision.reason, retryAfterMs: 1000 } };
       if (decision.kind === "deny") {
         await ctx.tx.update(toolInvocations).set({ status: "denied", decision: "denied", decisionReason: decision.reason, endedAt: new Date() }).where(eq(toolInvocations.id, inv.id));
-        await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", toolInvocationId: inv.id, payload: { reason: decision.reason, code: decision.code } });
+        await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", toolInvocationId: inv.id, ...(current.resourceId ? { resourceId: current.resourceId } : {}), payload: { reason: decision.reason, code: decision.code } });
+        await this.auditDenied(ctx, exec, tool, current.resourceId, decision.reason, decision.code, current.params);
         return { response: { status: "denied", invocationId: inv.id, reason: decision.reason } };
       }
       if (decision.kind === "require_approval") return { response: { status: "denied", invocationId: inv.id, reason: "approval flow is not available" } };
       await ctx.tx.update(toolInvocations).set({ status: "executing", decision: "allowed", startedAt: new Date(), ...(decision.grantId ? { grantId: decision.grantId } : {}) }).where(eq(toolInvocations.id, inv.id));
       await ctx.emit(exec.id, { type: "tool.authorized", actor: "platform", toolInvocationId: inv.id, payload: { decision: "allowed", ...(decision.grantId ? { grantId: decision.grantId } : {}) } });
+      await this.auditAllowed(ctx, exec, tool, current.resourceId, decision.grantId ?? null, current.params);
       await ctx.emit(exec.id, { type: "tool.executing", actor: "platform", toolInvocationId: inv.id, payload: {} });
       if (current.resourceId) await ctx.emit(exec.id, { type: "resource.in_use", actor: "platform", resourceId: current.resourceId, toolInvocationId: inv.id, payload: { resourceId: current.resourceId, resourceType: tool.resourceType ?? "" } });
       await this.setActivity(ctx, exec, "executing");

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AgentAccessSchema, AgentCreateSchema, AgentDisableSchema, AgentPatchSchema, AgentSchema, AgentSummarySchema, ToolSummarySchema } from "./rest/agents.js";
 import { ProblemSchema, pageOf } from "./rest/common.js";
+import { GrantCreateSchema, GrantPatchSchema, GrantSchema } from "./rest/grants.js";
 import { MemoryItemSchema } from "./rest/memory.js";
 import {
   CancelResultSchema,
@@ -60,6 +61,10 @@ export const REST_OPERATIONS: readonly RestOperation[] = [
   { method: "get", path: "/executions/{id}/events", tag: "executions", summary: "Events after a sequence number (backfill)", response: { status: 200, schema: z.array(ExecutionEventSchema) } },
   { method: "get", path: "/executions/{id}/steps", tag: "executions", summary: "Steps", response: { status: 200, schema: z.array(ExecutionStepSchema) } },
   { method: "get", path: "/executions/{id}/tool-invocations", tag: "executions", summary: "Tool invocations", response: { status: 200, schema: z.array(ToolInvocationSchema) } },
+  { method: "get", path: "/grants", tag: "grants", summary: "List grants (agentId, resourceId, toolId, active)", response: { status: 200, schema: z.array(GrantSchema) } },
+  { method: "post", path: "/grants", tag: "grants", summary: "Grant an agent access to a resource or tool (audited)", body: GrantCreateSchema, response: { status: 201, schema: GrantSchema } },
+  { method: "patch", path: "/grants/{id}", tag: "grants", summary: "Change a grant (revoke + new grant; returns the new grant)", body: GrantPatchSchema, response: { status: 200, schema: GrantSchema } },
+  { method: "delete", path: "/grants/{id}", tag: "grants", summary: "Revoke a grant (effective on the next operation)", response: noContent() },
   { method: "post", path: "/executions/{id}/cancel", tag: "executions", summary: "Cancel an execution (idempotent)", response: { status: 202, schema: CancelResultSchema } },
 ];
 

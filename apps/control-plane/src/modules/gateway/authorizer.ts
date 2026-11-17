@@ -1,3 +1,4 @@
+import type { DbOrTx } from "../../infra/db/client.js";
 import type { ExecutionRow } from "../executions/execution-mapper.js";
 import type { ToolRow } from "../agents/tool-resolution.service.js";
 
@@ -11,6 +12,11 @@ export interface AuthorizeInput {
   /** Resolved target resource (resource-bound tools only). */
   readonly resourceId: string | null;
   readonly input: unknown;
+  /**
+   * The gateway's open transaction. Reads MUST go through it: the gateway holds a pooled connection for the whole
+   * `prepare`, so a second connection per call lets a burst of concurrent calls starve the pool and deadlock.
+   */
+  readonly db?: DbOrTx;
 }
 
 export type AuthDecision =
@@ -20,8 +26,8 @@ export type AuthDecision =
   | { readonly kind: "require_approval"; readonly policyId?: string };
 
 /**
- * Port for gateway step 7. Re-evaluated on every call with current grants/policies (FR-035, FR-036). US1 binds
- * `GlobalToolsAuthorizer`; US3 replaces it with the grants-based authorizer without touching the gateway.
+ * Port for gateway step 7. Re-evaluated on every call with current grants/policies (FR-035, FR-036). Production binds
+ * `DomainAuthorizer`; `GlobalToolsAuthorizer` stays as the minimal default-deny implementation for unit tests.
  */
 export interface Authorizer {
   authorize(input: AuthorizeInput): Promise<AuthDecision>;

@@ -229,10 +229,12 @@ describe.skipIf(!desktopImageBuilt)("gateway: resource tools, after-action captu
     await h.sql.query("UPDATE nexus.environments SET status = 'running' WHERE id = $1", [env.id]);
   }, 60_000);
 
-  it("a URL outside the grant is refused by the adapter and the forbidden host is not contacted", async () => {
+  it("a URL outside the grant is denied by authorize() at the gateway and the forbidden host is not contacted", async () => {
+    // The gateway's first gate (domain authorize) refuses it before any adapter runs; the adapter re-enforces the same
+    // restrictions on the real traffic (redirects, subresources), which the direct adapter tests above cover.
     const before = forbiddenHits().length;
     const r = await call("bad1", "browser.navigate", { url: url("forbidden.example", "/hit-gateway") });
-    expect(r.body).toMatchObject({ status: "failed", error: { code: "URL_NOT_ALLOWED" } });
+    expect(r.body).toMatchObject({ status: "denied", reason: "host forbidden.example is not in this grant's allowed hosts" });
     expect(forbiddenHits().length).toBe(before);
   }, 60_000);
 

@@ -1,4 +1,4 @@
-import { AgentSchema, AgentSummarySchema, ExecutionSubmittedSchema, ToolSummarySchema, type AgentCreate, type AgentDisable, type AgentPatch } from "@nexus/contracts";
+import { AgentAccessSchema, AgentSchema, AgentSummarySchema, ExecutionSubmittedSchema, ToolSummarySchema, type AgentCreate, type AgentDisable, type AgentPatch } from "@nexus/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
@@ -13,6 +13,12 @@ export function useAgents() {
 export function useAgent(id: string | null) {
   const api = useApi();
   return useQuery({ queryKey: [...AGENTS_KEY, id], enabled: !!id, queryFn: () => api.get(`/agents/${id ?? ""}`, { schema: AgentSchema }) });
+}
+
+/** What one agent can reach: tools, authorized resources, granted capabilities and warnings (FR-006). */
+export function useAgentAccess(id: string | null) {
+  const api = useApi();
+  return useQuery({ queryKey: [...AGENTS_KEY, id, "access"], enabled: !!id, queryFn: () => api.get(`/agents/${id ?? ""}/access`, { schema: AgentAccessSchema }) });
 }
 
 export function useTools() {

@@ -7,6 +7,8 @@ import { ErrorState, PageLayout, QueryState } from "../../shared/ui/states";
 import { RunTaskDialog } from "../executions/run-task-dialog";
 import { AgentForm } from "./agent-form";
 import { MemoryPanel } from "./memory/memory-panel";
+import { GrantDialog, type EditableGrant } from "../permissions/grant-dialog";
+import { AccessView } from "./access-view";
 import { useAgent, useAgents, useDeleteAgent, useDisableAgent, useEnableAgent } from "./api";
 
 const TONE = { enabled: "success", disabled: "neutral", misconfigured: "warning" } as const;
@@ -68,6 +70,8 @@ export function AgentsPage() {
   const [running, setRunning] = useState<AgentSummary | null>(null);
   const [disabling, setDisabling] = useState<AgentSummary | null>(null);
   const [deleting, setDeleting] = useState<AgentSummary | null>(null);
+  const [accessFor, setAccessFor] = useState<AgentSummary | null>(null);
+  const [grant, setGrant] = useState<{ existing?: EditableGrant } | null>(null);
   return (
     <PageLayout title="Agents" description="Configure what each agent can do, then give it a task." actions={<Button onPress={() => { setCreating(true); }}>Create agent</Button>}>
       <QueryState
@@ -89,6 +93,7 @@ export function AgentsPage() {
                   <Chip tone={TONE[a.status]}>{a.status}</Chip>
                   <Button size="sm" isDisabled={a.status !== "enabled"} onPress={() => { setRunning(a); }}>Run task</Button>
                   <Button size="sm" variant="secondary" onPress={() => { setEditing(a.id); }}>Edit</Button>
+                  <Button size="sm" variant="secondary" onPress={() => { setAccessFor(a); }}>Access</Button>
                   {a.enabled ? (
                     <Button size="sm" variant="secondary" onPress={() => { setDisabling(a); }}>Disable</Button>
                   ) : (
@@ -104,6 +109,11 @@ export function AgentsPage() {
       {enable.isError ? <ErrorState error={enable.error} title="Could not enable agent" /> : null}
       <EditDialog agentId={editing} creating={creating} onClose={() => { setEditing(null); setCreating(false); }} />
       <RunTaskDialog agent={running} onClose={() => { setRunning(null); }} onSubmitted={(executionId) => { setRunning(null); void navigate({ to: "/executions/$executionId", params: { executionId } }); }} />
+      <Dialog open={!!accessFor} wide title={`What “${accessFor?.name ?? ""}” can access`} onClose={() => { setAccessFor(null); setGrant(null); }}>
+        {accessFor ? <AccessView agentId={accessFor.id} onGrant={() => { setGrant({}); }} onEdit={(existing) => { setGrant({ existing }); }} /> : null}
+        <div className="mt-4 flex justify-end"><Button variant="secondary" onPress={() => { setAccessFor(null); setGrant(null); }}>Close</Button></div>
+      </Dialog>
+      <GrantDialog open={grant !== null && accessFor !== null} agentId={accessFor?.id ?? ""} {...(grant?.existing ? { existing: grant.existing } : {})} onClose={() => { setGrant(null); }} />
       <DisableDialog agent={disabling} onClose={() => { setDisabling(null); }} />
       <DeleteDialog agent={deleting} onClose={() => { setDeleting(null); }} />
     </PageLayout>

@@ -1,6 +1,8 @@
 import type { Activity, ExecutionEvent } from "@nexus/contracts";
 import { useEffect, useRef } from "react";
 import { isHighlighted, isSelectableEvent, type Selection } from "../monitor/correlation";
+import { describeGrantRevoked, describeToolDenied, type AccessEntryKind } from "../monitor/timeline-entries/access";
+import { Chip } from "../../shared/ui/dialog";
 
 export const ACTIVITY_LABEL: Record<Activity, string> = {
   idle: "Idle",
@@ -14,7 +16,7 @@ export const ACTIVITY_LABEL: Record<Activity, string> = {
 };
 
 /** One-line human summary per event type. Tool request and tool outcome are separate entries (never merged). */
-export function describeEvent(e: ExecutionEvent): { title: string; detail?: string; tone: "neutral" | "success" | "danger" | "warning" } | null {
+export function describeEvent(e: ExecutionEvent): { title: string; detail?: string; tone: "neutral" | "success" | "danger" | "warning"; kind?: AccessEntryKind } | null {
   switch (e.type) {
     case "execution.state_changed": return { title: `State: ${e.payload.to.replaceAll("_", " ")}`, ...(e.payload.reason ? { detail: e.payload.reason } : {}), tone: e.payload.to === "failed" ? "danger" : e.payload.to === "completed" ? "success" : "neutral" };
     case "execution.queued_waiting": return { title: `Waiting for ${e.payload.resourceName}`, tone: "warning" };
@@ -25,7 +27,8 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
     case "model.refused": return { title: "Model refused", tone: "warning" };
     case "agent.message": return { title: "Agent", detail: e.payload.text, tone: "neutral" };
     case "tool.requested": return { title: `Requested tool ${e.payload.toolKey}`, detail: JSON.stringify(e.payload.paramsMasked), tone: "neutral" };
-    case "tool.denied": return { title: "Tool denied", detail: e.payload.reason, tone: "danger" };
+    case "tool.denied": return describeToolDenied(e);
+    case "grant.revoked": return describeGrantRevoked(e);
     case "tool.executing": return { title: "Tool executing", tone: "neutral" };
     case "tool.succeeded": return { title: "Tool succeeded", detail: e.payload.resultSummary, tone: "success" };
     case "tool.failed": return { title: "Tool failed", detail: e.payload.error.message, tone: "danger" };
@@ -66,6 +69,7 @@ export function Timeline({ events, selectable }: { events: readonly ExecutionEve
         const body = (
           <>
             <div className="flex flex-wrap items-baseline gap-2">
+              {d.kind ? <Chip tone={d.kind === "denied" ? "danger" : "warning"}>{d.kind === "denied" ? "Denied" : "Revoked"}</Chip> : null}
               <span className="font-medium">{d.title}</span>
               <time className="text-xs text-muted" dateTime={e.at}>{new Date(e.at).toLocaleTimeString()}</time>
             </div>
@@ -73,7 +77,7 @@ export function Timeline({ events, selectable }: { events: readonly ExecutionEve
           </>
         );
         return (
-          <li key={e.seq} data-seq={e.seq} data-type={e.type} data-highlighted={highlighted ? "true" : undefined} className={`border-l-4 pl-3 ${TONE_CLS[d.tone]} ${highlighted ? "bg-default" : ""}`}>
+          <li key={e.seq} data-seq={e.seq} data-type={e.type} data-kind={d.kind} data-highlighted={highlighted ? "true" : undefined} className={`border-l-4 pl-3 ${TONE_CLS[d.tone]} ${highlighted ? "bg-default" : ""}`}>
             {selectable && isSelectableEvent(e) ? (
               <button type="button" aria-pressed={highlighted} onClick={() => { selectable.onSelect(e); }} className="block w-full cursor-pointer text-left">
                 {body}
