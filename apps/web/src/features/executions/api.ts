@@ -6,6 +6,7 @@ import { useApi } from "../../app/providers";
 export const executionKeys = {
   all: ["executions"] as const,
   list: ["executions", "list"] as const,
+  history: ["executions", "history"] as const,
   detail: (id: string) => ["executions", "detail", id] as const,
   events: (id: string) => ["executions", "events", id] as const,
 };

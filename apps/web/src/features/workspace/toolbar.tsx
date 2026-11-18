@@ -1,12 +1,12 @@
 import { Button } from "@heroui/react";
 import { Link } from "@tanstack/react-router";
-import { ExecutionsIcon, FitIcon, KeyboardIcon, ListIcon, NoteIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon, TidyIcon } from "../../shared/ui/icons";
+import { AuditIcon, DashboardIcon, ExecutionsIcon, FitIcon, KeyboardIcon, ListIcon, NoteIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon, TidyIcon } from "../../shared/ui/icons";
 
-/** Route of the audit trail (feature 001 delivers it). The entry stays hidden until a route exists (FR-048). */
-export const AUDIT_TRAIL_ROUTE: string | null = null;
+/** Route of the audit trail (delivered by feature 001 US6). */
+export const AUDIT_TRAIL_ROUTE = "/audit";
 
 /** Canvas tools (spec FR-010/012): create, search, fit, tidy, models, and one-action links to settings and execution history. */
-export function CanvasToolbar({ onCreate, onSearch, onFit, onTidy, onModels, onOutline, outlineOpen, onHelp, annotationsHidden, onToggleAnnotations, disabled = false }: { annotationsHidden: boolean; onToggleAnnotations: () => void; onCreate: () => void; onSearch: () => void; onFit: () => void; onTidy: () => void; onModels: () => void; onOutline: () => void; outlineOpen: boolean; onHelp: () => void; disabled?: boolean }) {
+export function CanvasToolbar({ onCreate, onSearch, onFit, onTidy, onModels, onOverview, onOutline, outlineOpen, onHelp, annotationsHidden, onToggleAnnotations, disabled = false }: { annotationsHidden: boolean; onToggleAnnotations: () => void; onCreate: () => void; onSearch: () => void; onFit: () => void; onTidy: () => void; onModels: () => void; onOverview: () => void; onOutline: () => void; outlineOpen: boolean; onHelp: () => void; disabled?: boolean }) {
   return (
     <div role="toolbar" aria-label="Canvas tools" data-testid="canvas-toolbar" className="nx-card flex flex-wrap items-center gap-1 p-1" style={{ zIndex: "var(--nx-z-panel)" }}>
       <Button size="sm" variant="primary" onPress={onCreate} isDisabled={disabled}>
@@ -25,6 +25,10 @@ export function CanvasToolbar({ onCreate, onSearch, onFit, onTidy, onModels, onO
       <Button size="sm" variant="ghost" onPress={onTidy}>
         <TidyIcon size="sm" />
         Tidy up
+      </Button>
+      <Button size="sm" variant="ghost" onPress={onOverview}>
+        <DashboardIcon size="sm" />
+        Overview
       </Button>
       <Button size="sm" variant="ghost" onPress={onModels}>
         <PlugIcon size="sm" />
@@ -50,11 +54,10 @@ export function CanvasToolbar({ onCreate, onSearch, onFit, onTidy, onModels, onO
         <SettingsIcon size="sm" />
         Settings
       </Link>
-      {AUDIT_TRAIL_ROUTE ? (
-        <a href={AUDIT_TRAIL_ROUTE} className="nx-toolbar-link">
-          Audit trail
-        </a>
-      ) : null}
+      <Link to={AUDIT_TRAIL_ROUTE} className="nx-toolbar-link">
+        <AuditIcon size="sm" />
+        Audit trail
+      </Link>
     </div>
   );
 }

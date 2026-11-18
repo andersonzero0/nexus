@@ -140,3 +140,23 @@ export type CancelResult = z.infer<typeof CancelResultSchema>;
 /** `POST /executions/:id/pause|resume` (202): `pauseRequested` while the pause waits for the next step boundary. */
 export const PauseResultSchema = z.object({ state: ExecutionStateSchema, pauseRequested: z.boolean() });
 export type PauseResult = z.infer<typeof PauseResultSchema>;
+
+/** `GET /executions/:id/tool-invocations/:invId/output`: the full bounded output (redacted), not the 32 KB model view. */
+export const ToolOutputSchema = z.object({
+  invocationId: z.uuid(),
+  text: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+  /** True when the model only saw a shortened version of this output. */
+  truncatedForModel: z.boolean(),
+});
+export type ToolOutput = z.infer<typeof ToolOutputSchema>;
+
+/** `GET /executions/:id/steps/:stepId/model-capture` (FR-054): the redacted request/response of one model call. */
+export const ModelCaptureSchema = z.object({
+  stepId: z.uuid(),
+  request: z.unknown(),
+  response: z.unknown(),
+  usage: UsageSchema,
+  estCostUsd: z.number().nonnegative().nullable(),
+});
+export type ModelCapture = z.infer<typeof ModelCaptureSchema>;

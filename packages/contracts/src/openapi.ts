@@ -12,8 +12,12 @@ import {
   ExecutionSubmitSchema,
   ExecutionSubmittedSchema,
   ExecutionSummarySchema,
+  ModelCaptureSchema,
   ToolInvocationSchema,
+  ToolOutputSchema,
 } from "./rest/executions.js";
+import { AuditRecordSchema } from "./rest/audit.js";
+import { DashboardSchema } from "./rest/dashboard.js";
 import {
   ModelCatalogEntrySchema,
   PricingPatchSchema,
@@ -63,6 +67,11 @@ export const REST_OPERATIONS: readonly RestOperation[] = [
   { method: "get", path: "/executions/{id}/events", tag: "executions", summary: "Events after a sequence number (backfill)", response: { status: 200, schema: z.array(ExecutionEventSchema) } },
   { method: "get", path: "/executions/{id}/steps", tag: "executions", summary: "Steps", response: { status: 200, schema: z.array(ExecutionStepSchema) } },
   { method: "get", path: "/executions/{id}/tool-invocations", tag: "executions", summary: "Tool invocations", response: { status: 200, schema: z.array(ToolInvocationSchema) } },
+  { method: "get", path: "/executions/{id}/tool-invocations/{invId}/output", tag: "executions", summary: "Full bounded output of one tool call (redacted)", response: { status: 200, schema: ToolOutputSchema } },
+  { method: "get", path: "/executions/{id}/steps/{stepId}/model-capture", tag: "executions", summary: "Redacted request/response of one model call (404 when disabled or expired)", response: { status: 200, schema: ModelCaptureSchema } },
+  { method: "delete", path: "/executions/{id}", tag: "executions", summary: "Delete a finished execution's history (audit records are kept; 409 while it is running)", response: noContent() },
+  { method: "get", path: "/dashboard", tag: "dashboard", summary: "Platform state at a glance: agents, executions, environments, resources, approvals, events, metrics", response: { status: 200, schema: DashboardSchema } },
+  { method: "get", path: "/audit-records", tag: "audit", summary: "Audit records (action, from, to; cursor pagination)", response: { status: 200, schema: pageOf(AuditRecordSchema) } },
   { method: "get", path: "/grants", tag: "grants", summary: "List grants (agentId, resourceId, toolId, active)", response: { status: 200, schema: z.array(GrantSchema) } },
   { method: "post", path: "/grants", tag: "grants", summary: "Grant an agent access to a resource or tool (audited)", body: GrantCreateSchema, response: { status: 201, schema: GrantSchema } },
   { method: "patch", path: "/grants/{id}", tag: "grants", summary: "Change a grant (revoke + new grant; returns the new grant)", body: GrantPatchSchema, response: { status: 200, schema: GrantSchema } },

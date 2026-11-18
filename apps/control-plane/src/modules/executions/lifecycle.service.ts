@@ -145,7 +145,11 @@ export class LifecycleService {
       ctx.afterCommit(() => { this.approvalDecided?.(a.id); });
     }
     await ctx.tx.update(executionSteps).set({ status: row.state === "completed" ? "completed" : "cancelled", endedAt: new Date() }).where(and(eq(executionSteps.executionId, row.id), eq(executionSteps.status, "running")));
-    this.providers.releaseExecutionSecrets(row.id);
+    // Released only AFTER commit: events still to be written in this transaction (`execution.error`, `execution.result`)
+    // must be redacted with the provider key, which is unregistered the moment it is released (SC-011).
+    ctx.afterCommit(() => {
+      this.providers.releaseExecutionSecrets(row.id);
+    });
     // Exclusive leases are held through approval/pause and released only here, on any terminal state (data-model).
     const freed = await this.leases.release(ctx, row.id);
     if (freed.length > 0) {

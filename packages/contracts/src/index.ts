@@ -14,6 +14,8 @@ export * from "./rest/grants.js";
 export * from "./rest/approvals.js";
 export * from "./rest/streams.js";
 export * from "./rest/captures.js";
+export * from "./rest/audit.js";
+export * from "./rest/dashboard.js";
 export * from "./environments/manifest.js";
 export * from "./environments/rest.js";
 export * from "./environments/runtime-api.js";

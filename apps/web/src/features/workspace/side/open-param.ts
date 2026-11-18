@@ -1,13 +1,14 @@
 import { z } from "zod";
 
 /** The `open` search param of `/` (data-model §2.5c): which side panel is open. Anything else is "no panel". */
-const OpenSchema = z.string().regex(/^(?:(?:env|agent|res):[0-9a-f-]{36}|models)$/);
+const OpenSchema = z.string().regex(/^(?:(?:env|agent|res):[0-9a-f-]{36}|models|overview)$/);
 
 export type OpenTarget =
   | { readonly kind: "environment"; readonly id: string }
   | { readonly kind: "agent"; readonly id: string }
   | { readonly kind: "resource"; readonly id: string }
-  | { readonly kind: "models" };
+  | { readonly kind: "models" }
+  | { readonly kind: "overview" };
 
 /** Validates a raw search value; invalid or unknown ⇒ `undefined` (never thrown). */
 export function parseOpen(value: unknown): string | undefined {
@@ -18,6 +19,7 @@ export function parseOpen(value: unknown): string | undefined {
 export function toTarget(open: string | undefined): OpenTarget | null {
   if (!open || !parseOpen(open)) return null;
   if (open === "models") return { kind: "models" };
+  if (open === "overview") return { kind: "overview" };
   const [prefix, id = ""] = open.split(":");
   if (prefix === "env") return { kind: "environment", id };
   if (prefix === "agent") return { kind: "agent", id };
@@ -25,9 +27,9 @@ export function toTarget(open: string | undefined): OpenTarget | null {
 }
 
 export function fromTarget(target: OpenTarget): string {
-  if (target.kind === "models") return "models";
+  if (target.kind === "models" || target.kind === "overview") return target.kind;
   return `${target.kind === "environment" ? "env" : target.kind === "agent" ? "agent" : "res"}:${target.id}`;
 }
 
 /** The block (`env:<id>` …) that a panel belongs to, where focus returns when it closes. */
-export const blockKeyOf = (target: OpenTarget): string | null => (target.kind === "models" ? null : fromTarget(target));
+export const blockKeyOf = (target: OpenTarget): string | null => (target.kind === "models" || target.kind === "overview" ? null : fromTarget(target));

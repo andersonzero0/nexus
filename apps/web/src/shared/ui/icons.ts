@@ -8,6 +8,7 @@
 import { createElement, type ComponentType, type CSSProperties, type SVGAttributes } from "react";
 import {
   Activity as LActivity,
+  ScrollText as LScrollText,
   ArrowLeft as LArrowLeft,
   ArrowRight as LArrowRight,
   Ban as LBan,
@@ -137,7 +138,9 @@ export const ChevronLeftIcon = wrap(LChevronLeft, "ChevronLeftIcon");
 export const ChevronRightIcon = wrap(LChevronRight, "ChevronRightIcon");
 // navigation
 export const HomeIcon = wrap(LLayoutDashboard, "HomeIcon");
+export const DashboardIcon = wrap(LLayoutDashboard, "DashboardIcon");
 export const ExecutionsIcon = wrap(LActivity, "ExecutionsIcon");
+export const AuditIcon = wrap(LScrollText, "AuditIcon");
 export const ProvidersIcon = wrap(LSparkles, "ProvidersIcon");
 export const ExternalLinkIcon = wrap(LExternalLink, "ExternalLinkIcon");
 

@@ -29,6 +29,7 @@ import { CapturesModule } from "./modules/captures/captures.module.js";
 import { ResourcesModule } from "./modules/resources/resources.module.js";
 import { ApprovalsModule } from "./modules/approvals/approvals.module.js";
 import { PermissionsModule } from "./modules/permissions/permissions.module.js";
+import { DashboardModule } from "./modules/dashboard/dashboard.module.js";
 import { ToolsModule } from "./modules/tools/tools.module.js";
 import type { Pool } from "pg";
 
@@ -91,6 +92,7 @@ export class AppModule {
         ControlModule,
         ManualResourcesModule,
         ExecutionsModule,
+        DashboardModule,
         GatewayModule,
         InternalApiModule,
         OpenApiModule,

@@ -5,6 +5,7 @@ import { MoonIcon, SunIcon, ThemeIcon, type NexusIcon } from "../../shared/ui/ic
 import { BackToWorkspace } from "../../shared/ui/back-to-workspace";
 import { usePersonality } from "../../shared/personality/provider";
 import { PageLayout } from "../../shared/ui/states";
+import { Preferences } from "./preferences";
 
 const OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string; Icon: NexusIcon; hint: string }> = [
   { value: "system", label: "System", Icon: ThemeIcon, hint: "Follow this device" },
@@ -51,7 +52,7 @@ export function PersonalityControl() {
 
 export function SettingsPage() {
   return (
-    <PageLayout title="Settings" description="Appearance and local preferences." actions={<BackToWorkspace />}>
+    <PageLayout title="Settings" description="Appearance, live view, waiting limits and data retention." actions={<BackToWorkspace />}>
       <section aria-labelledby="appearance-heading" className="nx-card flex max-w-xl flex-col gap-3 p-4">
         <h2 id="appearance-heading" className="text-[length:var(--nx-text-lg)]">
           Appearance
@@ -59,6 +60,12 @@ export function SettingsPage() {
         <p className="text-sm text-[var(--nx-ink-2)]">NEXUS follows your device by default. Your choice is remembered in this browser.</p>
         <ThemeControl />
         <PersonalityControl />
+      </section>
+      <section aria-labelledby="platform-heading" className="nx-card mt-4 flex max-w-xl flex-col gap-3 p-4">
+        <h2 id="platform-heading" className="text-[length:var(--nx-text-lg)]">
+          Platform
+        </h2>
+        <Preferences />
       </section>
     </PageLayout>
   );

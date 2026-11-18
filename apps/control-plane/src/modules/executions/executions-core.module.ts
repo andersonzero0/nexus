@@ -8,11 +8,12 @@ import { EventWriterService } from "./event-writer.service.js";
 import { InFlightOperations } from "./in-flight.registry.js";
 import { PauseService } from "./pause.service.js";
 import { LifecycleService } from "./lifecycle.service.js";
+import { RecoveryService } from "./recovery.service.js";
 
 /** State, events, cancellation and dispatch: used by the public executions API, the gateway and the internal API. */
 @Module({
   imports: [AgentsCoreModule, ProvidersModule],
-  providers: [EventWriterService, LifecycleService, CancelService, PauseService, DispatcherService, LeasesService, InFlightOperations],
-  exports: [EventWriterService, LifecycleService, CancelService, PauseService, DispatcherService, LeasesService, InFlightOperations],
+  providers: [EventWriterService, LifecycleService, CancelService, PauseService, DispatcherService, LeasesService, InFlightOperations, RecoveryService],
+  exports: [EventWriterService, LifecycleService, CancelService, PauseService, DispatcherService, LeasesService, InFlightOperations, RecoveryService],
 })
 export class ExecutionsCoreModule {}

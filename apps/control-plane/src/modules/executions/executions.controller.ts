@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from "@nestjs/common";
 import {
   EventsQuerySchema,
   ExecutionListQuerySchema,
@@ -12,7 +12,9 @@ import {
   type ExecutionSubmit,
   type ExecutionSubmitted,
   type ExecutionSummary,
+  type ModelCapture,
   type Page,
+  type ToolOutput,
   type ToolInvocation,
 } from "@nexus/contracts";
 import { z } from "zod";
@@ -20,6 +22,7 @@ import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import type { AuthedRequest } from "../auth/session.guard.js";
 import type { WireEvent } from "../realtime/event-source.js";
 import { CancelService } from "./cancel.service.js";
+import { DeleteExecutionService } from "./delete.service.js";
 import { PauseService } from "./pause.service.js";
 import { ExecutionsQueryService } from "./executions-query.service.js";
 import { ExecutionsService } from "./executions.service.js";
@@ -34,6 +37,7 @@ export class ExecutionsController {
     @Inject(ExecutionsQueryService) private readonly queries: ExecutionsQueryService,
     @Inject(CancelService) private readonly cancelService: CancelService,
     @Inject(PauseService) private readonly pauseService: PauseService,
+    @Inject(DeleteExecutionService) private readonly deleter: DeleteExecutionService,
   ) {}
 
   @Post("agents/:id/executions")
@@ -65,6 +69,22 @@ export class ExecutionsController {
   @Get("executions/:id/tool-invocations")
   toolInvocations(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string): Promise<ToolInvocation[]> {
     return this.queries.toolInvocations(owner(req), id);
+  }
+
+  @Get("executions/:id/tool-invocations/:invId/output")
+  toolOutput(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string, @Param("invId", IdPipe) invId: string): Promise<ToolOutput> {
+    return this.queries.toolOutput(owner(req), id, invId);
+  }
+
+  @Get("executions/:id/steps/:stepId/model-capture")
+  modelCapture(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string, @Param("stepId", IdPipe) stepId: string): Promise<ModelCapture> {
+    return this.queries.modelCapture(owner(req), id, stepId);
+  }
+
+  @Delete("executions/:id")
+  @HttpCode(204)
+  async remove(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string): Promise<void> {
+    await this.deleter.deleteByUser(owner(req), id);
   }
 
   @Post("executions/:id/cancel")

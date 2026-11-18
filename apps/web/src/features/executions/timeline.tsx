@@ -39,7 +39,7 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
     case "resource.unavailable": return { title: "Resource became unavailable", detail: `${e.payload.reason}. This task keeps going: its next action on the resource waits until it is back, or is refused if it is gone.`, tone: "danger" };
     case "resource.control_taken": return { title: "You took control", detail: "Agent actions on this desktop are on hold.", tone: "warning" };
     case "resource.control_returned": return { title: "Control handed back to the agent", tone: "success" };
-    case "tool.outcome_unknown": return { title: "Tool outcome unknown", tone: "warning" };
+    case "tool.outcome_unknown": return { title: "Tool outcome unknown", detail: e.payload.safeToRetry ? "The platform stopped while this ran. It is safe to repeat, but it was not run again automatically." : "The platform stopped while this ran. It was NOT run again: repeating it could repeat a side effect, so check the result first.", tone: "warning" };
     case "limit.reached": return { title: `Limit reached: ${e.payload.limit.replace("_", " ")}`, tone: "warning" };
     case "execution.result": return { title: "Result", detail: e.payload.result, tone: "success" };
     case "execution.error": return { title: `Error ${e.payload.code}`, detail: e.payload.message, tone: "danger" };

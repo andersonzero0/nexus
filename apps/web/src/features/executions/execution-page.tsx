@@ -1,10 +1,11 @@
 import { Button } from "@heroui/react";
 import type { ExecutionState } from "@nexus/contracts";
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { BackToWorkspace } from "../../shared/ui/back-to-workspace";
-import { ErrorState, LoadingState, PageLayout, QueryState } from "../../shared/ui/states";
-import { useCancelExecution, useExecution, useExecutionEvents, useExecutions } from "./api";
-import { useExecutionLive, useExecutionsListLive } from "./live-cache";
+import { ErrorState, LoadingState, PageLayout } from "../../shared/ui/states";
+import { useCancelExecution, useExecution, useExecutionEvents } from "./api";
+import { useExecutionLive } from "./live-cache";
+import { ExecutionDetails } from "../history/execution-details";
 import { ExecutionControls } from "../monitor/controls";
 import { Monitor } from "../monitor/monitor";
 import { ACTIVITY_LABEL } from "./timeline";
@@ -47,33 +48,10 @@ export function ExecutionPage() {
           {cancel.isError ? <ErrorState error={cancel.error} title="Could not cancel" /> : null}
           {d.result ? <section aria-label="Result" className="rounded-[var(--nx-radius-md)] border border-[var(--nx-status-success)] p-4"><h2 className="font-semibold">Result</h2><p className="whitespace-pre-wrap" data-testid="result">{d.result}</p></section> : null}
           {d.error ? <div role="alert" className="nx-card nx-card-danger p-4"><p className="font-semibold">{d.error.code}</p><p>{d.error.message}</p></div> : null}
+          {active ? null : <ExecutionDetails detail={d} />}
         </div>
       }
       monitoring={events.isPending ? <LoadingState label="Loading timeline…" skeleton /> : events.isError ? <ErrorState error={events.error} onRetry={() => void events.refetch()} /> : <Monitor detail={d} events={events.data} />}
     />
   );
 }
-
-export function ExecutionsPage() {
-  useExecutionsListLive();
-  const list = useExecutions();
-  return (
-    <PageLayout title="Executions" description="Every task your agents have run." actions={<BackToWorkspace />}>
-      <QueryState query={list} isEmpty={(p) => p.items.length === 0} empty={{ companion: "executions", title: "No executions yet", description: "Run a task from the Agents page." }} loadingLabel="Loading executions…">
-        {(page) => (
-          <ul className="flex flex-col gap-3" aria-label="Executions">
-            {page.items.map((x) => (
-              <li key={x.id} className="nx-card p-4">
-                <Link to="/executions/$executionId" params={{ executionId: x.id }} className="flex flex-wrap items-center justify-between gap-2">
-                  <span><span className="font-medium">{x.agent.name}</span> <span className="text-[var(--nx-ink-2)]">— {x.task.slice(0, 100)}</span></span>
-                  <StatusMark domain="execution" value={x.state} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </QueryState>
-    </PageLayout>
-  );
-}
-

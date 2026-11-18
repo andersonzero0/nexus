@@ -59,7 +59,10 @@ export function applyExecutionEvent(qc: QueryClient, executionId: string, raw: u
   const event = parsed.data;
   qc.setQueryData<ExecutionEvent[]>(executionKeys.events(executionId), (old) => mergeEvents(old ?? [], [event]));
   qc.setQueryData<ExecutionDetail>(executionKeys.detail(executionId), (old) => (old ? applyEventToDetail(old, event) : old));
-  if (event.type === "execution.state_changed") void qc.invalidateQueries({ queryKey: executionKeys.list });
+  if (event.type === "execution.state_changed") {
+    void qc.invalidateQueries({ queryKey: executionKeys.list });
+    void qc.invalidateQueries({ queryKey: executionKeys.history });
+  }
 }
 
 /** Live timeline for one execution: subscribes to `execution:<id>`; the server backfills and the client de-duplicates by seq. */
@@ -76,6 +79,9 @@ export function useExecutionsListLive(): void {
   const ws = useWs();
   const qc = useQueryClient();
   useEffect(() => {
-    return ws.subscribe("executions", () => { void qc.invalidateQueries({ queryKey: executionKeys.list }); });
+    return ws.subscribe("executions", () => {
+      void qc.invalidateQueries({ queryKey: executionKeys.list });
+      void qc.invalidateQueries({ queryKey: executionKeys.history });
+    });
   }, [ws, qc]);
 }

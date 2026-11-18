@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/infra/db/migrate.ts",
-    "nexus": "tsx src/cli.ts",
+    "nexus": "tsx --env-file-if-exists=../../.env src/cli.ts",
     "start": "node dist/main.js"
   },
   "dependencies": {

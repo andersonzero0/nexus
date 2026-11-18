@@ -403,24 +403,24 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Tests for User Story 6 (write first, expect FAIL) ⚠️
 
-- [ ] T210 [P] [US6] Integration tests for restart recovery (SC-009): `kill -9` of control plane + runtime mid-run → state `interrupted`, prior events intact, in-flight tool `outcome_unknown`, unsafe-to-retry operations never re-executed, 100% of prior executions/events inspectable, in `apps/control-plane/test/integration/recovery.test.ts`
-- [ ] T211 [P] [US6] Integration tests for history filtering (agent, status, date range; cursor pagination) and detail endpoints (steps, tool invocations, full bounded output, model capture `404` when disabled/expired) in `apps/control-plane/test/integration/history.test.ts`
-- [ ] T212 [P] [US6] Integration tests for retention (visual/model-capture/execution `delete_after`; blob file deleted before row; orphan sweeper) and `DELETE /executions/:id` (`409` if non-terminal; audit records kept) in `apps/control-plane/test/integration/retention.test.ts`
-- [ ] T213 [P] [US6] Secret-leak canary scan (SC-011) over DB dump, blobs, logs, REST/WS responses, model captures, and exports in `tests/security/secret-canary.test.ts` (runs via `pnpm test:secrets`)
-- [ ] T214 [P] [US6] E2E for V6 (filters, failed-run diagnosis without raw logs, restart recovery view, capture inspection, deletion) in `tests/e2e/us6-history.spec.ts`
+- [X] T210 [P] [US6] Integration tests for restart recovery (SC-009): `kill -9` of control plane + runtime mid-run → state `interrupted`, prior events intact, in-flight tool `outcome_unknown`, unsafe-to-retry operations never re-executed, 100% of prior executions/events inspectable, in `apps/control-plane/test/integration/recovery.test.ts`
+- [X] T211 [P] [US6] Integration tests for history filtering (agent, status, date range; cursor pagination) and detail endpoints (steps, tool invocations, full bounded output, model capture `404` when disabled/expired) in `apps/control-plane/test/integration/history.test.ts`
+- [X] T212 [P] [US6] Integration tests for retention (visual/model-capture/execution `delete_after`; blob file deleted before row; orphan sweeper) and `DELETE /executions/:id` (`409` if non-terminal; audit records kept) in `apps/control-plane/test/integration/retention.test.ts`
+- [X] T213 [P] [US6] Secret-leak canary scan (SC-011) over DB dump, blobs, logs, REST/WS responses, model captures, and exports in `tests/security/secret-canary.test.ts` (runs via `pnpm test:secrets`)
+- [X] T214 [P] [US6] E2E for V6 (filters, failed-run diagnosis without raw logs, restart recovery view, capture inspection, deletion) in `tests/e2e/us6-history.spec.ts`
 
 ### Implementation for User Story 6
 
-- [ ] T215 [US6] Implement the lease sweeper and restart recovery: expired `runner_lease_expires_at` or platform start → `running|initializing → interrupted`; tool invocations in `executing` → `outcome_unknown` (`tool.outcome_unknown { safeToRetry }`); idempotency prevents re-execution; BullMQ `maxStalledCount: 0` retained, in `apps/control-plane/src/modules/executions/recovery.service.ts`
-- [ ] T216 [US6] Implement history queries: filters `agentId, state, from, to, limit, cursor` on `GET /executions` with durations, plus `GET /executions/:id/tool-invocations/:invId/output` (full bounded redacted output via blob) in `apps/control-plane/src/modules/executions/history.controller.ts`
-- [ ] T217 [US6] Implement model capture storage and `GET /executions/:id/steps/:stepId/model-capture` (`{ request, response, usage, estCostUsd }`, control plane re-redacts runtime capture, drops it when `model_capture_enabled=false`, `404` if disabled/expired) in `apps/control-plane/src/modules/executions/model-capture.service.ts`
-- [ ] T218 [US6] Implement the retention job (`retention_execution_days`, `retention_visual_days`, `retention_model_capture_days`; deletes blob file first, then row), wire root command `pnpm nexus retention:run`, and add its quickstart validation in `apps/control-plane/src/modules/executions/retention.job.ts`, `apps/control-plane/src/cli/retention.ts`, and root `package.json`
-- [ ] T219 [US6] Implement `DELETE /executions/:id` (events, steps, captures, blobs removed; audit records kept; `409` if non-terminal) in `apps/control-plane/src/modules/executions/delete.service.ts`
-- [ ] T220 [P] [US6] Implement `GET /audit-records?action&from&to&limit&cursor` in `apps/control-plane/src/modules/audit/audit.controller.ts`
-- [ ] T221 [P] [US6] Implement history UI: list with filters (agent, status, date range), status badges distinguishing completed/failed/cancelled/interrupted, execution detail with steps, tool calls (duration + result + truncation flag), approvals, errors/retries, usage + estimated cost, captures gallery, "outcome unknown" markers, in `apps/web/src/features/history/`
-- [ ] T222 [P] [US6] Implement model-call inspector (request/response/tokens/cost, redacted) and delete-execution action in `apps/web/src/features/history/{model-call.tsx,delete-dialog.tsx}`
-- [ ] T223 [P] [US6] Implement audit view (filters by action/date) in `apps/web/src/features/audit/`
-- [ ] T224 [P] [US6] Implement settings UI for retention, monitoring quality, resource wait limit, approval expiry, and model capture toggle in `apps/web/src/features/settings/preferences.tsx`
+- [X] T215 [US6] Implement the lease sweeper and restart recovery: expired `runner_lease_expires_at` or platform start → `running|initializing → interrupted`; tool invocations in `executing` → `outcome_unknown` (`tool.outcome_unknown { safeToRetry }`); idempotency prevents re-execution; BullMQ `maxStalledCount: 0` retained, in `apps/control-plane/src/modules/executions/recovery.service.ts`
+- [X] T216 [US6] Implement history queries: filters `agentId, state, from, to, limit, cursor` on `GET /executions` with durations, plus `GET /executions/:id/tool-invocations/:invId/output` (full bounded redacted output via blob) in `apps/control-plane/src/modules/executions/history.controller.ts`
+- [X] T217 [US6] Implement model capture storage and `GET /executions/:id/steps/:stepId/model-capture` (`{ request, response, usage, estCostUsd }`, control plane re-redacts runtime capture, drops it when `model_capture_enabled=false`, `404` if disabled/expired) in `apps/control-plane/src/modules/executions/model-capture.service.ts`
+- [X] T218 [US6] Implement the retention job (`retention_execution_days`, `retention_visual_days`, `retention_model_capture_days`; deletes blob file first, then row), wire root command `pnpm nexus retention:run`, and add its quickstart validation in `apps/control-plane/src/modules/executions/retention.job.ts`, `apps/control-plane/src/cli/retention.ts`, and root `package.json`
+- [X] T219 [US6] Implement `DELETE /executions/:id` (events, steps, captures, blobs removed; audit records kept; `409` if non-terminal) in `apps/control-plane/src/modules/executions/delete.service.ts`
+- [X] T220 [P] [US6] Implement `GET /audit-records?action&from&to&limit&cursor` in `apps/control-plane/src/modules/audit/audit.controller.ts`
+- [X] T221 [P] [US6] Implement history UI: list with filters (agent, status, date range), status badges distinguishing completed/failed/cancelled/interrupted, execution detail with steps, tool calls (duration + result + truncation flag), approvals, errors/retries, usage + estimated cost, captures gallery, "outcome unknown" markers, in `apps/web/src/features/history/`
+- [X] T222 [P] [US6] Implement model-call inspector (request/response/tokens/cost, redacted) and delete-execution action in `apps/web/src/features/history/{model-call.tsx,delete-dialog.tsx}`
+- [X] T223 [P] [US6] Implement audit view (filters by action/date) in `apps/web/src/features/audit/`
+- [X] T224 [P] [US6] Implement settings UI for retention, monitoring quality, resource wait limit, approval expiry, and model capture toggle in `apps/web/src/features/settings/preferences.tsx`
 
 **Checkpoint**: US6 independently functional — V6 passes; SC-009 and the SC-011 core subset checks green. Host-bridge and MCP secret coverage remain M3 completion gates.
 
@@ -434,16 +434,16 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Tests for User Story 7 (write first, expect FAIL) ⚠️
 
-- [ ] T225 [P] [US7] Integration test for `GET /dashboard` aggregates (agents by status, active/recent executions, last-24h count, success rate, environments, resources by status, pending approvals, recent events) in `apps/control-plane/test/integration/dashboard.test.ts`
-- [ ] T226 [P] [US7] E2E for V7 (empty states on fresh install; live updates; one-click to pending approval and active monitor — SC-013; keyboard-only pass; 1366–2560 px widths; axe) in `tests/e2e/us7-dashboard.spec.ts`
-- [ ] T227 [P] [US7] Performance check: management screens respond ≤ 1 s with 3 executions + 2 environments running (SC-012) in `tests/perf/ui-responsiveness.test.ts`
+- [X] T225 [P] [US7] Integration test for `GET /dashboard` aggregates (agents by status, active/recent executions, last-24h count, success rate, environments, resources by status, pending approvals, recent events) in `apps/control-plane/test/integration/dashboard.test.ts`
+- [X] T226 [P] [US7] E2E for V7 (empty states on fresh install; live updates; one-click to pending approval and active monitor — SC-013; keyboard-only pass; 1366–2560 px widths; axe) in `tests/e2e/us7-dashboard.spec.ts`
+- [X] T227 [P] [US7] Performance check: management screens respond ≤ 1 s with 3 executions + 2 environments running (SC-012) in `tests/perf/ui-responsiveness.test.ts`
 
 ### Implementation for User Story 7
 
-- [ ] T228 [P] [US7] Create dashboard contract in `packages/contracts/src/rest/dashboard.ts` per `contracts/rest-api.md` `GET /dashboard` shape
-- [ ] T229 [US7] Implement the `dashboard` module (`GET /dashboard`; metric deltas published on the `dashboard` topic when executions/approvals/environments change) in `apps/control-plane/src/modules/dashboard/` and `apps/control-plane/src/modules/realtime/topics/dashboard.topic.ts`
-- [ ] T230 [US7] Implement the dashboard UI: agents, active/recent executions, environments, resources, pending approvals (highlighted, opens in one step), recent events, metrics tiles (executions 24 h, success rate, active executions, running environments), live updates through `dashboard`/`executions`/`approvals`/`environments` topics, in `apps/web/src/features/dashboard/`
-- [ ] T231 [P] [US7] Implement dashboard quick actions (create agent, run task, open Live Monitor of an active execution, review approvals) and explanatory empty states for every section in `apps/web/src/features/dashboard/{quick-actions.tsx,empty-states.tsx}`
+- [X] T228 [P] [US7] Create dashboard contract in `packages/contracts/src/rest/dashboard.ts` per `contracts/rest-api.md` `GET /dashboard` shape
+- [X] T229 [US7] Implement the `dashboard` module (`GET /dashboard`; metric deltas published on the `dashboard` topic when executions/approvals/environments change) in `apps/control-plane/src/modules/dashboard/` and `apps/control-plane/src/modules/realtime/topics/dashboard.topic.ts`
+- [X] T230 [US7] Implement the dashboard UI: agents, active/recent executions, environments, resources, pending approvals (highlighted, opens in one step), recent events, metrics tiles (executions 24 h, success rate, active executions, running environments), live updates through `dashboard`/`executions`/`approvals`/`environments` topics, in `apps/web/src/features/dashboard/`
+- [X] T231 [P] [US7] Implement dashboard quick actions (create agent, run task, open Live Monitor of an active execution, review approvals) and explanatory empty states for every section in `apps/web/src/features/dashboard/{quick-actions.tsx,empty-states.tsx}`
 
 **Checkpoint**: US7 independently functional — V7 passes; SC-012/SC-013 checks green. **M2 complete.**
 

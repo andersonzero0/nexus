@@ -37,6 +37,7 @@ import { ConnectionPanel } from "./panels/connection-panel";
 import { PendingConnectPanel } from "./panels/pending-connect-panel";
 import { AgentCard } from "./side/agent-card";
 import { MachinePanel } from "./side/machine-panel";
+import { OverviewPanel } from "../dashboard/overview-panel";
 import { ModelsPanel } from "./side/models-panel";
 import { blockKeyOf, fromTarget, toTarget, type OpenTarget } from "./side/open-param";
 import { ResourcePanel } from "./side/resource-panel";
@@ -245,6 +246,7 @@ export function WorkspacePage() {
     const actionsList: PaletteItem[] = [
       { id: "act:agent", label: "New agent", group: "Actions", onSelect: () => { fireCanvas("create-center", { kind: "agent" }); } },
       { id: "act:machine", label: "New machine", group: "Actions", onSelect: () => { fireCanvas("create-center", { kind: "environment" }); } },
+      { id: "act:overview", label: "Overview", group: "Actions", onSelect: () => { openPanel({ kind: "overview" }); } },
       { id: "act:models", label: "Model connections", group: "Actions", onSelect: () => { openPanel({ kind: "models" }); } },
       { id: "act:fit", label: "Fit everything", group: "Actions", onSelect: () => { fireCanvas("fit"); } },
       { id: "act:tidy", label: "Tidy up", group: "Actions", onSelect: tidy },
@@ -279,6 +281,13 @@ export function WorkspacePage() {
     const resize = (w: number): void => {
       workspaceStore().setPanelWidth(w);
     };
+    if (target.kind === "overview") {
+      return (
+        <SidePanel label="Overview" testId="overview-panel" width={width} onWidth={resize} onClose={closePanel}>
+          <OverviewPanel onCreateAgent={() => { fireCanvas("create-center", { kind: "agent" }); }} onJump={(key) => { fireCanvas("jump", { key }); }} />
+        </SidePanel>
+      );
+    }
     if (target.kind === "models") {
       return (
         <SidePanel label="Model connections" testId="models-panel" width={width} onWidth={resize} onClose={closePanel}>
@@ -346,6 +355,9 @@ export function WorkspacePage() {
             onTidy={tidy}
             onModels={() => {
               openPanel({ kind: "models" });
+            }}
+            onOverview={() => {
+              openPanel({ kind: "overview" });
             }}
             annotationsHidden={arrangement.annotationsHidden}
             onToggleAnnotations={() => {

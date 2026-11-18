@@ -212,7 +212,7 @@ test("SC-015: every row of the canvas inventory is reachable from the canvas", a
   for (const id of ["strip-tasks", "strip-approvals", "strip-machines"]) await expect(strip.getByTestId(id)).toBeVisible();
   await expect(toolbar.getByRole("link", { name: "Settings" })).toBeVisible();
   await expect(toolbar.getByRole("link", { name: "Executions" })).toBeVisible();
-  await expect(toolbar.getByRole("link", { name: /Audit trail/ })).toHaveCount(0); // reserved: hidden until a route exists
+  await expect(toolbar.getByRole("link", { name: /Audit trail/ })).toHaveCount(1); // the audit route exists since feature 001 US6
 
   expect(visited.filter((p) => LIST_PAGES.includes(p)), "no list page was opened").toEqual([]);
   void env;

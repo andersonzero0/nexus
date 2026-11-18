@@ -4,7 +4,9 @@ import { ApprovalsPage } from "../features/approvals/approvals-page";
 import { WorkspacePage } from "../features/workspace/workspace-page";
 import { parseOpen } from "../features/workspace/side/open-param";
 import { AgentsPage } from "../features/agents/agents-page";
-import { ExecutionPage, ExecutionsPage } from "../features/executions/execution-page";
+import { ExecutionPage } from "../features/executions/execution-page";
+import { HistoryPage } from "../features/history/history-page";
+import { AuditPage } from "../features/audit/audit-page";
 import { EnvironmentsPage } from "../features/environments/environments-page";
 import { SettingsPage } from "../features/settings/settings-page";
 import { ProvidersPage } from "../features/providers/providers-page";
@@ -26,13 +28,14 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/set
 
 const providersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/providers", component: ProvidersPage });
 const agentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/agents", component: AgentsPage });
-const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: ExecutionsPage });
+const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: HistoryPage });
 const environmentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/environments", component: EnvironmentsPage });
 const resourcesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/resources", component: ResourcesPage });
 const approvalsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/approvals", component: ApprovalsPage });
+const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: "/audit", component: AuditPage });
 const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: ExecutionPage });
 
-const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, approvalsRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, approvalsRoute, auditRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 
