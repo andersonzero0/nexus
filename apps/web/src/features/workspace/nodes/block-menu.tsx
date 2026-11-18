@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DeleteIcon, MoreIcon } from "../../../shared/ui/icons";
+import { DeleteIcon, ExternalLinkIcon, MoreIcon } from "../../../shared/ui/icons";
 import { useWorkspaceActions } from "../actions";
 import type { Block } from "../model/types";
 
@@ -8,7 +8,7 @@ export const isDeletable = (b: Block): boolean => b.kind !== "resource" || b.ori
 
 /** ⋯ menu of a block. Deleting always goes through the existing confirmation; the block disappears only when server data drops it. */
 export function BlockMenu({ block }: { block: Block }) {
-  const { requestDelete } = useWorkspaceActions();
+  const { requestDelete, openBlock } = useWorkspaceActions();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
@@ -25,9 +25,21 @@ export function BlockMenu({ block }: { block: Block }) {
     };
   }, [open]);
 
-  if (!isDeletable(block)) return null;
+  const deletable = isDeletable(block);
   return (
     <div ref={root} className="nodrag nopan nx-block-menu">
+      <button
+        type="button"
+        className="nx-icon-button"
+        aria-label={`Open ${block.name}`}
+        data-testid="open-block"
+        onClick={() => {
+          openBlock(block);
+        }}
+      >
+        <ExternalLinkIcon />
+      </button>
+      {deletable ? (
       <button
         type="button"
         className="nx-icon-button"
@@ -40,7 +52,8 @@ export function BlockMenu({ block }: { block: Block }) {
       >
         <MoreIcon />
       </button>
-      {open ? (
+      ) : null}
+      {deletable && open ? (
         <div
           role="menu"
           aria-label={`Actions for ${block.name}`}

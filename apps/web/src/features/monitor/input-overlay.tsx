@@ -20,11 +20,11 @@ export function InputOverlay({ input, resolution }: { input: InputActivity | nul
       {mark.leftPct !== null && mark.topPct !== null ? (
         <span
           aria-hidden="true"
-          className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-warning bg-warning/30"
+          className="absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--nx-status-attention)] bg-[color-mix(in_oklch,var(--nx-status-attention)_30%,transparent)]"
           style={{ left: `${String(mark.leftPct)}%`, top: `${String(mark.topPct)}%` }}
         />
       ) : null}
-      <p role="status" className="absolute bottom-2 left-2 max-w-[90%] truncate rounded-[var(--nx-radius-md)] bg-background/90 px-2 py-1 text-xs text-foreground">
+      <p role="status" className="absolute bottom-2 left-2 max-w-[90%] truncate rounded-[var(--nx-radius-md)] bg-background/90 px-2 py-1 text-xs text-[var(--nx-ink-1)]">
         {mark.label}
       </p>
     </div>

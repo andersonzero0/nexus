@@ -37,7 +37,7 @@ const selectClass = "nx-field p-2";
  * Register (or edit) a manual resource: extra terminal or file access to one of your environments. In edit mode only the
  * name and the environment can change; the type and capabilities are fixed when it is registered.
  */
-export function ManualResourceDialog({ open, existing, environments, onClose }: { open: boolean; existing?: ResourceSummary | undefined; environments: readonly EnvironmentSummary[]; onClose: () => void }) {
+export function ManualResourceDialog({ open, existing, environments, onClose, onCreated }: { open: boolean; existing?: ResourceSummary | undefined; environments: readonly EnvironmentSummary[]; onClose: () => void; onCreated?: (resource: ResourceSummary) => void }) {
   const create = useCreateManualResource();
   const update = useUpdateResource();
   const mutation = existing ? update : create;
@@ -69,7 +69,7 @@ export function ManualResourceDialog({ open, existing, environments, onClose }: 
           }
           setErrors({});
           if (existing) update.mutate({ id: existing.id, body: { name: result.body.name, config: result.body.config ?? {} } }, { onSuccess: close });
-          else create.mutate(result.body, { onSuccess: close });
+          else create.mutate(result.body, { onSuccess: (created) => { onCreated?.(created); close(); } });
         }}
       >
         <label className="flex flex-col gap-1 text-sm">
@@ -89,7 +89,7 @@ export function ManualResourceDialog({ open, existing, environments, onClose }: 
             {environments.length === 0 ? <option value="">No environments yet</option> : null}
             {environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
-          {errors.environmentId ? <span role="alert" className="border-l-4 border-danger pl-2 text-foreground">{errors.environmentId}</span> : null}
+          {errors.environmentId ? <span role="alert" className="border-l-4 border-[var(--nx-status-danger)] pl-2 text-[var(--nx-ink-1)]">{errors.environmentId}</span> : null}
         </label>
         <fieldset className="flex flex-col gap-1 text-sm" disabled={!!existing}>
           <legend className="mb-1">Capabilities</legend>
@@ -100,12 +100,12 @@ export function ManualResourceDialog({ open, existing, environments, onClose }: 
                 checked={current.capabilities.includes(c.key)}
                 onChange={(e) => { set({ capabilities: e.target.checked ? [...current.capabilities, c.key] : current.capabilities.filter((x) => x !== c.key) }); }}
               />
-              <span>{c.key} <span className="text-muted">({c.access === "write" ? "changes things" : "read only"})</span></span>
+              <span>{c.key} <span className="text-[var(--nx-ink-2)]">({c.access === "write" ? "changes things" : "read only"})</span></span>
             </label>
           ))}
-          {errors.capabilities ? <span role="alert" className="border-l-4 border-danger pl-2 text-foreground">{errors.capabilities}</span> : null}
+          {errors.capabilities ? <span role="alert" className="border-l-4 border-[var(--nx-status-danger)] pl-2 text-[var(--nx-ink-1)]">{errors.capabilities}</span> : null}
         </fieldset>
-        <p className="text-sm text-muted">The resource follows its environment: it is available while the environment runs and is removed with it.</p>
+        <p className="text-sm text-[var(--nx-ink-2)]">The resource follows its environment: it is available while the environment runs and is removed with it.</p>
         {mutation.isError ? <ErrorState error={mutation.error} title={existing ? "Could not save the resource" : "Could not register the resource"} /> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onPress={close}>Cancel</Button>

@@ -43,7 +43,7 @@ export function ExecutionControls({ detail }: { detail: ExecutionDetail }) {
         ) : (
           <Button size="sm" variant="secondary" isDisabled={resume.isPending} onPress={() => { resume.mutate(); }}>{c.pausing ? "Keep running" : "Resume"}</Button>
         )}
-        {c.explanation ? <p className="text-sm text-muted" role="status" data-testid="pause-explanation">{c.explanation}</p> : null}
+        {c.explanation ? <p className="text-sm text-[var(--nx-ink-2)]" role="status" data-testid="pause-explanation">{c.explanation}</p> : null}
       </div>
       {error ? <ErrorState error={error} title={c.action === "pause" ? "Could not pause" : "Could not resume"} /> : null}
     </div>

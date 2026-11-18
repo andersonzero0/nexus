@@ -69,9 +69,9 @@ export function EditEnvironmentDialog({ open, environment, template, onClose }: 
               <option key={resolutionLabel(r)} value={resolutionLabel(r)}>{resolutionLabel(r)}</option>
             ))}
           </select>
-          {errors.resolution ? <span role="alert" className="border-l-4 border-danger pl-2 text-foreground">{errors.resolution}</span> : null}
+          {errors.resolution ? <span role="alert" className="border-l-4 border-[var(--nx-status-danger)] pl-2 text-[var(--nx-ink-1)]">{errors.resolution}</span> : null}
         </label>
-        <p className="text-sm text-muted">CPU, memory and resolution take effect the next time the environment starts{environment.status === "running" ? " (restart it to apply them now)" : ""}.</p>
+        <p className="text-sm text-[var(--nx-ink-2)]">CPU, memory and resolution take effect the next time the environment starts{environment.status === "running" ? " (restart it to apply them now)" : ""}.</p>
         {update.isError ? <ErrorState error={update.error} title="Could not save the changes" /> : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onPress={close}>Cancel</Button>

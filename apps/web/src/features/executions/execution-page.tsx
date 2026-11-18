@@ -1,6 +1,7 @@
 import { Button } from "@heroui/react";
 import type { ExecutionState } from "@nexus/contracts";
 import { Link, useParams } from "@tanstack/react-router";
+import { BackToWorkspace } from "../../shared/ui/back-to-workspace";
 import { ErrorState, LoadingState, PageLayout, QueryState } from "../../shared/ui/states";
 import { useCancelExecution, useExecution, useExecutionEvents, useExecutions } from "./api";
 import { useExecutionLive, useExecutionsListLive } from "./live-cache";
@@ -29,17 +30,22 @@ export function ExecutionPage() {
     <PageLayout
       title={d.agent.name}
       description={d.task}
-      actions={active ? <Button variant="danger-soft" isDisabled={cancel.isPending || d.cancelRequestedAt !== null} onPress={() => { cancel.mutate(); }}>{d.cancelRequestedAt ? "Cancelling…" : "Cancel"}</Button> : undefined}
+      actions={
+        <>
+          <BackToWorkspace />
+          {active ? <Button variant="danger-soft" isDisabled={cancel.isPending || d.cancelRequestedAt !== null} onPress={() => { cancel.mutate(); }}>{d.cancelRequestedAt ? "Cancelling…" : "Cancel"}</Button> : undefined}
+        </>
+      }
       execution={
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3" data-testid="execution-status">
             <StatusMark domain="execution" value={d.state} />
             <span role="status" aria-live="polite" data-testid="activity">{ACTIVITY_LABEL[d.activity]}</span>
-            <span className="text-sm text-muted">{String(d.stepCount)} steps · {fmtDuration(d.durationMs)} · started {d.startedAt ? new Date(d.startedAt).toLocaleTimeString() : "—"}</span>
+            <span className="text-sm text-[var(--nx-ink-2)]">{String(d.stepCount)} steps · {fmtDuration(d.durationMs)} · started {d.startedAt ? new Date(d.startedAt).toLocaleTimeString() : "—"}</span>
           </div>
           {active ? <ExecutionControls detail={d} /> : null}
           {cancel.isError ? <ErrorState error={cancel.error} title="Could not cancel" /> : null}
-          {d.result ? <section aria-label="Result" className="rounded-[var(--nx-radius-md)] border border-success p-4"><h2 className="font-semibold">Result</h2><p className="whitespace-pre-wrap" data-testid="result">{d.result}</p></section> : null}
+          {d.result ? <section aria-label="Result" className="rounded-[var(--nx-radius-md)] border border-[var(--nx-status-success)] p-4"><h2 className="font-semibold">Result</h2><p className="whitespace-pre-wrap" data-testid="result">{d.result}</p></section> : null}
           {d.error ? <div role="alert" className="nx-card nx-card-danger p-4"><p className="font-semibold">{d.error.code}</p><p>{d.error.message}</p></div> : null}
         </div>
       }
@@ -52,14 +58,14 @@ export function ExecutionsPage() {
   useExecutionsListLive();
   const list = useExecutions();
   return (
-    <PageLayout title="Executions" description="Every task your agents have run.">
-      <QueryState query={list} isEmpty={(p) => p.items.length === 0} empty={{ title: "No executions yet", description: "Run a task from the Agents page." }} loadingLabel="Loading executions…">
+    <PageLayout title="Executions" description="Every task your agents have run." actions={<BackToWorkspace />}>
+      <QueryState query={list} isEmpty={(p) => p.items.length === 0} empty={{ companion: "executions", title: "No executions yet", description: "Run a task from the Agents page." }} loadingLabel="Loading executions…">
         {(page) => (
           <ul className="flex flex-col gap-3" aria-label="Executions">
             {page.items.map((x) => (
               <li key={x.id} className="nx-card p-4">
                 <Link to="/executions/$executionId" params={{ executionId: x.id }} className="flex flex-wrap items-center justify-between gap-2">
-                  <span><span className="font-medium">{x.agent.name}</span> <span className="text-muted">— {x.task.slice(0, 100)}</span></span>
+                  <span><span className="font-medium">{x.agent.name}</span> <span className="text-[var(--nx-ink-2)]">— {x.task.slice(0, 100)}</span></span>
                   <StatusMark domain="execution" value={x.state} />
                 </Link>
               </li>

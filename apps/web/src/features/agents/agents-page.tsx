@@ -27,7 +27,7 @@ export function AgentsPage() {
       <QueryState
         query={agents}
         isEmpty={(items) => items.length === 0}
-        empty={{ title: "No agents yet", description: "Create an agent, choose its model and tools, then run a task.", action: <Button onPress={() => { setCreating(true); }}>Create agent</Button> }}
+        empty={{ companion: "agents", title: "No agents yet", description: "Create an agent, choose its model and tools, then run a task.", action: <Button onPress={() => { setCreating(true); }}>Create agent</Button> }}
         loadingLabel="Loading agents…"
       >
         {(items) => (
@@ -36,7 +36,7 @@ export function AgentsPage() {
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 nx-card p-4" data-testid="agent-row">
                 <div>
                   <p className="font-medium">{a.name}</p>
-                  <p className="text-sm text-muted">{a.description || "No description"} · {a.providerLabel ?? "no provider"}{a.modelId ? ` · ${a.modelId}` : ""}</p>
+                  <p className="text-sm text-[var(--nx-ink-2)]">{a.description || "No description"} · {a.providerLabel ?? "no provider"}{a.modelId ? ` · ${a.modelId}` : ""}</p>
                   {a.statusReasons.length > 0 ? <p className="text-sm text-[var(--nx-status-attention-ink)]">{a.statusReasons.join("; ")}</p> : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

@@ -48,7 +48,7 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
   }
 }
 
-const TONE_CLS = { neutral: "border-separator", success: "border-success", danger: "border-danger", warning: "border-warning" } as const;
+const TONE_CLS = { neutral: "border-[var(--nx-line)]", success: "border-[var(--nx-status-success)]", danger: "border-[var(--nx-status-danger)]", warning: "border-[var(--nx-status-attention)]" } as const;
 
 export interface TimelineSelection {
   readonly selection: Selection;
@@ -75,13 +75,13 @@ export function Timeline({ events, selectable }: { events: readonly ExecutionEve
             <div className="flex flex-wrap items-baseline gap-2">
               {d.kind ? <Chip tone={d.kind === "denied" ? "danger" : "warning"}>{d.kind === "denied" ? "Denied" : "Revoked"}</Chip> : null}
               <span className="font-medium">{d.title}</span>
-              <time className="text-xs text-muted" dateTime={e.at}>{new Date(e.at).toLocaleTimeString()}</time>
+              <time className="text-xs text-[var(--nx-ink-2)]" dateTime={e.at}>{new Date(e.at).toLocaleTimeString()}</time>
             </div>
-            {d.detail ? <p className="whitespace-pre-wrap break-words text-sm text-muted">{d.detail}</p> : null}
+            {d.detail ? <p className="whitespace-pre-wrap break-words text-sm text-[var(--nx-ink-2)]">{d.detail}</p> : null}
           </>
         );
         return (
-          <li key={e.seq} data-seq={e.seq} data-type={e.type} data-kind={d.kind} data-highlighted={highlighted ? "true" : undefined} className={`border-l-4 pl-3 ${TONE_CLS[d.tone]} ${highlighted ? "bg-default" : ""}`}>
+          <li key={e.seq} data-seq={e.seq} data-type={e.type} data-kind={d.kind} data-highlighted={highlighted ? "true" : undefined} className={`border-l-4 pl-3 ${TONE_CLS[d.tone]} ${highlighted ? "bg-[var(--nx-surface-3)]" : ""}`}>
             {selectable && isSelectableEvent(e) ? (
               <button type="button" aria-pressed={highlighted} onClick={() => { selectable.onSelect(e); }} className="block w-full cursor-pointer text-left">
                 {body}

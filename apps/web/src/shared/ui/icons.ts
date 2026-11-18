@@ -13,6 +13,7 @@ import {
   Ban as LBan,
   BadgeCheck as LBadgeCheck,
   Bot as LBot,
+  ListTree as LListTree,
   Check as LCheck,
   ChevronDown as LChevronDown,
   ChevronLeft as LChevronLeft,
@@ -125,6 +126,7 @@ export const SignOutIcon = wrap(LLogOut, "SignOutIcon");
 export const SettingsIcon = wrap(LSettings, "SettingsIcon");
 export const CpuIcon = wrap(LCpu, "CpuIcon");
 export const MemoryIcon = wrap(LMemoryStick, "MemoryIcon");
+export const ListIcon = wrap(LListTree, "ListIcon");
 export const KeyboardIcon = wrap(LKeyboard, "KeyboardIcon");
 export const EyeIcon = wrap(LEye, "EyeIcon");
 export const MoreIcon = wrap(LMoreHorizontal, "MoreIcon");

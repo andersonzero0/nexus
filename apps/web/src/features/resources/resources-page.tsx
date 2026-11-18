@@ -19,10 +19,10 @@ function ResourceRow({ resource, onOpen, onEdit, onDelete }: { resource: Resourc
     <li className="flex flex-wrap items-center justify-between gap-3 nx-card p-4" data-testid="resource-row">
       <div>
         <p className="font-medium">{resource.name}</p>
-        <p className="text-sm text-muted">
+        <p className="text-sm text-[var(--nx-ink-2)]">
           {resource.type} · {ORIGIN_LABEL[resource.originKind]} · {resource.exclusive ? "one user at a time" : "shared"} · {resource.agentCount} {resource.agentCount === 1 ? "agent" : "agents"}
         </p>
-        <p className="text-sm text-muted">Capabilities: {resource.capabilities.length > 0 ? resource.capabilities.join(", ") : "none"}</p>
+        <p className="text-sm text-[var(--nx-ink-2)]">Capabilities: {resource.capabilities.length > 0 ? resource.capabilities.join(", ") : "none"}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <StatusMark domain="resource" value={resource.status} />
@@ -52,7 +52,7 @@ export function ResourcesPage() {
       <QueryState
         query={resources}
         isEmpty={(items) => items.length === 0}
-        empty={{ title: "No resources yet", description: "Resources appear here when you create an environment.", action: <Button onPress={() => { setRegistering({}); }}>Register a resource</Button> }}
+        empty={{ companion: "resources", title: "No resources yet", description: "Resources appear here when you create an environment.", action: <Button onPress={() => { setRegistering({}); }}>Register a resource</Button> }}
         loadingLabel="Loading resources…"
       >
         {(items) => {
@@ -61,7 +61,7 @@ export function ResourcesPage() {
             <>
               <ResourceFilters value={filters} onChange={setFilters} shown={shown.length} total={items.length} />
               {shown.length === 0 ? (
-                <p className="text-sm text-muted" data-testid="no-matches">No resource matches these filters.</p>
+                <p className="text-sm text-[var(--nx-ink-2)]" data-testid="no-matches">No resource matches these filters.</p>
               ) : (
                 <ul className="flex flex-col gap-3" aria-label="Resources">
                   {shown.map((r) => (

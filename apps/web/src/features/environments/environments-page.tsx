@@ -21,12 +21,12 @@ function EnvironmentRow({ environment, onOpen }: { environment: EnvironmentSumma
     <li className="flex flex-wrap items-center justify-between gap-3 nx-card p-4" data-testid="environment-row">
       <div>
         <p className="font-medium">{environment.name}</p>
-        <p className="text-sm text-muted">
+        <p className="text-sm text-[var(--nx-ink-2)]">
           {environment.templateKey} · {environment.cpuCores} CPU · {memoryLabel(environment.memoryMb)} · {resolutionLabel(environment.resolution)} · {environment.resourceCount} resources
           {environment.paramsPending ? " · new settings apply on next start" : ""}
         </p>
-        {environment.statusReason ? <p className="text-sm border-l-4 border-danger pl-2 text-foreground">{environment.statusReason}</p> : null}
-        {error ? <p role="alert" className="text-sm border-l-4 border-danger pl-2 text-foreground">{error instanceof Error ? error.message : "The action failed."}</p> : null}
+        {environment.statusReason ? <p className="text-sm border-l-4 border-[var(--nx-status-danger)] pl-2 text-[var(--nx-ink-1)]">{environment.statusReason}</p> : null}
+        {error ? <p role="alert" className="text-sm border-l-4 border-[var(--nx-status-danger)] pl-2 text-[var(--nx-ink-1)]">{error instanceof Error ? error.message : "The action failed."}</p> : null}
       </div>
       <div className="flex items-center gap-2">
         <StatusMark domain="environment" value={environment.status} reason={environment.statusReason} />
@@ -72,7 +72,7 @@ export function EnvironmentsPage() {
       <QueryState
         query={environments}
         isEmpty={(items) => items.length === 0}
-        empty={{ title: "No environments yet", description: "Create an environment to give agents a desktop and a browser.", action: <Button onPress={() => { setCreating(true); }}>New environment</Button> }}
+        empty={{ companion: "environments", title: "No environments yet", description: "Create an environment to give agents a desktop and a browser.", action: <Button onPress={() => { setCreating(true); }}>New environment</Button> }}
         loadingLabel="Loading environments…"
       >
         {(items) => (

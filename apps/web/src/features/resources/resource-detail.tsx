@@ -11,7 +11,7 @@ import { useResource } from "./api";
 export function ResourceAgents({ resource, onGrant, onEdit }: { resource: ResourceDetail; onGrant: () => void; onEdit: (g: EditableGrant) => void }) {
   return (
     <div className="flex flex-col gap-4" data-testid="resource-detail">
-      <p className="text-sm text-muted">
+      <p className="text-sm text-[var(--nx-ink-2)]">
         {resource.type} · {resource.status}
         {resource.heldByUser ? " · you are controlling it" : ""}
       </p>
@@ -21,7 +21,7 @@ export function ResourceAgents({ resource, onGrant, onEdit }: { resource: Resour
           <Button size="sm" onPress={onGrant}>Give an agent access</Button>
         </div>
         {resource.agents.length === 0 ? (
-          <p className="text-sm text-muted" data-testid="no-agents">No agent can use this resource.</p>
+          <p className="text-sm text-[var(--nx-ink-2)]" data-testid="no-agents">No agent can use this resource.</p>
         ) : (
           <ul className="flex flex-col gap-3" aria-label="Agents with access">
             {resource.agents.map((a) => {
@@ -35,7 +35,7 @@ export function ResourceAgents({ resource, onGrant, onEdit }: { resource: Resour
                       <li key={c.key}><Chip tone={c.access === "write" ? "warning" : "neutral"}>{c.label} · {c.access === "write" ? "changes things" : "read only"}</Chip></li>
                     ))}
                   </ul>
-                  {limits ? <p className="mt-2 text-sm text-muted">Limits: {limits}</p> : null}
+                  {limits ? <p className="mt-2 text-sm text-[var(--nx-ink-2)]">Limits: {limits}</p> : null}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" onPress={() => { onEdit({ id: a.grantId, agentId: a.agent.id, resourceId: resource.id, capabilities: a.capabilities, restrictions: a.restrictions }); }}>Change</Button>
                     <RevokeButton grantId={a.grantId} />

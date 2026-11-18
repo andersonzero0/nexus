@@ -2,6 +2,7 @@ import { Alert, Button, Skeleton, Spinner } from "@heroui/react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiError } from "../../api/client";
+import { EmptyCompanion } from "../../personality/slots";
 import { StatusIcons } from "../icons";
 
 /**
@@ -28,9 +29,10 @@ export function LoadingState({ label = "Loading…", skeleton = false }: { label
   );
 }
 
-export function EmptyState({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ title, description, action, companion }: { title: string; description?: ReactNode; action?: ReactNode; companion?: string }) {
   return (
     <section className="flex flex-col items-center gap-2 p-10 text-center" data-state="empty" aria-label={title}>
+      {companion ? <EmptyCompanion variant={companion} /> : null}
       <span className="mb-1 flex size-10 items-center justify-center rounded-full bg-[var(--nx-surface-3)] text-[var(--nx-ink-2)]" aria-hidden="true">
         <StatusIcons.dashed size="lg" />
       </span>
@@ -92,7 +94,7 @@ export function QueryState<T>({
 }: {
   query: Pick<UseQueryResult<T>, "data" | "error" | "isPending" | "isError" | "refetch">;
   isEmpty?: (data: T) => boolean;
-  empty: { title: string; description?: ReactNode; action?: ReactNode };
+  empty: { title: string; description?: ReactNode; action?: ReactNode; companion?: string };
   loadingLabel?: string;
   children: (data: T) => ReactNode;
 }) {

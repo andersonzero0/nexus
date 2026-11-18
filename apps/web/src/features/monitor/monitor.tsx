@@ -49,14 +49,14 @@ export function Monitor({ detail, events }: { detail: ExecutionDetail; events: r
     <div className="flex flex-col gap-4" data-testid="monitor" data-layout={target ? "split" : "timeline-only"}>
       {detail.state === "waiting_for_approval" || detail.pendingApprovals.length > 0 ? <ApprovalPanel executionId={detail.id} /> : null}
       {inUse ? (
-        <p data-testid="in-use" className="w-fit rounded-full border border-separator px-2 py-0.5 text-sm">
+        <p data-testid="in-use" className="w-fit rounded-full border border-[var(--nx-line)] px-2 py-0.5 text-sm">
           In use: {inUse}
         </p>
       ) : null}
       <div className={target ? "grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}>
         <section aria-label="Timeline" data-pane="timeline" className="min-w-0">
           {events.length === 0 ? (
-            <p className="text-muted">No activity yet. Events appear here as the agent works.</p>
+            <p className="text-[var(--nx-ink-2)]">No activity yet. Events appear here as the agent works.</p>
           ) : (
             <Timeline events={events} selectable={target ? { selection, onSelect: (e) => { setSelection(selectEvent(e, list)); } } : undefined} />
           )}

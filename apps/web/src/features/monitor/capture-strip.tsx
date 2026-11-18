@@ -16,10 +16,10 @@ export function CaptureStrip({ captures, selectedId, onSelect }: { captures: rea
             aria-label={`Capture at ${time(c)}`}
             data-capture-id={c.id}
             onClick={() => { onSelect(c); }}
-            className={`block w-28 overflow-hidden rounded-[var(--nx-radius-md)] border-2 ${selectedId === c.id ? "border-primary" : "border-separator"}`}
+            className={`block w-28 overflow-hidden rounded-[var(--nx-radius-md)] border-2 ${selectedId === c.id ? "border-primary" : "border-[var(--nx-line)]"}`}
           >
             <img src={captureImageUrl(c.id)} alt="" loading="lazy" className="aspect-video w-full object-cover" />
-            <span className="block px-1 text-left text-xs text-muted">{time(c)}</span>
+            <span className="block px-1 text-left text-xs text-[var(--nx-ink-2)]">{time(c)}</span>
           </button>
         </li>
       ))}
@@ -32,12 +32,12 @@ export function CaptureView({ capture, onBack }: { capture: VisualCapture; onBac
   return (
     <figure className="flex flex-col gap-2" data-testid="capture-view" data-capture-id={capture.id}>
       <img src={captureImageUrl(capture.id)} alt={`Desktop capture taken at ${time(capture)}`} className="w-full nx-card" />
-      <figcaption className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--nx-ink-2)]">
         <span>
           Capture · {time(capture)} · {capture.width}×{capture.height}
         </span>
         {onBack ? (
-          <button type="button" onClick={onBack} className="nx-field px-2 py-1 text-foreground">
+          <button type="button" onClick={onBack} className="nx-field px-2 py-1 text-[var(--nx-ink-1)]">
             Back to live view
           </button>
         ) : null}

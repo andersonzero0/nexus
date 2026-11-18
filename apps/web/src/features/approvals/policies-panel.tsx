@@ -24,8 +24,8 @@ function PolicyRow({ policy, resources }: { policy: ApprovalPolicy; resources: r
     <li className="flex flex-col gap-2 nx-card p-3" data-testid="policy-row" data-capability={policy.capabilityKey}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-medium"><code className="[font-family:var(--nx-font-mono)] text-sm">{policy.capabilityKey}</code> <span className="text-muted">· {targetLabel(policy, resources)}</span></p>
-          <p className="text-sm text-muted">{describePolicy(policy)}</p>
+          <p className="font-medium"><code className="[font-family:var(--nx-font-mono)] text-sm">{policy.capabilityKey}</code> <span className="text-[var(--nx-ink-2)]">· {targetLabel(policy, resources)}</span></p>
+          <p className="text-sm text-[var(--nx-ink-2)]">{describePolicy(policy)}</p>
         </div>
         {policy.isDefault ? <Chip>Built-in</Chip> : <Chip tone="neutral">Custom</Chip>}
       </div>
@@ -117,7 +117,7 @@ export function PoliciesPanel() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">Approval settings</h2>
-          <p className="text-sm text-muted">Choose which actions need your OK. A setting for one resource overrides the setting for its whole type. An unanswered request is always treated as a rejection, never as an approval.</p>
+          <p className="text-sm text-[var(--nx-ink-2)]">Choose which actions need your OK. A setting for one resource overrides the setting for its whole type. An unanswered request is always treated as a rejection, never as an approval.</p>
         </div>
         {adding ? null : <Button size="sm" variant="secondary" onPress={() => { setAdding(true); }}>Add a setting</Button>}
       </div>

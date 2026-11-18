@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useWs } from "../../../app/providers";
 import { useAnnounce } from "../../../shared/a11y/announcer";
+import { celebrate } from "../../../shared/personality/celebrate";
 import { statusEntry } from "../../../shared/ui/status-vocabulary";
 import type { ConnectionState } from "../../../shared/ws/client";
 import { AGENTS_KEY } from "../../agents/api";
@@ -68,6 +69,7 @@ export function useWorkspaceAnnouncements(blocks: readonly Block[], ready: boole
       else if (b.kind === "environment" && old.kind === "environment" && b.status !== old.status) {
         const reason = b.status === "failed" && b.statusReason ? `: ${b.statusReason}` : "";
         polite(`${b.name} is ${statusEntry("environment", b.status).label}${reason}`);
+        if (b.status === "running") celebrate("environment");
       }
     }
     for (const [key, b] of before) if (!now.has(key)) polite(`${kindLabel(b)} ${b.name} removed`);

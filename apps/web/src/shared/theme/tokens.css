@@ -420,3 +420,6 @@ samp {
   background: var(--nx-surface-2);
   font-family: var(--nx-font-mono);
 }
+
+.nx-back-link { display: inline-flex; align-items: center; gap: var(--nx-space-1); font-size: var(--nx-text-sm); color: var(--nx-ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.nx-back-link:hover { color: var(--nx-ink-1); }

@@ -29,8 +29,8 @@ export function columnX(existing: readonly Box[], fallback: number): number {
   return Math.min(...existing.map((b) => b.x));
 }
 
-/** Footprint estimate of a block (a machine grows with its resource ports). */
+/** Footprint estimate of a block (a machine grows with its resource ports, and with its thumbnail while it runs). */
 export function estimateSize(b: Block): Size {
-  if (b.kind === "environment") return { w: DEFAULT_SIZE.environment.w, h: DEFAULT_SIZE.environment.h + 34 * b.ports.length };
+  if (b.kind === "environment") return { w: DEFAULT_SIZE.environment.w, h: DEFAULT_SIZE.environment.h + 34 * b.ports.length + (b.status === "running" ? 100 : 0) };
   return DEFAULT_SIZE[b.kind];
 }

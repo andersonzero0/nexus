@@ -2,6 +2,8 @@ import { Button } from "@heroui/react";
 import { setThemePreference, type ThemePreference } from "../../shared/theme";
 import { useThemePreference } from "../../shared/theme/use-theme";
 import { MoonIcon, SunIcon, ThemeIcon, type NexusIcon } from "../../shared/ui/icons";
+import { BackToWorkspace } from "../../shared/ui/back-to-workspace";
+import { usePersonality } from "../../shared/personality/provider";
 import { PageLayout } from "../../shared/ui/states";
 
 const OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string; Icon: NexusIcon; hint: string }> = [
@@ -33,15 +35,30 @@ export function ThemeControl() {
   );
 }
 
+/** "Characters and stickers": on by default, effective at once on every screen (FR-032). */
+export function PersonalityControl() {
+  const { enabled, setEnabled } = usePersonality();
+  return (
+    <label className="flex items-start gap-3">
+      <input type="checkbox" role="switch" checked={enabled} onChange={(e) => { setEnabled(e.target.checked); }} className="mt-1" />
+      <span>
+        <span className="font-medium">Characters and stickers</span>
+        <span className="block text-sm text-[var(--nx-ink-2)]">Small pixel friends on empty pages and celebrations. They never cover your work.</span>
+      </span>
+    </label>
+  );
+}
+
 export function SettingsPage() {
   return (
-    <PageLayout title="Settings" description="Appearance and local preferences.">
+    <PageLayout title="Settings" description="Appearance and local preferences." actions={<BackToWorkspace />}>
       <section aria-labelledby="appearance-heading" className="nx-card flex max-w-xl flex-col gap-3 p-4">
         <h2 id="appearance-heading" className="text-[length:var(--nx-text-lg)]">
           Appearance
         </h2>
         <p className="text-sm text-[var(--nx-ink-2)]">NEXUS follows your device by default. Your choice is remembered in this browser.</p>
         <ThemeControl />
+        <PersonalityControl />
       </section>
     </PageLayout>
   );

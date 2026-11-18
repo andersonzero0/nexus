@@ -22,7 +22,7 @@ export function EnvironmentLogs({ environmentId }: { environmentId: string }) {
         ) : logs.isError ? (
           <ErrorState error={logs.error} title="Could not load the logs" onRetry={() => { void logs.refetch(); }} />
         ) : logs.data.lines.length === 0 ? (
-          <p className="text-sm text-muted" data-testid="no-logs">No log lines yet.</p>
+          <p className="text-sm text-[var(--nx-ink-2)]" data-testid="no-logs">No log lines yet.</p>
         ) : (
           <pre tabIndex={0} aria-label="Environment logs" data-testid="env-logs" className="max-h-72 overflow-auto nx-pre p-3 text-xs">
             {logs.data.lines.join("\n")}

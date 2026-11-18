@@ -2,6 +2,7 @@ import { Button } from "@heroui/react";
 import type { ResourceSummary } from "@nexus/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAnnounce } from "../../../shared/a11y/announcer";
+import { celebrate } from "../../../shared/personality/celebrate";
 import { restrictionsFromForm } from "../../permissions/grant-model";
 import { useResources } from "../../resources/api";
 import type { WorkspaceData } from "../data/use-workspace-data";
@@ -88,6 +89,7 @@ export function ConnectPanel({ draft, data, stale, onClose, onOpenConnection }: 
     if (result.ok) {
       const caps = [...new Set(plan.flatMap((s) => s.capabilities.map(verbOf)))].join(", ");
       polite(`${agent.name} can now use ${targetName}: ${caps}`);
+      celebrate("access");
       onClose();
       return;
     }

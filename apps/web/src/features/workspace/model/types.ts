@@ -1,4 +1,5 @@
 import type { ResourceSummary, AgentSummary, EnvironmentSummary } from "@nexus/contracts";
+import type { AgentActivity, PinGroup } from "./activity";
 import type { BlockKey } from "./arrangement-schema";
 
 /**
@@ -17,6 +18,8 @@ export interface ResourcePort {
   readonly inUse: boolean;
   readonly heldByUser: boolean;
   readonly pendingApprovals: number;
+  /** The approval pin shown on this port (set from live data). */
+  readonly pin?: PinGroup | null;
   readonly a11yLabel: string;
 }
 
@@ -33,6 +36,9 @@ export interface AgentBlock extends BlockBase {
   readonly model: string | null;
   readonly effort: string | null;
   readonly providerLabel: string | null;
+  /** What the agent is doing now and the approvals waiting on it (set from live data, never persisted). */
+  readonly activity?: AgentActivity | null;
+  readonly pin?: PinGroup | null;
 }
 export interface EnvironmentBlock extends BlockBase {
   readonly kind: "environment";
@@ -46,6 +52,10 @@ export interface EnvironmentBlock extends BlockBase {
   readonly cpuPercent: number | null;
   readonly memoryUsedMb: number | null;
   readonly ports: readonly ResourcePort[];
+  /** Names of agents with a task running on this machine now (detail `activeExecutions`; may repeat once per task). */
+  readonly usedBy: readonly string[];
+  /** Agents holding a grant on one of its resources (they lose it if the machine is deleted). */
+  readonly agentsWithAccess: readonly string[];
 }
 export interface ResourceBlock extends BlockBase {
   readonly kind: "resource";
@@ -53,5 +63,7 @@ export interface ResourceBlock extends BlockBase {
   readonly status: ResourceSummary["status"];
   readonly originKind: ResourceSummary["originKind"];
   readonly exclusive: boolean;
+  readonly inUse?: boolean;
+  readonly pin?: PinGroup | null;
 }
 export type Block = AgentBlock | EnvironmentBlock | ResourceBlock;

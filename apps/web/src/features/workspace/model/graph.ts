@@ -70,6 +70,8 @@ export function deriveBlocks(input: DeriveInput): Block[] {
       cpuPercent: util ? Math.round(util.cpuPercent * 10) / 10 : null,
       memoryUsedMb: util ? Math.round(util.memoryBytes / 1_048_576) : null,
       ports,
+      usedBy: detail?.activeExecutions.map((x) => x.agentName) ?? [],
+      agentsWithAccess: detail?.agentsWithAccess.map((a) => a.name) ?? [],
     };
     blocks.push({ ...base, a11yLabel: describeBlock({ ...base, a11yLabel: "" }) });
   }

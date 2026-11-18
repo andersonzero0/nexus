@@ -30,7 +30,7 @@ export function RunTaskDialog({ agent, onClose, onSubmitted }: { agent: AgentSum
             required
             className="nx-field p-2"
           />
-          <span className="text-xs text-muted">{task.length.toLocaleString()} / {MAX_TASK_CHARS.toLocaleString()}</span>
+          <span className="text-xs text-[var(--nx-ink-2)]">{task.length.toLocaleString()} / {MAX_TASK_CHARS.toLocaleString()}</span>
         </label>
         {submit.isError ? <ErrorState error={submit.error} title="Could not start the task" /> : null}
         <div className="flex justify-end gap-2">

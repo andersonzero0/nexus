@@ -5,6 +5,7 @@ import { z } from "zod";
 import { useApi, useWs } from "../../app/providers";
 import { invalidateAndSync } from "../../shared/sync/broadcast";
 
+// The refetch after a mutation is NOT awaited by the mutation (a slow detail request must not keep a dialog open); the cache catches up.
 // `detail` and `logs` share the `list` prefix, so invalidating the list also refreshes every open detail.
 export const environmentKeys = {
   list: ["environments"] as const,
@@ -39,7 +40,7 @@ export function useUpdateEnvironment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: EnvironmentPatch }) => api.patch(`/environments/${id}`, body, { schema: EnvironmentSchema }),
-    onSettled: () => invalidateAndSync(qc, environmentKeys.list),
+    onSettled: () => { void invalidateAndSync(qc, environmentKeys.list); },
   });
 }
 
@@ -56,7 +57,7 @@ export function useLifecycleAction(action: "stop" | "restart" | "delete") {
       if (action === "delete") await api.delete(`/environments/${id}`, { ...(query ? { query } : {}), schema: EnvironmentDeleteResultSchema });
       else await api.post(`/environments/${id}/${action}`, undefined, { ...(query ? { query } : {}), schema: EnvironmentSchema });
     },
-    onSettled: () => invalidateAndSync(qc, environmentKeys.list),
+    onSettled: () => { void invalidateAndSync(qc, environmentKeys.list); },
   });
 }
 
@@ -75,7 +76,7 @@ export function useCreateEnvironment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: EnvironmentCreateBody) => api.post("/environments", body, { schema: EnvironmentSchema }),
-    onSuccess: () => invalidateAndSync(qc, environmentKeys.list),
+    onSuccess: () => { void invalidateAndSync(qc, environmentKeys.list); },
   });
 }
 
@@ -84,7 +85,7 @@ export function useEnvironmentAction(action: "start" | "stop") {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post(`/environments/${id}/${action}`, undefined, { schema: EnvironmentSchema }),
-    onSettled: () => invalidateAndSync(qc, environmentKeys.list),
+    onSettled: () => { void invalidateAndSync(qc, environmentKeys.list); },
   });
 }
 
@@ -93,7 +94,7 @@ export function usePrepareTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post(`/environment-templates/${id}/prepare`, undefined, { schema: EnvironmentTemplateSchema }),
-    onSettled: () => invalidateAndSync(qc, environmentKeys.templates),
+    onSettled: () => { void invalidateAndSync(qc, environmentKeys.templates); },
   });
 }
 

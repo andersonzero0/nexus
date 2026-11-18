@@ -107,11 +107,11 @@ export function AgentForm({ agent, onDone, onSaved }: { agent?: Agent | undefine
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">Tools</legend>
-        <p className="text-xs text-muted">Global tools work anywhere. Resource tools also need a permission grant on a specific resource.</p>
+        <p className="text-xs text-[var(--nx-ink-2)]">Global tools work anywhere. Resource tools also need a permission grant on a specific resource.</p>
         {([{ label: "Global tools", list: global }, { label: "Resource tools (need a grant)", list: resource }] as const).map(({ label, list }) =>
           list.length > 0 ? (
             <div key={label} role="group" aria-label={label}>
-              <p className="text-xs font-medium uppercase text-muted">{label}</p>
+              <p className="text-xs font-medium uppercase text-[var(--nx-ink-2)]">{label}</p>
               {list.map((t) => (
                 <label key={t.key} className="flex items-start gap-2 py-1 text-sm">
                   <input type="checkbox" value={t.key} {...register("toolKeys")} />

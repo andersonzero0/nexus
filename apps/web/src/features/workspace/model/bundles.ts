@@ -95,6 +95,8 @@ export interface DeriveConnectionsInput {
   readonly policies?: readonly ApprovalPolicy[];
   /** Resources some live execution of the granted agent is using right now. */
   readonly busy?: ReadonlySet<string>;
+  /** `${agentId}:${resourceId}` pairs in use now. When given it decides busy per agent (a shared resource is not busy for everyone). */
+  readonly busyPairs?: ReadonlySet<string>;
   /** Agent display names by id, for the sentence. */
   readonly agentNames?: ReadonlyMap<string, string> | Readonly<Record<string, string>>;
 }
@@ -132,7 +134,7 @@ export function deriveConnections(input: DeriveConnectionsInput): Connection[] {
   const out: Connection[] = [];
   for (const [key, g] of groups) {
     const available = g.members.filter((m) => m.resourceStatus === "available").length;
-    const busy = g.members.some((m) => m.resourceStatus === "available" && (input.busy?.has(m.resourceId) ?? false));
+    const busy = g.members.some((m) => m.resourceStatus === "available" && (input.busyPairs ? input.busyPairs.has(`${g.agentId}:${m.resourceId}`) : (input.busy?.has(m.resourceId) ?? false)));
     const state: ConnectionState = available === 0 ? "unavailable" : available < g.members.length ? "partly_unavailable" : busy ? "busy" : "active";
     const asksApproval = g.members.some((m) => m.capabilities.some((c) => requiresApproval(policies, m.resourceId, m.resourceType, c)));
     const agent = nameOf(input.agentNames, g.agentId) ?? "The agent";

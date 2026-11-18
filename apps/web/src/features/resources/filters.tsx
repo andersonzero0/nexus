@@ -52,7 +52,7 @@ export function ResourceFilters({ value, onChange, shown, total }: { value: Reso
           {ORIGINS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
-      <p role="status" className="pb-2 text-sm text-muted" data-testid="filter-count">{describeFilterResult(shown, total, value)}</p>
+      <p role="status" className="pb-2 text-sm text-[var(--nx-ink-2)]" data-testid="filter-count">{describeFilterResult(shown, total, value)}</p>
     </form>
   );
 }

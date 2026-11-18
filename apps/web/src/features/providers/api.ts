@@ -1,4 +1,4 @@
-import { ModelCatalogEntrySchema, ProviderCredentialSchema, ProviderDeleteResultSchema, type ProviderCreate } from "@nexus/contracts";
+import { ModelCatalogEntrySchema, ProviderCredentialSchema, ProviderDeleteResultSchema, type PricingPatch, type ProviderCreate, type ProviderPatch } from "@nexus/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
@@ -44,5 +44,34 @@ export function useDeleteProvider() {
   return useMutation({
     mutationFn: (id: string) => api.delete(`/providers/${id}`, { schema: ProviderDeleteResultSchema }),
     onSuccess: () => invalidateAndSync(qc, PROVIDERS_KEY, ["agents"]),
+  });
+}
+
+export function useUpdateProvider() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ProviderPatch }) => api.patch(`/providers/${id}`, body, { schema: ProviderCredentialSchema }),
+    onSuccess: () => invalidateAndSync(qc, PROVIDERS_KEY),
+  });
+}
+
+/** Re-queries the provider for its models (`?refresh=true`); the catalog query of that provider is refreshed. */
+export function useRefreshModels() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.get(`/providers/${id}/models`, { query: { refresh: true }, schema: z.array(ModelCatalogEntrySchema) }),
+    onSuccess: (_models, id) => invalidateAndSync(qc, ["providers", id, "models"]),
+  });
+}
+
+export function useSetModelPricing() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ providerId, modelId, body }: { providerId: string; modelId: string; body: PricingPatch }) =>
+      api.patch(`/providers/${providerId}/models/${encodeURIComponent(modelId)}/pricing`, body, { schema: ModelCatalogEntrySchema }),
+    onSuccess: (_entry, v) => invalidateAndSync(qc, ["providers", v.providerId, "models"]),
   });
 }

@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter } from "@tanstack/react-rout
 import { AppLayout } from "./layout";
 import { ApprovalsPage } from "../features/approvals/approvals-page";
 import { WorkspacePage } from "../features/workspace/workspace-page";
+import { parseOpen } from "../features/workspace/side/open-param";
 import { AgentsPage } from "../features/agents/agents-page";
 import { ExecutionPage, ExecutionsPage } from "../features/executions/execution-page";
 import { EnvironmentsPage } from "../features/environments/environments-page";
@@ -11,7 +12,16 @@ import { ResourcesPage } from "../features/resources/resources-page";
 
 const rootRoute = createRootRoute({ component: AppLayout });
 
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: WorkspacePage });
+/** `?open=env:<id>|agent:<id>|res:<id>|models` mirrors the open side panel; anything invalid is dropped (never trusted). */
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: WorkspacePage,
+  validateSearch: (search: Record<string, unknown>): { open?: string } => {
+    const open = parseOpen(search["open"]);
+    return open ? { open } : {};
+  },
+});
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
 
 const providersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/providers", component: ProvidersPage });

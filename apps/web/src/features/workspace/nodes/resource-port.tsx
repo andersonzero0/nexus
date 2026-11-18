@@ -3,6 +3,7 @@ import { memo } from "react";
 import { DesktopIcon, BrowserIcon, FolderIcon, PlugIcon, TerminalIcon, type NexusIcon } from "../../../shared/ui/icons";
 import { StatusMark } from "../../../shared/ui/status-mark";
 import type { ResourcePort } from "../model/types";
+import { ApprovalPin } from "./approval-pin";
 
 const TYPE_ICON: Record<string, NexusIcon> = { desktop: DesktopIcon, browser: BrowserIcon, terminal: TerminalIcon, filesystem: FolderIcon };
 
@@ -16,6 +17,7 @@ function ResourcePortView({ port }: { port: ResourcePort }) {
       <span className="nx-port-name">{port.name}</span>
       <StatusMark domain="resource" value={port.status} size="sm" />
       {port.inUse ? <span className="nx-port-use">in use</span> : null}
+      {port.pin ? <ApprovalPin group={port.pin} target={{ kind: "resource", id: port.resourceId }} /> : null}
     </li>
   );
 }

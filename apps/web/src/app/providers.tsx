@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { ApiClient, ApiError } from "../shared/api/client";
 import { AnnouncerProvider } from "../shared/a11y/announcer";
+import { PersonalityProvider } from "../shared/personality/provider";
 import { useSyncChannel } from "../shared/sync/broadcast";
 import { ToastProvider } from "../shared/ui/toast";
 import { NexusWs } from "../shared/ws/client";
@@ -75,7 +76,9 @@ export function Providers({ children }: { children: ReactNode }) {
         <WsContext.Provider value={ws}>
           <AnnouncerProvider>
             <SyncChannelMount />
-            <ToastProvider>{children}</ToastProvider>
+            <PersonalityProvider>
+              <ToastProvider>{children}</ToastProvider>
+            </PersonalityProvider>
           </AnnouncerProvider>
         </WsContext.Provider>
       </ApiContext.Provider>

@@ -10,9 +10,13 @@ export const executionKeys = {
   events: (id: string) => ["executions", "events", id] as const,
 };
 
-export function useExecutions() {
+/** Executions, newest first. With `agentId` only that agent's (the query key then carries the filter, so the unfiltered list is untouched). */
+export function useExecutions(filter: { agentId?: string } = {}) {
   const api = useApi();
-  return useQuery({ queryKey: executionKeys.list, queryFn: () => api.get("/executions", { query: { limit: 50 }, schema: pageOf(ExecutionSummarySchema) }) });
+  return useQuery({
+    queryKey: filter.agentId ? ([...executionKeys.list, { agentId: filter.agentId }] as const) : executionKeys.list,
+    queryFn: () => api.get("/executions", { query: { limit: filter.agentId ? 10 : 50, ...(filter.agentId ? { agentId: filter.agentId } : {}) }, schema: pageOf(ExecutionSummarySchema) }),
+  });
 }
 
 export function useExecution(id: string) {

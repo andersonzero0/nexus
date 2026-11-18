@@ -10,7 +10,7 @@ export function MemoryPanel({ agentId }: { agentId: string }) {
   const clear = useClearMemory(agentId);
   const [confirmingClear, setConfirmingClear] = useState(false);
   return (
-    <section aria-label="Agent memory" className="mt-6 flex flex-col gap-3 border-t border-separator pt-4">
+    <section aria-label="Agent memory" className="mt-6 flex flex-col gap-3 border-t border-[var(--nx-line)] pt-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">Memory</h3>
         {memory.data && memory.data.length > 0 ? (
@@ -32,7 +32,7 @@ export function MemoryPanel({ agentId }: { agentId: string }) {
               <li key={item.id} className="flex items-start justify-between gap-3 nx-card p-3">
                 <div>
                   <p className="whitespace-pre-wrap break-words text-sm">{item.content}</p>
-                  <p className="text-xs text-muted">Saved {new Date(item.createdAt).toLocaleString()}</p>
+                  <p className="text-xs text-[var(--nx-ink-2)]">Saved {new Date(item.createdAt).toLocaleString()}</p>
                 </div>
                 <Button size="sm" variant="secondary" isDisabled={del.isPending} aria-label={`Delete note: ${item.content.slice(0, 40)}`} onPress={() => { del.mutate(item.id); }}>Delete</Button>
               </li>

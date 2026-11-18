@@ -37,7 +37,7 @@ export function TakeControlBar({ desktopResourceId, state }: { desktopResourceId
             <Button size="sm" variant="secondary" isDisabled={take.isPending} onPress={() => { take.mutate(); }}>
               Take control
             </Button>
-            <p className="text-sm text-muted">Agent actions on this desktop pause while you control it.</p>
+            <p className="text-sm text-[var(--nx-ink-2)]">Agent actions on this desktop pause while you control it.</p>
           </>
         )}
       </div>

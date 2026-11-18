@@ -133,12 +133,12 @@ export function LiveView({ environmentId, desktopResourceId, input, resolution }
       <div className="flex flex-wrap items-center justify-between gap-2">
         <QualitySelector onChanged={restart} />
         {phase !== "live" ? (
-          <p role="status" data-testid="live-phase" data-phase={phase} className="rounded-full border border-warning px-2 py-0.5 text-sm">
+          <p role="status" data-testid="live-phase" data-phase={phase} className="rounded-full border border-[var(--nx-status-attention)] px-2 py-0.5 text-sm">
             {PHASE_TEXT[phase]}
           </p>
         ) : null}
       </div>
-      <div className="relative aspect-video w-full overflow-hidden rounded-[var(--nx-radius-md)] border border-separator bg-[var(--nx-surface-3)]" data-testid="live-view" data-phase={phase}>
+      <div className="relative aspect-video w-full overflow-hidden rounded-[var(--nx-radius-md)] border border-[var(--nx-line)] bg-[var(--nx-surface-3)]" data-testid="live-view" data-phase={phase}>
         {/* Stays mounted in fallback so the stock client can reconnect on its own; hidden then, so screenshots are what is seen. */}
         <iframe key={`${data.token}:${String(epoch)}`} title={control.held ? "Live desktop (you are in control)" : "Live desktop view"} src={data.streamPath} referrerPolicy="no-referrer" className={`h-full w-full border-0 ${phase === "fallback" ? "invisible" : ""}`} />
         {phase === "fallback" ? (

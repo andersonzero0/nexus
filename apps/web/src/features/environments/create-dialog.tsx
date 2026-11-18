@@ -2,6 +2,7 @@ import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
 import type { Environment, EnvironmentCreateBody, EnvironmentTemplate } from "@nexus/contracts";
 import { useState } from "react";
 import { Dialog } from "../../shared/ui/dialog";
+import { WaitCompanion } from "../../shared/personality/slots";
 import { ErrorState } from "../../shared/ui/states";
 import { useCreateEnvironment, usePrepareTemplate } from "./api";
 import { resolutionLabel } from "./model";
@@ -32,7 +33,7 @@ export function buildCreateBody(template: EnvironmentTemplate, values: CreateFor
 
 function ImageStatus({ template }: { template: EnvironmentTemplate }) {
   const prepare = usePrepareTemplate();
-  if (template.imageStatus === "ready") return <p className="text-sm text-muted">Image ready.</p>;
+  if (template.imageStatus === "ready") return <p className="text-sm text-[var(--nx-ink-2)]">Image ready.</p>;
   if (template.imageStatus === "building") {
     return (
       <p role="status" className="text-sm">
@@ -80,6 +81,17 @@ export function CreateEnvironmentDialog({ open, templates, onClose, onCreated }:
   const set = (patch: Partial<CreateFormValues>) => { setValues({ ...current, ...patch }); };
   const { params } = template.manifest;
   const canStart = template.imageStatus === "ready";
+  if (create.isPending) {
+    // the waiting state after "Create and start": a status line and, for a wait that drags on, a small friend — never next to a field
+    return (
+      <Dialog open={open} title="New environment" onClose={close}>
+        <div className="flex flex-col items-center gap-3 p-4 text-center">
+          <p role="status">Creating your machine…</p>
+          <WaitCompanion />
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog open={open} title="New environment" onClose={close}>
       <form
@@ -146,7 +158,7 @@ export function CreateEnvironmentDialog({ open, templates, onClose, onCreated }:
           <Button variant="secondary" onPress={close}>
             Cancel
           </Button>
-          <Button type="submit" isDisabled={create.isPending || !canStart}>
+          <Button type="submit" isDisabled={!canStart}>
             Create and start
           </Button>
         </div>

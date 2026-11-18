@@ -4,6 +4,8 @@ import { AgentIcon } from "../../../shared/ui/icons";
 import { StatusMark } from "../../../shared/ui/status-mark";
 import type { AgentBlock } from "../model/types";
 import { BlockCard, Fact } from "./block-parts";
+import { ActivityLine } from "./activity-line";
+import { ApprovalPin } from "./approval-pin";
 import { BlockMenu } from "./block-menu";
 
 export type AgentNodeData = { block: AgentBlock } & Record<string, unknown>;
@@ -25,6 +27,8 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
         <Fact label="Model" value={b.model ?? "not chosen"} />
         <Fact label="Effort" value={b.effort ?? "default"} />
       </dl>
+      {b.activity ? <ActivityLine activity={b.activity} /> : null}
+      {b.pin ? <ApprovalPin group={b.pin} target={{ kind: "agent", id: b.id }} /> : null}
       <Handle type="source" position={Position.Right} id="agent" aria-hidden="true" />
     </BlockCard>
   );
