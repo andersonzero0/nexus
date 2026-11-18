@@ -17,6 +17,7 @@ const NO_RAW_COLOR = [
 ];
 
 export default [
+  { ignores: ["scripts/**", "dist/**"] }, // build helper scripts are plain Node .mjs outside the TypeScript project
   ...base,
   { files: ["src/**/*.{ts,tsx}"], rules: restrict(EE, LUCIDE, PERSONALITY, CANVAS) },
   { files: ["src/shared/ui/icons.ts"], rules: restrict(EE, PERSONALITY, CANVAS) },
