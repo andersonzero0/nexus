@@ -13,3 +13,20 @@ Verified 2026-11-16 per the constitution's AI-tooling procedure. Re-verify befor
 | Stick It Up | Not consulted | — | Reserved for specific micro-interaction needs; record license and purpose on adoption. |
 
 No design resource other than HeroUI is adopted. Any adoption MUST add a row here with license and purpose.
+
+## Spec 002 — visual redesign and canvas (adopted 2026-11-17)
+
+Verified with `pnpm view <pkg> license version time repository` on 2026-11-17 (publish dates checked; React Flow pinned below 13.x because 13.0 was one day old).
+
+| Package (exact pin) | License | Purpose | Official source | AI integration found (research R14) |
+|---|---|---|---|---|
+| `@xyflow/react` 12.12.1 (NOT 13.x; revisit after the feature ships) | MIT | Canvas engine: pan/zoom, nodes, edges, keyboard/ARIA, minimap | https://reactflow.dev · github.com/xyflow/xyflow | Docs + published `.d.ts` only; no official MCP verified |
+| `@dagrejs/dagre` 3.1.3 | MIT | First layout and "Tidy up" of the canvas | github.com/dagrejs/dagre | No integration available |
+| `lucide-react` 1.74.0 | ISC | The single icon set, imported only through `src/shared/ui/icons.ts` | https://lucide.dev · github.com/lucide-icons/lucide | Docs only |
+| `@fontsource-variable/bricolage-grotesque` 5.3.0 | OFL-1.1 | Display typeface (titles, block names) | https://fontsource.org | Docs only; no integration available |
+| `@fontsource-variable/geist` 5.3.0 | OFL-1.1 | UI typeface | https://fontsource.org · https://vercel.com/font | Docs only; no integration available |
+| `@fontsource-variable/geist-mono` 5.3.0 | OFL-1.1 | Monospace (ids, logs, masked params) | https://fontsource.org · https://vercel.com/font | Docs only; no integration available |
+| `@fontsource/geist-pixel` 5.3.0 | OFL-1.1 | NEXUS wordmark only (never body text) | https://fontsource.org · https://vercel.com/font | Docs only; no integration available |
+
+Fonts are self-hosted (latin subsets, ≈ 111 KB woff2 in total); nothing is fetched at runtime from a third party. `piixpal` and `stick-it-up` are added with the personality story (US7) and get their rows then.
+
