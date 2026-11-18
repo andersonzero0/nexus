@@ -15,9 +15,9 @@ each row is exercised from the canvas without visiting a list page. List pages k
 | Machines | create (quick: name + preset), prepare template image | create menu; drag-line-to-empty | `POST /environments`, `POST /environment-templates/:id/prepare` |
 | Machines | start, stop, restart, edit, delete (confirmations) | machine block; machine panel | `/environments/:id/*` |
 | Machines | live screen, take/hand back control, logs, utilization | machine panel (tabs: Screen, Activity, Logs, Approvals settings) | stream session, `/resources/:id/control`, `/environments/:id/{logs,stats}` |
-| Resources | add manual terminal/filesystem to a machine; edit; delete | machine block "Add resource"; port menu; create menu | `POST/PATCH/DELETE /resources` |
-| Resources | take control of a resource | port menu | `POST/DELETE /resources/:id/control` |
-| Access | grant (resource or whole machine), change, remove, undo | lines + connect/connection panels; agent card "Access" | `/grants` |
+| Resources | add manual terminal/filesystem to a machine; edit; delete | machine block "Add resource"; machine panel → Details (resource list: Edit / Delete on manual ones); create menu | `POST/PATCH/DELETE /resources` |
+| Resources | take control of a desktop | machine panel → Screen tab ("Take control" / "Hand back"); the machine block shows "You are in control" with a hand-back action | `POST/DELETE /resources/:id/control` |
+| Access | grant (resource or whole machine), change, remove, undo | lines + connect/connection panels; keyboard `C`; the outline; agent card lists what the agent can use | `/grants` |
 | Approval settings | per resource × action "asks approval" + expiry override; reset to default | machine/resource panel → "Approvals" tab | `GET/POST/PATCH/DELETE /approval-policies` (resource-specific) |
 | Approvals | approve / reject with note | approval pins; agent card ("Waiting for you" section: the agent's pending approvals); machine panel (Activity tab: pending approvals on this machine's resources) — all render the existing `ApprovalCard` | `POST /approvals/:id/{approve,reject}` |
 | Overview | counts (running tasks, pending approvals, machines up) | canvas status strip (top) | existing queries/topics |

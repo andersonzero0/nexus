@@ -29,7 +29,7 @@ pnpm --filter @nexus/web test                    # unit: graph, rules, storage, 
 pnpm --filter @nexus/web build                   # includes personality bundle-size/allowlist check
 pnpm test:e2e                                    # us1–us5 only, fresh DB, unchanged outcome (SC-008); config ignores redesign/**
 pnpm test:e2e:redesign                           # redesign/* in a separate suite: own DB, data dir, Redis db and ports
-npx playwright test --config tests/perf/playwright.config.ts   # SC-007, SC-011 (route-mocked, web server only)
+npx playwright test --config tests/perf/playwright.config.ts   # SC-007, SC-011 (route-mocked; builds and serves the production web app, no control plane)
 ```
 
 Expected: all green; axe reports zero violations on every route in light and dark, at 200 % zoom, and with

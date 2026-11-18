@@ -9,8 +9,8 @@ Verified 2026-11-16 per the constitution's AI-tooling procedure. Re-verify befor
 | HeroUI `llms-full.txt` — `https://heroui.com/llms-full.txt` (HTTP 200, ~7.5 MB) | Yes | MIT (library) | Full docs dump; too large to load whole, grep it by component. |
 | HeroUI v3 (`@heroui/react`, `@heroui/styles` 3.2.x) | Yes: installed in `apps/web`, Tailwind CSS v4 + React Aria Components | MIT | Primary component system. `apps/web/src/index.css` imports `tailwindcss` then `@heroui/styles`. |
 | Amicro | Not consulted | — | Reserved for specific empty-state/onboarding needs; record license and purpose on adoption. |
-| Piixpal | Not consulted | — | Reserved for specific empty-state/onboarding needs; record license and purpose on adoption. |
-| Stick It Up | Not consulted | — | Reserved for specific micro-interaction needs; record license and purpose on adoption. |
+| Piixpal | Adopted in spec 002 (US7) — see the 002 section below | MIT | Pixel sprites in the four personality slots. |
+| Stick It Up | Adopted in spec 002 (US7) — see the 002 section below | MIT | Celebration stickers (named imports only). |
 
 No design resource other than HeroUI is adopted. Any adoption MUST add a row here with license and purpose.
 
@@ -28,5 +28,23 @@ Verified with `pnpm view <pkg> license version time repository` on 2026-11-17 (p
 | `@fontsource-variable/geist-mono` 5.3.0 | OFL-1.1 | Monospace (ids, logs, masked params) | https://fontsource.org · https://vercel.com/font | Docs only; no integration available |
 | `@fontsource/geist-pixel` 5.3.0 | OFL-1.1 | NEXUS wordmark only (never body text) | https://fontsource.org · https://vercel.com/font | Docs only; no integration available |
 
-Fonts are self-hosted (latin subsets, ≈ 111 KB woff2 in total); nothing is fetched at runtime from a third party. `piixpal` and `stick-it-up` are added with the personality story (US7) and get their rows then.
+Fonts are self-hosted (latin subsets, ≈ 111 KB woff2 in total); nothing is fetched at runtime from a third party. 
+### Personality libraries (US7, adopted 2026-11-18)
+
+Re-checked with `pnpm view <pkg> license version time.modified repository.url` on 2026-11-18 before installing.
+
+| Package (exact pin) | License | Purpose | Official source | AI integration found (research R14) |
+|---|---|---|---|---|
+| `piixpal` 0.4.0 | MIT | `piix-sprite` pixel characters in the allowed slots only (empty pages, first-run guide, waits) | github.com/diiviikk5/Piixpal · https://piixpal.dvkk.dev | Agent skill `npx piixpal-pal` and a shadcn registry exist; **not installed** (see SP-1) |
+| `stick-it-up` 0.4.0 | MIT (© Samiran De) | Celebration stickers; four named components only | github.com/Sam721166/stick-it-up · https://stickitupx.com | No integration available |
+
+**SP-1 outcome (loader path).** Path (3) was chosen: a lazy `import("piixpal/min")` in its own chunk (`src/shared/personality/piixpal/loader.ts`),
+fetched only when personality is effective and a slot mounts, from the app's own origin (never the CDN tag). Reason: `piixpal.min.js` is
+262 KB raw / **96.9 KB gzip**, inside the 150 KB budget, so the more laborious per-item paths (1) shadcn registry items and (2)
+`piixpal/c/NAME` classic scripts bought nothing — they were considered from the package's README and `exports` map and **not tried**. The
+`piixpal-pal` agent skill was not installed under `.claude/skills/` (nothing in this feature needs it). Stick It Up is 10.5 MB in the
+package but tree-shakes to a **4.3 KB gzip** chunk with four named imports (`stickers.ts`); `Sticker`/`StickerName` are never imported.
+
+**Measured budgets (`apps/web/scripts/check-personality-bundle.mjs`, run by `pnpm --filter @nexus/web build`, 2026-11-18):** personality chunks
+98.8 KB gzip (budget 150 KB); fonts 108.0 KB woff2, latin (budget 250 KB).
 

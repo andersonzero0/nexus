@@ -30,3 +30,25 @@ Frontend only (`apps/web`); no backend contract or behavior changes (FR-034).
 ## Alternatives rejected
 Excalidraw (shapes, not operational React blocks), tldraw (license key/watermark), hand-built canvas (re-implements pan/zoom/a11y),
 a second icon set or `motion` (overlapping dependencies), React Flow 13 (too new), server-side layout storage (out of scope, FR-034).
+
+
+## Addendum (2026-11-18): outcomes of the implementation
+
+- **SP-1 (Piixpal loader)**: path (3), lazy `import("piixpal/min")` in its own chunk (96.9 KB gzip), gated by `PersonalityProvider` (switch AND not
+  forced-colors). Paths (1) and (2) were not attempted because (3) fits the budget. Stickers: four named imports in a separate 4.3 KB gzip chunk.
+  Details and measurements: `docs/frontend-integrations.md`.
+- **Toast**: the app's own small `ToastProvider` (Undo, 8 s) was kept; no toast library was added.
+- **Backend gap G2** is wider than the plan assumed: `ExecutionDetail.activeResourceId` is always `null` in the 001 backend, so "in use" is derived
+  from each live execution's `resource.acquired` / `resource.released` events plus its pending approvals (`model/activity.ts`).
+- **Host capacity** is not exposed to the web, so quick machine presets (Small / Medium / Large) are clamped only to the template's limits; a machine
+  the host cannot hold fails in place with the platform's reason and offers Edit and Delete.
+- **Quick agent** assigns only read-only resource tools: the platform refuses a task while an assigned tool has no covering grant, and a new line
+  pre-selects exactly the read-only capabilities.
+- **Annotations** are canvas nodes with negative z (below lines and blocks), a group's members are computed at drag start and never stored.
+- **Performance**: with 100 blocks / 200 connections the production build holds p95 16.8 ms and a worst frame of ~67 ms while dragging, panning and
+  zooming; the small profile is interactive in ~250 ms (`tests/perf/`, measured against the production build, not React's dev mode, which is several
+  times slower). Three things mattered: no CSS variable changing on the canvas root per zoom tick (pins read the zoom themselves), node objects reused
+  while their block and position are unchanged, and no hooks/dialogs in machine blocks until an action is chosen. Up to 150 items everything stays
+  mounted (no mount bursts); above that only what is in view is rendered.
+- **Inventory deviations** from the plan (documented in `contracts/canvas-inventory.md`): no per-port menu; manual-resource edit/delete and take
+  control live in the machine panel.

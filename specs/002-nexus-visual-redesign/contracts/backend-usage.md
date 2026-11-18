@@ -33,7 +33,7 @@ the platform decides. All endpoints below already exist (`specs/001-nexus-agent-
 | Agent edit / enable / disable / memory | `PATCH /agents/:id`, `POST /agents/:id/{enable,disable}`, `GET/DELETE /agents/:id/memory` | agent card |
 | Machine logs | `GET /environments/:id/logs` | machine panel |
 | Full inventory | see [canvas-inventory.md](./canvas-inventory.md) | SC-015 |
-| Live activity / in-use | `GET /executions?state=…` (initial), `GET /executions/:id` (`activeResourceId`, `pendingApprovals`) | gap G2 |
+| Live activity / in-use | `GET /executions` (list, live from the `executions` topic), `GET /executions/:id` (`pendingApprovals`, pause fields) and `GET /executions/:id/events` for each non-terminal execution, debounced 250 ms; held resources = `resource.acquired` minus `resource.released`, plus resources of the execution's pending approvals | gap G2 (the 001 backend's `activeResourceId` is always `null`) |
 | Approvals | `GET /approvals?status=pending`, `POST /approvals/:id/{approve,reject}` | same card and masking as the approvals page |
 | Open task | route `/executions/$executionId` | return link restores canvas viewport |
 
