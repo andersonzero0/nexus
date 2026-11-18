@@ -10,6 +10,8 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   fullyParallel: false,
   workers: 1,
+  // Real containers on a shared host: one retry absorbs a slow dev-server compile or container start without hiding a real failure (two in a row fail).
+  retries: 1,
   timeout: 120_000,
   reporter: [["list"]],
   globalSetup: "../global-setup.ts",

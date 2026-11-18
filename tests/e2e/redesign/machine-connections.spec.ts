@@ -75,7 +75,7 @@ test("drop on the machine: choose screen + browser ⇒ ONE line labelled with bo
   expect(await grants(page)).toHaveLength(0);
   await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
   await expect(edge).toHaveCount(1, { timeout: 8_000 });
-  expect(await grants(page)).toHaveLength(2);
+  await expect.poll(async () => (await grants(page)).length, { timeout: 10_000 }).toBe(2); // the two grants are restored one after the other
   await page.getByTestId("edge-connection").click();
   await page.getByRole("dialog", { name: new RegExp(`Access: ${agentName}`) }).getByRole("button", { name: "Remove all access" }).click();
   await expect(edge).toHaveCount(0);

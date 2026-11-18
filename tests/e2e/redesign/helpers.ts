@@ -59,8 +59,8 @@ export async function seedProvider(request: APIRequestContext, label: string): P
 }
 
 export async function seedAgent(request: APIRequestContext, name: string, providerId: string, toolKeys: string[] = []): Promise<{ id: string }> {
-  const models = await listJson<{ id: string }>(request, `/providers/${providerId}/models`);
-  const modelId = models[0]?.id ?? null;
+  const models = await listJson<{ modelId: string }>(request, `/providers/${providerId}/models`);
+  const modelId = models[0]?.modelId ?? null;
   return json<{ id: string }>(await request.post("/api/agents", { data: { name, providerCredentialId: providerId, modelId, toolKeys }, headers: CSRF }), "create agent");
 }
 
@@ -88,6 +88,14 @@ export async function seedGrant(request: APIRequestContext, agentId: string, res
  * (with history), environments (following the confirmation flow), manual resources and providers.
  */
 export async function resetPlatform(request: APIRequestContext): Promise<void> {
+  // a task that is still live (e.g. waiting for approval) keeps its agent from being deleted: end every one first
+  const page = (await (await request.get("/api/executions?limit=100")).json().catch(() => ({ items: [] }))) as { items?: Array<{ id: string; state: string }> };
+  for (const e of page.items ?? []) {
+    if (["queued", "initializing", "running", "waiting_for_approval", "paused"].includes(e.state)) await request.post(`/api/executions/${e.id}/cancel`, { headers: CSRF });
+  }
+  for (const a of await listJson<{ id: string }>(request, "/approvals?status=pending")) await request.post(`/api/approvals/${a.id}/reject`, { data: {}, headers: CSRF });
+  // custom approval policies from earlier specs would change what asks and what does not; only the built-in defaults stay
+  for (const pol of await listJson<{ id: string; isDefault: boolean }>(request, "/approval-policies")) if (!pol.isDefault) await request.delete(`/api/approval-policies/${pol.id}`, { headers: CSRF });
   for (const g of await listJson<{ id: string }>(request, "/grants?active=true")) await request.delete(`/api/grants/${g.id}`, { headers: CSRF });
   for (const a of await listJson<{ id: string }>(request, "/agents")) await request.delete(`/api/agents/${a.id}?deleteHistory=true`, { headers: CSRF });
   for (const e of await listJson<{ id: string }>(request, "/environments")) {

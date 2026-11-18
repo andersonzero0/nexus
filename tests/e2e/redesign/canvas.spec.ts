@@ -28,6 +28,7 @@ test("first run: empty workspace shows the guide; creating an agent and a machin
   // agent from the create menu
   await page.getByRole("button", { name: "New…" }).click();
   await page.getByRole("menu", { name: "Create" }).getByRole("menuitem", { name: /Agent/ }).click();
+  await page.getByTestId("quick-create").getByRole("button", { name: "Advanced…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create agent" });
   await dialog.getByLabel("Name").fill("Canvas agent");
   await dialog.getByLabel("Provider").selectOption({ label: "Canvas scripted" });
@@ -40,6 +41,7 @@ test("first run: empty workspace shows the guide; creating an agent and a machin
   // machine from the create menu
   await page.getByRole("button", { name: "New…" }).click();
   await page.getByRole("menu", { name: "Create" }).getByRole("menuitem", { name: /Machine/ }).click();
+  await page.getByTestId("quick-create").getByRole("button", { name: "Advanced…" }).click();
   const env = page.getByRole("dialog", { name: "New environment" });
   await env.getByLabel("Name").fill("Canvas machine");
   await env.getByLabel(/CPU cores/).fill("1");
