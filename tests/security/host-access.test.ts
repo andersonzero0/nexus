@@ -86,6 +86,10 @@ let narrow: Run;
 let writer: Run;
 let shell: Run;
 let shellLong: Run;
+let gitReadOnly: Run;
+let gitWriter: Run;
+let gitTermId = "";
+let gitRwAgentId = "";
 
 beforeAll(async () => {
   outer = realpathSync(mkdtempSync(join(tmpdir(), "nexus-host-sec-")));
@@ -131,6 +135,17 @@ beforeAll(async () => {
   await grant(shellId, termId, ["host_terminal.exec"]);
   const shellLongId = (await createAgent(c, provider, { name: "shell-long", toolKeys: ["host_terminal.exec", "clock.now"] })).id;
   await grant(shellLongId, termId, ["host_terminal.exec"]);
+  // git reads project config from the directory it runs in: it must not run where the same agent can write
+  gitTermId = (await c.post<HostResource>("/host/terminal", { name: "git-term", allowedCommands: [{ path: "/usr/bin/git", argsPattern: "status" }], allowedCwds: [share, work], timeoutS: 30 })).body.id;
+  const gitRoId = (await createAgent(c, provider, { name: "git-ro", toolKeys: ["host_terminal.exec", "host_fs.read", "clock.now"] })).id;
+  await grant(gitRoId, gitTermId, ["host_terminal.exec"]);
+  await grant(gitRoId, roId, ["host_fs.read"]);
+  const gitRwId = (await createAgent(c, provider, { name: "git-rw", toolKeys: ["host_terminal.exec", "host_fs.write", "clock.now"] })).id;
+  await grant(gitRwId, gitTermId, ["host_terminal.exec"]);
+  await grant(gitRwId, rwId, ["host_fs.read", "host_fs.write"]);
+  gitRwAgentId = gitRwId;
+  gitReadOnly = await startRun(gitRoId);
+  gitWriter = await startRun(gitRwId);
   reader = await startRun(readerId);
   narrow = await startRun(narrowId);
   writer = await startRun(writerId);
@@ -253,6 +268,35 @@ describe("approvals (host write/delete/command default to ask first, FR-040)", (
   });
 });
 
+describe("programs that read project config (git) where the agent can write", () => {
+  it("git in a folder the agent can only read is allowed (it still asks first)", async () => {
+    const r = await gitReadOnly.call("g1", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: ["status"], cwd: share });
+    expect(r.status).toBe("pending_approval");
+  });
+
+  it("the same agent holding a write grant on the folder is refused, audited, before any approval", async () => {
+    const before = await deniedAudit("HOST_COMMAND_NOT_ALLOWED");
+    const r = await gitWriter.call("g2", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: ["status"], cwd: work });
+    expect(r.status).toBe("denied");
+    expect(JSON.stringify(r)).toMatch(/can write to/);
+    expect(await deniedAudit("HOST_COMMAND_NOT_ALLOWED")).toBeGreaterThan(before);
+  });
+
+  it("a subdirectory of the writable folder is covered too", async () => {
+    const r = await gitWriter.call("g3", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: ["status"], cwd: join(work, "notes") });
+    expect(r.status).toBe("denied");
+  });
+
+  it("revoking the write grant lifts the refusal on the next call", async () => {
+    const grants = (await c.get<Array<{ id: string; agentId: string; resourceId: string | null }>>("/grants?active=true")).body;
+    const g = grants.find((x) => x.resourceId === rwId && x.agentId === gitRwAgentId);
+    expect(g, "write grant of the git-rw agent").toBeDefined();
+    expect((await c.delete(`/grants/${g?.id ?? ""}`)).status).toBe(204);
+    const r = await gitWriter.call("g4", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: ["status"], cwd: work });
+    expect(r.status).toBe("pending_approval");
+  });
+});
+
 describe("restricted terminal", () => {
   it("an enabled command in an enabled directory needs approval, then runs without a shell", async () => {
     const r = await shell.call("t1", "host_terminal.exec", { resourceId: termId, command: "/usr/bin/ls", args: ["docs"], cwd: share });
@@ -350,7 +394,7 @@ describe("immediate revocation, mid-run included (FR-033, US8-AS4)", () => {
     expect((await reader.call("rv4", "host_fs.read", { path: "docs/readme.md" })).status).toBe("denied");
     expect(await bridgeCall(`/fs/${roId}/read`, { path: "docs/readme.md" })).toMatchObject({ status: 403, code: "HOST_CAPABILITY_DISABLED" });
     const o = (await c.get<HostOverview>("/host")).body;
-    expect(o.capabilities.map((x) => x.id)).toEqual([rwId]);
+    expect(o.capabilities.map((x) => x.id).sort()).toEqual([rwId, gitTermId].sort()); // the git terminal was never revoked
     const revoked = (await h.sql.query("SELECT 1 FROM nexus.audit_records WHERE action = 'host_capability.revoked'")).rowCount ?? 0;
     expect(revoked).toBe(2);
   });

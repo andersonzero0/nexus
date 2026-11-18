@@ -227,6 +227,8 @@ describe("terminal", () => {
     expect(text).toContain("GIT_CONFIG_GLOBAL=/dev/null");
     expect(text).toContain("GIT_CONFIG_NOSYSTEM=1");
     expect(text).toContain("GIT_CONFIG_KEY_0=core.fsmonitor");
+    expect(text).toContain("GIT_ALLOW_PROTOCOL=none");
+    expect(text).toContain("GIT_ASKPASS=/bin/false");
     await push([...folderCaps(), termCap()]);
   });
 

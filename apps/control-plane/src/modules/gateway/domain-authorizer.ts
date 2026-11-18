@@ -1,6 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { HostTerminalConfigSchema, type ResourceType } from "@nexus/contracts";
-import { authorize, type ApprovalPolicy, type AuthorizeGrant, type AuthorizeResource } from "@nexus/domain";
+import { HostFolderConfigSchema, HostTerminalConfigSchema, type ResourceType } from "@nexus/contracts";
+import { PROJECT_CONFIG_PROGRAMS, authorize, writableOverlap, type ApprovalPolicy, type AuthorizeGrant, type AuthorizeResource } from "@nexus/domain";
+import { realpath } from "node:fs/promises";
+import { basename } from "node:path";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
 import { approvalPolicies, permissionGrants, resourceLeases, resources } from "../../infra/db/schema/index.js";
@@ -34,6 +36,13 @@ export class DomainAuthorizer implements Authorizer {
       input: (i.input ?? {}) as Record<string, unknown>,
     });
 
+    // Not decidable from the grant/resource alone: a program that runs project-defined code must not run where this same
+    // agent can write (it could plant that code first). Checked on every call, with current grants.
+    if ((decision.kind === "allow" || decision.kind === "require_approval") && tool.key === "host_terminal.exec") {
+      const planted = await this.writableProjectDir(db, execution.agentId, execution.ownerId, (i.input ?? {}) as Record<string, unknown>);
+      if (planted) return { kind: "deny", code: "HOST_COMMAND_NOT_ALLOWED", reason: planted };
+    }
+
     switch (decision.kind) {
       case "allow":
         return decision.grantId ? { kind: "allow", grantId: decision.grantId } : { kind: "allow" };
@@ -50,6 +59,31 @@ export class DomainAuthorizer implements Authorizer {
           ...(decision.grantId ? { grantId: decision.grantId } : {}),
         };
     }
+  }
+
+  /** A denial reason when the command reads project config and the agent can write the directory it would run in. */
+  private async writableProjectDir(db: DbOrTx, agentId: string, ownerId: string, input: Record<string, unknown>): Promise<string | undefined> {
+    const command = typeof input["command"] === "string" ? input["command"] : "";
+    const cwd = typeof input["cwd"] === "string" ? input["cwd"] : "";
+    if (!PROJECT_CONFIG_PROGRAMS.has(basename(command)) || cwd === "") return undefined;
+    const rows = await db
+      .select({ config: resources.config, capabilities: resources.capabilities, grantCaps: permissionGrants.capabilities })
+      .from(permissionGrants)
+      .innerJoin(resources, eq(resources.id, permissionGrants.resourceId))
+      .where(and(eq(permissionGrants.agentId, agentId), isNull(permissionGrants.revokedAt), eq(resources.type, "host_filesystem"), eq(resources.ownerId, ownerId), isNull(resources.deletedAt)));
+    const writable: string[] = [];
+    for (const r of rows) {
+      const writes = (c: readonly string[]): boolean => c.includes("host_fs.write") || c.includes("host_fs.delete");
+      const cfg = HostFolderConfigSchema.safeParse(r.config);
+      if (cfg.success && writes(r.grantCaps) && writes(r.capabilities)) writable.push(cfg.data.root);
+    }
+    if (writable.length === 0) return undefined;
+    // the lexical path and where it really leads (a link inside a read-only folder can point into a writable one)
+    const real = await realpath(cwd).catch(() => cwd);
+    const hit = writableOverlap(cwd, writable) ?? writableOverlap(real, writable);
+    return hit === undefined
+      ? undefined
+      : `${basename(command)} reads configuration from the directory it runs in, and this agent can write to ${hit}, so it could plant code for it to run. Give the agent read-only access to that folder, or remove its write grant.`;
   }
 
   private async loadResource(db: DbOrTx, id: string, ownerId: string): Promise<AuthorizeResource | null> {

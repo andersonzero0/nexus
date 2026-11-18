@@ -16,7 +16,8 @@ export type TerminalCapability = Extract<BridgeCapability, { type: "host_termina
 const GIT_COMMAND_SETTINGS: ReadonlyArray<readonly [string, string]> = [
   ["core.fsmonitor", "false"], ["core.hooksPath", "/dev/null"], ["core.pager", "cat"], ["core.editor", "true"], ["sequence.editor", "true"],
   ["core.sshCommand", "false"], ["core.alternateRefsCommand", "false"], ["credential.helper", ""], ["gpg.program", "false"], ["gpg.ssh.program", "false"],
-  ["gpg.x509.program", "false"], ["log.showSignature", "false"], ["diff.external", "false"], ["protocol.ext.allow", "never"], ["protocol.allow", "never"],
+  ["gpg.x509.program", "false"], ["log.showSignature", "false"], ["diff.external", "false"], ["protocol.ext.allow", "never"], ["protocol.allow", "never"], ["protocol.file.allow", "never"], ["protocol.git.allow", "never"],
+  ["protocol.ssh.allow", "never"], ["protocol.http.allow", "never"], ["protocol.https.allow", "never"], ["core.askPass", "false"], ["core.gitProxy", "false"],
 ];
 const GIT_COMMAND_CONFIG: Record<string, string> = { GIT_CONFIG_COUNT: String(GIT_COMMAND_SETTINGS.length) };
 GIT_COMMAND_SETTINGS.forEach(([key, value], i) => {
@@ -61,7 +62,7 @@ export async function execOnHost(cap: TerminalCapability, raw: unknown, signal: 
 
 function run(req: { command: string; args: string[] }, cwd: string, home: string, timeoutS: number, started: number, signal: AbortSignal): Promise<BridgeTerminalExecResult> {
   return new Promise<BridgeTerminalExecResult>((resolve, reject) => {
-    const child = spawn(req.command, req.args, { cwd, env: { PATH: BASE_PATH, HOME: home, LANG: "C.UTF-8", TERM: "dumb", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "cat", PAGER: "cat", ...GIT_COMMAND_CONFIG }, stdio: ["ignore", "pipe", "pipe"], detached: true, shell: false });
+    const child = spawn(req.command, req.args, { cwd, env: { PATH: BASE_PATH, HOME: home, LANG: "C.UTF-8", TERM: "dumb", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "cat", PAGER: "cat", GIT_ASKPASS: "/bin/false", SSH_ASKPASS: "/bin/false", GIT_ALLOW_PROTOCOL: "none", ...GIT_COMMAND_CONFIG }, stdio: ["ignore", "pipe", "pipe"], detached: true, shell: false });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let outBytes = 0;

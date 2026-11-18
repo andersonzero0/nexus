@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authorize, type AuthorizeInput, type AuthorizeResource } from "../../src/permissions/authorize.js";
+import { PROJECT_CONFIG_PROGRAMS, authorize, writableOverlap, type AuthorizeInput, type AuthorizeResource } from "../../src/permissions/authorize.js";
 
 const RID = "00000000-0000-4000-8000-0000000000bb";
 const term = (over: Partial<AuthorizeResource> = {}): AuthorizeResource => ({
@@ -71,5 +71,21 @@ describe("authorize — host terminal resource scope", () => {
       input: { command: "anything" },
     });
     expect(r.kind).toBe("allow");
+  });
+});
+
+describe("writableOverlap (programs that read project config)", () => {
+  it("finds a writable root that contains the directory, or lies inside it", () => {
+    expect(writableOverlap("/home/me/project", ["/home/me/project"])).toBe("/home/me/project");
+    expect(writableOverlap("/home/me/project/src", ["/home/me/project"])).toBe("/home/me/project");
+    expect(writableOverlap("/home/me", ["/home/me/project"])).toBe("/home/me/project");
+  });
+  it("ignores unrelated roots, including a sibling that only shares a prefix", () => {
+    expect(writableOverlap("/home/me/project", ["/home/me/project-evil", "/srv/data"])).toBeUndefined();
+    expect(writableOverlap("/home/me/project", [])).toBeUndefined();
+  });
+  it("covers git and the package managers", () => {
+    for (const p of ["git", "npm", "pnpm", "cargo"]) expect(PROJECT_CONFIG_PROGRAMS.has(p)).toBe(true);
+    expect(PROJECT_CONFIG_PROGRAMS.has("ls")).toBe(false);
   });
 });

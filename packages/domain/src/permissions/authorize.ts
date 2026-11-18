@@ -117,6 +117,18 @@ export function pathAllowed(path: unknown, allowed: readonly string[]): boolean 
 const ARGS_LIMIT = 4096;
 
 /**
+ * Programs that read configuration or scripts FROM the project directory they run in (`.git/config` and `.gitattributes`,
+ * `.npmrc` and lifecycle scripts, ...). An agent that can write that directory can make them run code, so they must not run
+ * where the same agent can write (see {@link writableOverlap}).
+ */
+export const PROJECT_CONFIG_PROGRAMS: ReadonlySet<string> = new Set(["git", "npm", "npx", "pnpm", "yarn", "pip", "pip3", "cargo", "go", "gradle", "mvn", "dotnet"]);
+
+/** The first writable root that contains `cwd` or lies inside it (git walks up for `.git` and applies attributes to files below), if any. */
+export function writableOverlap(cwd: string, writableRoots: readonly string[]): string | undefined {
+  return writableRoots.find((r) => isInsideRoot(r, cwd) || isInsideRoot(cwd, r));
+}
+
+/**
  * Host-terminal variant of {@link commandAllowed}: an entry WITHOUT an argument pattern accepts plain operands only. An option
  * (`-c`, `-exec`, `--config=…`) is how most programs are told to run other code, so the user must opt in to options by
  * writing a pattern that allows them.

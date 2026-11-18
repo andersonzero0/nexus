@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, normalize } from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
 import { HostFolderConfigSchema, HostTerminalConfigSchema, type HostFolderCreate, type HostOverview, type HostResource, type HostRevokeResult, type HostTerminalCreate } from "@nexus/contracts";
-import { ConfinedRoot, ConfinementError, isInsideRoot, uuidv7 } from "@nexus/domain";
+import { ConfinedRoot, ConfinementError, PROJECT_CONFIG_PROGRAMS, isInsideRoot, uuidv7 } from "@nexus/domain";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { notFound, validationFailed } from "../../common/errors.js";
 import { CONFIG, type NexusConfig } from "../../infra/config/config.js";
@@ -40,7 +40,7 @@ const WRAPPER_PREFIXES = ["ld-linux", "ld-2.", "ld.so", "pwsh"];
  */
 const OPERANDS_ONLY_SAFE = new Set(["ls", "cat", "echo", "pwd", "head", "tail", "wc", "date", "whoami", "id", "uname", "hostname", "sleep", "stat", "du", "df", "file", "basename", "dirname", "realpath", "sort", "uniq", "true", "false", "printf"]);
 /** Programs whose own configuration or subcommands can execute code: only usable with an argument pattern that pins the subcommands. */
-const NEEDS_PATTERN = new Set(["git", "npm", "npx", "pnpm", "yarn", "pip", "pip3", "cargo", "go", "gradle", "mvn", "dotnet"]);
+const NEEDS_PATTERN = PROJECT_CONFIG_PROGRAMS;
 /** Interpreters can run inline code (`-c`, `-e`): they need an argument pattern that pins what they may be asked to run. */
 const INTERPRETERS = /^(python[\d.]*|perl[\d.]*|ruby[\d.]*|node(js)?|php[\d.]*|lua[\d.]*|deno|bun)$/;
 /** Pseudo-filesystems that expose other processes' memory/environment. */

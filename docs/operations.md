@@ -74,7 +74,7 @@ calls that were executing become `outcome unknown` and are **never re-run automa
 ## Host access and integrations
 
 Host folders/terminals (`/host`) and MCP servers (`/integrations`) are empty on a fresh install. Revoking a host capability
-takes effect at once and kills any command it is running. The bridge socket and token are recreated under `$NEXUS_DATA`.
+takes effect at once and kills any command it is running. `git` and package managers are refused for an agent that can also write the folder they would run in: give such an agent read-only access to that folder. The bridge socket and token are recreated under `$NEXUS_DATA`.
 
 ## Reset
 

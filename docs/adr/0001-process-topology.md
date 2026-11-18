@@ -72,15 +72,23 @@ if it breaks.
   `echo`, `pwd`, `head`, `tail`, `wc`, ...); the deny-list also gained `time`, `run-parts`, `sqlite3`, `m4`, `java`, `pwsh`,
   `xdg-open`, ... and the dynamic loader by name prefix (`ld-linux*`, `ld.so`); (2) git is run with command-scope overrides for
   every program-launching key (`core.fsmonitor`, `core.hooksPath`, `core.pager`, `core.editor`, `core.sshCommand`,
-  `credential.helper`, `gpg.*.program`, `diff.external`, `protocol.*`, ...).
+  `credential.helper`, `gpg.*.program`, `diff.external`, every `protocol.<name>.allow`, `core.askPass`, `core.gitProxy`;
+  `GIT_ALLOW_PROTOCOL=none`, `GIT_ASKPASS`/`SSH_ASKPASS=/bin/false`). Keys with a wildcard in their name (`remote.<name>.uploadpack`,
+  `merge.<driver>.driver`, `filter.<name>.*`) cannot be pinned this way: they are residual risks below, so enable `git` only
+  with a pattern that excludes network and merge subcommands (`status|log|diff|show`).
 
 ### Residual risks (accepted, documented)
 
-1. **Combining capabilities can widen what a terminal reaches.** An agent that may *write* a shared folder and may run `git`
-   in it can plant a `.gitattributes` clean/smudge/textconv filter (and a matching `filter.*`/`diff.*` driver in `.git/config`) that
-   `git status` or `git diff` then runs; environment settings cannot disable named drivers. Guidance: do not enable `git` (or any program that executes repository- or project-defined code, such as package
-   managers) in a directory the same agent can write. The terminal also always asks for approval by default (`host_terminal.exec`
-   is high sensitivity), which is the last line of defence here.
+1. **Combining capabilities can widen what a terminal reaches (closed for git and package managers).** An agent that may
+   *write* a shared folder and may run `git` in it could plant a `.gitattributes` filter or a `filter.*`/`diff.*`/`merge.*`
+   driver in `.git/config` that `git status` then runs; environment settings cannot disable such named drivers. **Enforced
+   rule:** programs that read project configuration from the directory they run in (`git`, `npm`, `pnpm`, `yarn`, `pip`,
+   `cargo`, `go`, `gradle`, `mvn`, `dotnet`) are refused when the calling agent holds a *current* write or delete grant on a
+   host folder that contains, or lies inside, the working directory (checked on every call, lexically and after resolving
+   links; denial code `HOST_COMMAND_NOT_ALLOWED`, audited, before any approval). Revoking the write grant lifts it on the next
+   call. Remaining gap: the same effect through **two different agents** (one writes, another runs `git`) is not blocked, and
+   neither are interpreters that run a script the agent itself can edit; the default approval before every terminal command is
+   the control there.
 2. Realtime topics other than `execution:<id>` are not owner-scoped: acceptable while there is exactly one local user.
 3. Environment containers keep `CAP_SETUID/SETGID/DAC_OVERRIDE/...` inside their own network namespace (needed by the desktop
    stack); isolation relies on the container boundary, the per-environment network and `no-new-privileges`, not on a
