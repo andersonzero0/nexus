@@ -5,7 +5,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { NexusError, notFound } from "../../common/errors.js";
 import { isUniqueViolation } from "../../common/pg-errors.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
-import { approvalPolicies, resources } from "../../infra/db/schema/index.js";
+import { approvalPolicies, integrations, resources, tools } from "../../infra/db/schema/index.js";
 import { AuditService } from "../audit/audit.service.js";
 
 type PolicyRow = typeof approvalPolicies.$inferSelect;
@@ -14,6 +14,7 @@ const toDto = (p: PolicyRow): ApprovalPolicy => ({
   id: p.id,
   resourceType: p.resourceType as ApprovalPolicy["resourceType"],
   resourceId: p.resourceId,
+  toolId: p.toolId,
   capabilityKey: p.capabilityKey,
   requiresApproval: p.requiresApproval,
   expiryS: p.expiryS,
@@ -50,18 +51,23 @@ export class ApprovalPoliciesService {
     const cap = getCapability(body.capabilityKey);
     if (!cap) throw new NexusError("VALIDATION_FAILED", `Unknown capability ${body.capabilityKey}`, { issues: [{ path: ["capabilityKey"], message: "unknown capability" }] });
     let resourceType: string | null = body.resourceType ?? null;
-    if (body.resourceId !== undefined) {
+    if (body.toolId !== undefined) {
+      // A policy for ONE integration tool: only `mcp.invoke`, and only for a tool of the owner's own integration.
+      if (body.capabilityKey !== "mcp.invoke") throw new NexusError("VALIDATION_FAILED", "A policy for one tool can only be about mcp.invoke", { issues: [{ path: ["toolId"], message: "only integration tools (mcp.invoke) have per-tool policies" }] });
+      const t = (await this.db.select({ id: tools.id }).from(tools).innerJoin(integrations, eq(integrations.id, tools.integrationId)).where(and(eq(tools.id, body.toolId), eq(tools.kind, "mcp"), eq(integrations.ownerId, ownerId))).limit(1))[0];
+      if (!t) throw notFound("Tool");
+    } else if (body.resourceId !== undefined) {
       const r = (await this.db.select({ type: resources.type }).from(resources).where(and(eq(resources.id, body.resourceId), eq(resources.ownerId, ownerId), isNull(resources.deletedAt))).limit(1))[0];
       if (!r) throw notFound("Resource");
       resourceType = r.type;
     }
-    if (resourceType !== cap.resourceType) {
+    if (body.toolId === undefined && resourceType !== cap.resourceType) {
       throw new NexusError("VALIDATION_FAILED", `${body.capabilityKey} belongs to ${cap.resourceType} resources`, { issues: [{ path: [body.resourceId ? "resourceId" : "resourceType"], message: `must be a ${cap.resourceType}` }] });
     }
     try {
       const [row] = await this.db
         .insert(approvalPolicies)
-        .values({ id: uuidv7(), ownerId, resourceType: body.resourceId ? null : resourceType, resourceId: body.resourceId ?? null, capabilityKey: body.capabilityKey, requiresApproval: body.requiresApproval, expiryS: body.expiryS ?? null, isDefault: false })
+        .values({ id: uuidv7(), ownerId, resourceType: body.resourceId || body.toolId ? null : resourceType, resourceId: body.resourceId ?? null, toolId: body.toolId ?? null, capabilityKey: body.capabilityKey, requiresApproval: body.requiresApproval, expiryS: body.expiryS ?? null, isDefault: false })
         .returning();
       if (!row) throw new Error("insert returned nothing");
       await this.auditChange(ownerId, "approval_policy.created", row);
@@ -110,7 +116,7 @@ export class ApprovalPoliciesService {
       targetKind: "approval_policy",
       targetId: p.id,
       outcome: "success",
-      details: { capabilityKey: p.capabilityKey, resourceType: p.resourceType, resourceId: p.resourceId, requiresApproval: p.requiresApproval, expiryS: p.expiryS },
+      details: { capabilityKey: p.capabilityKey, resourceType: p.resourceType, resourceId: p.resourceId, toolId: p.toolId, requiresApproval: p.requiresApproval, expiryS: p.expiryS },
     });
   }
 }

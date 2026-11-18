@@ -15,7 +15,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mcp": "node dist/mcp-cli.js"
   },
   "devDependencies": {
     "@nexus/config": "workspace:*",
@@ -26,6 +27,7 @@
     "vitest": "^3.2.0"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@nexus/contracts": "workspace:*",
     "@testcontainers/postgresql": "^11.0.0",
     "@testcontainers/redis": "^11.0.0",

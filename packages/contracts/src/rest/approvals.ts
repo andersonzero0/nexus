@@ -19,6 +19,8 @@ export const ApprovalPolicySchema = z.object({
   id: z.uuid(),
   resourceType: ResourceTypeSchema.nullable(),
   resourceId: z.uuid().nullable(),
+  /** A policy for ONE integration tool (`mcp.invoke`); overrides the resource and type-wide ones. */
+  toolId: z.uuid().nullable().optional(),
   capabilityKey: z.string(),
   requiresApproval: z.boolean(),
   expiryS: z.number().int().positive().nullable(),
@@ -28,17 +30,18 @@ export type ApprovalPolicy = z.infer<typeof ApprovalPolicySchema>;
 
 const ExpiryS = z.number().int().min(1).max(MAX_APPROVAL_EXPIRY_S).nullable();
 
-/** `POST /approval-policies`: exactly one of `resourceType` / `resourceId` (resource-specific overrides type-wide). */
+/** `POST /approval-policies`: exactly one of `resourceType` / `resourceId` / `toolId` (tool overrides resource overrides type-wide). */
 export const ApprovalPolicyCreateSchema = z
   .object({
     resourceType: ResourceTypeSchema.optional(),
     resourceId: z.uuid().optional(),
+    toolId: z.uuid().optional(),
     capabilityKey: z.string().min(1).max(64),
     requiresApproval: z.boolean(),
     expiryS: ExpiryS.optional(),
   })
   .strict()
-  .refine((v) => (v.resourceType === undefined) !== (v.resourceId === undefined), { path: ["resourceType"], message: "set exactly one of resourceType or resourceId" });
+  .refine((v) => [v.resourceType, v.resourceId, v.toolId].filter((x) => x !== undefined).length === 1, { path: ["resourceType"], message: "set exactly one of resourceType, resourceId or toolId" });
 export type ApprovalPolicyCreate = z.infer<typeof ApprovalPolicyCreateSchema>;
 
 export const ApprovalPolicyPatchSchema = z

@@ -53,11 +53,13 @@ export class ExecutionsService {
       .innerJoin(resources, eq(resources.id, permissionGrants.resourceId))
       .where(and(eq(permissionGrants.agentId, agentId), isNull(permissionGrants.revokedAt), isNull(resources.deletedAt)));
 
+    const toolGrantRows = await this.db.select({ toolId: permissionGrants.toolId, capabilities: permissionGrants.capabilities }).from(permissionGrants).where(and(eq(permissionGrants.agentId, agentId), eq(permissionGrants.targetKind, "tool"), isNull(permissionGrants.revokedAt)));
     const verdict = validateSubmission({
       agent: { enabled: agent.enabled, providerCredentialId: agent.providerCredentialId, modelId: agent.modelId, toolKeys: assigned.map((a) => a.tool.key) },
       credential: credential ? { id: credential.id, status: credential.status as ProviderStatus } : null,
       model: model ? { modelId: model.modelId, available: model.available } : null,
-      tools: assigned.map((a) => ({ key: a.tool.key, kind: a.tool.kind as "global" | "resource" | "mcp", capabilityKey: a.tool.capabilityKey, resourceType: a.tool.resourceType as ResourceType | null })),
+      toolGrants: toolGrantRows.flatMap((g) => (g.toolId ? [{ toolId: g.toolId, capabilities: g.capabilities }] : [])),
+      tools: assigned.map((a) => ({ id: a.tool.id, key: a.tool.key, kind: a.tool.kind as "global" | "resource" | "mcp", capabilityKey: a.tool.capabilityKey, resourceType: a.tool.resourceType as ResourceType | null })),
       resources: grantRows.map((g) => ({ id: g.resource.id, type: g.resource.type as ResourceType })),
       grants: grantRows.map((g) => ({ resourceId: g.resource.id, capabilities: g.grant.capabilities })),
       resourceScope: body.resourceScope,

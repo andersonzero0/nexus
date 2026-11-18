@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { APPROVAL_REQUEST_OUTCOMES, APPROVAL_REQUEST_STATUSES, RESOURCE_TYPES } from "@nexus/contracts";
 import { bytea, inList, nexus, tstz } from "./_shared.js";
-import { agents } from "./agents.js";
+import { agents, tools } from "./agents.js";
 import { executions, toolInvocations } from "./executions.js";
 import { localUsers } from "./identity.js";
 import { resources } from "./resources.js";
@@ -19,6 +19,8 @@ export const approvalPolicies = nexus.table(
     ownerId: uuid("owner_id").notNull().references(() => localUsers.id, { onDelete: "cascade" }),
     resourceType: text("resource_type"),
     resourceId: uuid("resource_id").references(() => resources.id, { onDelete: "cascade" }),
+    /** A policy for one integration tool (`mcp.invoke`): overrides the resource and type-wide ones. */
+    toolId: uuid("tool_id").references(() => tools.id, { onDelete: "cascade" }),
     capabilityKey: text("capability_key").notNull(),
     requiresApproval: boolean("requires_approval").notNull(),
     expiryS: integer("expiry_s"),
@@ -27,9 +29,10 @@ export const approvalPolicies = nexus.table(
     updatedAt: tstz("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("approval_policies_type_uq").on(t.ownerId, t.capabilityKey, t.resourceType).where(sql`${t.resourceId} IS NULL`),
+    uniqueIndex("approval_policies_type_uq").on(t.ownerId, t.capabilityKey, t.resourceType).where(sql`${t.resourceId} IS NULL AND ${t.toolId} IS NULL`),
     uniqueIndex("approval_policies_resource_uq").on(t.ownerId, t.capabilityKey, t.resourceId).where(sql`${t.resourceId} IS NOT NULL`),
-    check("approval_policies_target_chk", sql`(${t.resourceType} IS NULL) <> (${t.resourceId} IS NULL)`),
+    uniqueIndex("approval_policies_tool_uq").on(t.ownerId, t.capabilityKey, t.toolId).where(sql`${t.toolId} IS NOT NULL`),
+    check("approval_policies_target_chk", sql`(${t.resourceType} IS NOT NULL)::int + (${t.resourceId} IS NOT NULL)::int + (${t.toolId} IS NOT NULL)::int = 1`),
     check("approval_policies_type_chk", sql`${t.resourceType} IS NULL OR ${inList(t.resourceType, RESOURCE_TYPES)}`),
     check("approval_policies_expiry_chk", sql`${t.expiryS} IS NULL OR ${t.expiryS} > 0`),
   ],

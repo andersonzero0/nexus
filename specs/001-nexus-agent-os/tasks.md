@@ -457,22 +457,22 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Tests for User Story 8 (write first, expect FAIL) ⚠️
 
-- [ ] T232 [P] [US8] Unit tests for path confinement (normalize; reject absolute paths and NUL bytes; join with root; realpath of parent for creates; `== root || startsWith(root + sep)`; `O_NOFOLLOW`; `/proc/self/fd` re-check; symlink and `..` escapes) in `packages/domain/test/paths/confine.test.ts`
-- [ ] T233 [P] [US8] Security tests: traversal/symlink/hardlink escapes → `HOST_PATH_OUTSIDE_ROOT` / `HOST_SYMLINK_ESCAPE`; read-only folder write denied; disallowed command/cwd → `HOST_COMMAND_NOT_ALLOWED` / `HOST_CWD_NOT_ALLOWED`; bridge re-validates scope when the control plane is bypassed; every rejection audited (SC-006); in `tests/security/host-access.test.ts`
-- [ ] T234 [P] [US8] Integration tests for the host bridge API (list/read/write/delete/exec; `HOST_TIMEOUT`; `HOST_CAPABILITY_DISABLED` after revoke) in `apps/host-bridge/test/integration/bridge.test.ts`
-- [ ] T235 [P] [US8] E2E for V8 (enable folder, grant, read ok, write denied, escape rejected, terminal approval, revoke mid-run) in `tests/e2e/us8-host-access.spec.ts`
+- [X] T232 [P] [US8] Unit tests for path confinement (normalize; reject absolute paths and NUL bytes; join with root; realpath of parent for creates; `== root || startsWith(root + sep)`; `O_NOFOLLOW`; `/proc/self/fd` re-check; symlink and `..` escapes) in `packages/domain/test/paths/confine.test.ts`
+- [X] T233 [P] [US8] Security tests: traversal/symlink/hardlink escapes → `HOST_PATH_OUTSIDE_ROOT` / `HOST_SYMLINK_ESCAPE`; read-only folder write denied; disallowed command/cwd → `HOST_COMMAND_NOT_ALLOWED` / `HOST_CWD_NOT_ALLOWED`; bridge re-validates scope when the control plane is bypassed; every rejection audited (SC-006); in `tests/security/host-access.test.ts`
+- [X] T234 [P] [US8] Integration tests for the host bridge API (list/read/write/delete/exec; `HOST_TIMEOUT`; `HOST_CAPABILITY_DISABLED` after revoke) in `apps/host-bridge/test/integration/bridge.test.ts`
+- [X] T235 [P] [US8] E2E for V8 (enable folder, grant, read ok, write denied, escape rejected, terminal approval, revoke mid-run) in `tests/e2e/us8-host-access.spec.ts`
 
 ### Implementation for User Story 8
 
-- [ ] T236 [P] [US8] Create host contracts in `packages/contracts/src/rest/host.ts` and `packages/contracts/src/internal/host-bridge.ts` (`POST /host/folders`, `POST /host/terminal`, bridge API schemas, error codes)
-- [ ] T237 [US8] Implement path confinement in `packages/domain/src/paths/confine.ts` per the algorithm in `contracts/resource-adapters.md`
-- [ ] T238 [US8] Scaffold `apps/host-bridge/` (Unix socket `$NEXUS_DATA/run/host-bridge.sock` mode `0600`, bearer token held by control plane; loads enabled capabilities from the control plane at start and on change; re-validates scope on every call) in `apps/host-bridge/src/{main.ts,api/}`
-- [ ] T239 [P] [US8] Implement bridge filesystem operations (list/read/write/delete using the confinement algorithm, operating on the opened fd) in `apps/host-bridge/src/fs/` and `apps/host-bridge/src/confinement/`
-- [ ] T240 [P] [US8] Implement bridge terminal exec (allowed commands with `argsPattern`, allowed cwds, timeout, output cap, no shell interpretation) in `apps/host-bridge/src/terminal/`
-- [ ] T241 [US8] Implement the `host` module: `GET /host` (empty on fresh install), `POST /host/folders` (path must exist, canonicalized, `mode: ro|rw`; audited `host_capability.enabled`), `POST /host/terminal` (seeds approval policy `requires_approval=true`), `DELETE /host/:resourceId` (immediate revocation, `agentsLosingAccess[]`) in `apps/control-plane/src/modules/host/`
-- [ ] T242 [US8] Implement `host_filesystem` and `host_terminal` adapters (`host_fs.read|write|delete`, `host_terminal.exec`; calls the bridge only after gateway authorization; `GrantRestrictions.paths|commands` as subsets of the resource allowlist) in `apps/control-plane/src/modules/adapters/{host-fs,host-terminal}/`
-- [ ] T243 [US8] Seed host default approval policies (`host_fs.write`, `host_fs.delete`, `host_terminal.exec` require approval) and add host health to `/health` (`hostBridge?`) in `apps/control-plane/src/infra/db/seeds/index.ts` and `apps/control-plane/src/modules/health/`
-- [ ] T244 [P] [US8] Implement host-access UI (nothing listed by default; enable folder with ro/rw, enable restricted terminal with allowed commands/cwds/timeout, inspect, revoke) in `apps/web/src/features/host-access/`
+- [X] T236 [P] [US8] Create host contracts in `packages/contracts/src/rest/host.ts` and `packages/contracts/src/internal/host-bridge.ts` (`POST /host/folders`, `POST /host/terminal`, bridge API schemas, error codes)
+- [X] T237 [US8] Implement path confinement in `packages/domain/src/paths/confine.ts` per the algorithm in `contracts/resource-adapters.md`
+- [X] T238 [US8] Scaffold `apps/host-bridge/` (Unix socket `$NEXUS_DATA/run/host-bridge.sock` mode `0600`, bearer token held by control plane; loads enabled capabilities from the control plane at start and on change; re-validates scope on every call) in `apps/host-bridge/src/{main.ts,api/}`
+- [X] T239 [P] [US8] Implement bridge filesystem operations (list/read/write/delete using the confinement algorithm, operating on the opened fd) in `apps/host-bridge/src/fs/` and `apps/host-bridge/src/confinement/`
+- [X] T240 [P] [US8] Implement bridge terminal exec (allowed commands with `argsPattern`, allowed cwds, timeout, output cap, no shell interpretation) in `apps/host-bridge/src/terminal/`
+- [X] T241 [US8] Implement the `host` module: `GET /host` (empty on fresh install), `POST /host/folders` (path must exist, canonicalized, `mode: ro|rw`; audited `host_capability.enabled`), `POST /host/terminal` (seeds approval policy `requires_approval=true`), `DELETE /host/:resourceId` (immediate revocation, `agentsLosingAccess[]`) in `apps/control-plane/src/modules/host/`
+- [X] T242 [US8] Implement `host_filesystem` and `host_terminal` adapters (`host_fs.read|write|delete`, `host_terminal.exec`; calls the bridge only after gateway authorization; `GrantRestrictions.paths|commands` as subsets of the resource allowlist) in `apps/control-plane/src/modules/adapters/{host-fs,host-terminal}/`
+- [X] T243 [US8] Seed host default approval policies (`host_fs.write`, `host_fs.delete`, `host_terminal.exec` require approval) and add host health to `/health` (`hostBridge?`) in `apps/control-plane/src/infra/db/seeds/index.ts` and `apps/control-plane/src/modules/health/`
+- [X] T244 [P] [US8] Implement host-access UI (nothing listed by default; enable folder with ro/rw, enable restricted terminal with allowed commands/cwds/timeout, inspect, revoke) in `apps/web/src/features/host-access/`
 
 **Checkpoint**: US8 independently functional — V8 passes; security suite extended to host.
 
@@ -486,19 +486,19 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 ### Tests for User Story 9 (write first, expect FAIL) ⚠️
 
-- [ ] T245 [P] [US9] Implement the testkit MCP server (loopback; tools incl. one returning malformed/oversized output; `pnpm testkit:mcp`) in `packages/testkit/src/mcp-server.ts`
-- [ ] T246 [P] [US9] Integration tests for the MCP adapter (discovery upserts tools ungranted; per-agent tool grants; timeout 60 s; unreachable → resource `disconnected` and `INTEGRATION_UNREACHABLE` fast; `structuredContent` validated against `outputSchema`; invalid → `failed MCP_INVALID_OUTPUT`) in `apps/control-plane/test/integration/mcp.test.ts`
-- [ ] T247 [P] [US9] Security tests: discovered tools unusable until granted (FR-058); agent B cannot use agent A's tool grant; server-provided descriptions never grant anything; tool output treated as untrusted data; revoking the integration removes resource, tools, and grants with audit, in `tests/security/mcp-untrusted.test.ts`
-- [ ] T248 [P] [US9] E2E for V9 in `tests/e2e/us9-mcp.spec.ts`
+- [X] T245 [P] [US9] Implement the testkit MCP server (loopback; tools incl. one returning malformed/oversized output; `pnpm testkit:mcp`) in `packages/testkit/src/mcp-server.ts`
+- [X] T246 [P] [US9] Integration tests for the MCP adapter (discovery upserts tools ungranted; per-agent tool grants; timeout 60 s; unreachable → resource `disconnected` and `INTEGRATION_UNREACHABLE` fast; `structuredContent` validated against `outputSchema`; invalid → `failed MCP_INVALID_OUTPUT`) in `apps/control-plane/test/integration/mcp.test.ts`
+- [X] T247 [P] [US9] Security tests: discovered tools unusable until granted (FR-058); agent B cannot use agent A's tool grant; server-provided descriptions never grant anything; tool output treated as untrusted data; revoking the integration removes resource, tools, and grants with audit, in `tests/security/mcp-untrusted.test.ts`
+- [X] T248 [P] [US9] E2E for V9 in `tests/e2e/us9-mcp.spec.ts`
 
 ### Implementation for User Story 9
 
-- [ ] T249 [P] [US9] Create integration contracts in `packages/contracts/src/rest/integrations.ts` (`Integration`, `IntegrationDetail { status, tools: [{tool, enabled, grantedAgents[]}] }`)
-- [ ] T250 [US9] Create Drizzle schema + migration for `integrations` in `apps/control-plane/src/infra/db/schema/integrations.ts`; quote: `kind` enum `mcp_streamable_http`; `name` unique per owner; `url` https, or http on loopback only; `auth_ciphertext, key_version` bytea | null; `status` enum `connected | disconnected | unauthorized | error`
-- [ ] T251 [US9] Implement the `integrations` module: `GET/POST /integrations`, `GET /integrations/:id`, `POST …/refresh`, `PATCH …/tools/:toolId { enabled }`, `DELETE /integrations/:id` (removes its `mcp_server` resource, tools, grants; audited; `agentsLosingAccess[]`); registering creates one resource (`type = mcp_server`, `origin_kind = integration`) and one `tools` row per discovered tool (`kind = mcp`, `enabled = true`, no grants), in `apps/control-plane/src/modules/integrations/`
-- [ ] T252 [US9] Implement the MCP adapter with `@modelcontextprotocol/sdk` Streamable HTTP (per-integration session; `tools/list` discovery; `tools/call` only after gateway authorization with an active tool grant; map `content` text/image, summarize others; validate `structuredContent`; status mirrored to the resource) in `apps/control-plane/src/modules/adapters/mcp/`
-- [ ] T253 [US9] Extend `authorize()` and the gateway for `target_kind = tool` grants and per-tool approval policy on `mcp.invoke` in `packages/domain/src/permissions/authorize.ts` and `apps/control-plane/src/modules/gateway/gateway.service.ts`
-- [ ] T254 [P] [US9] Implement integrations UI (register server, status, tool list with enable/disable and per-agent grant, inspect invocation input/result, revoke) in `apps/web/src/features/integrations/`
+- [X] T249 [P] [US9] Create integration contracts in `packages/contracts/src/rest/integrations.ts` (`Integration`, `IntegrationDetail { status, tools: [{tool, enabled, grantedAgents[]}] }`)
+- [X] T250 [US9] Create Drizzle schema + migration for `integrations` in `apps/control-plane/src/infra/db/schema/integrations.ts`; quote: `kind` enum `mcp_streamable_http`; `name` unique per owner; `url` https, or http on loopback only; `auth_ciphertext, key_version` bytea | null; `status` enum `connected | disconnected | unauthorized | error`
+- [X] T251 [US9] Implement the `integrations` module: `GET/POST /integrations`, `GET /integrations/:id`, `POST …/refresh`, `PATCH …/tools/:toolId { enabled }`, `DELETE /integrations/:id` (removes its `mcp_server` resource, tools, grants; audited; `agentsLosingAccess[]`); registering creates one resource (`type = mcp_server`, `origin_kind = integration`) and one `tools` row per discovered tool (`kind = mcp`, `enabled = true`, no grants), in `apps/control-plane/src/modules/integrations/`
+- [X] T252 [US9] Implement the MCP adapter with `@modelcontextprotocol/sdk` Streamable HTTP (per-integration session; `tools/list` discovery; `tools/call` only after gateway authorization with an active tool grant; map `content` text/image, summarize others; validate `structuredContent`; status mirrored to the resource) in `apps/control-plane/src/modules/adapters/mcp/`
+- [X] T253 [US9] Extend `authorize()` and the gateway for `target_kind = tool` grants and per-tool approval policy on `mcp.invoke` in `packages/domain/src/permissions/authorize.ts` and `apps/control-plane/src/modules/gateway/gateway.service.ts`
+- [X] T254 [P] [US9] Implement integrations UI (register server, status, tool list with enable/disable and per-agent grant, inspect invocation input/result, revoke) in `apps/web/src/features/integrations/`
 
 **Checkpoint**: US9 independently functional — V9 passes. **M3 complete.**
 

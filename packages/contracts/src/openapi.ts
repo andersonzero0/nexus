@@ -18,6 +18,7 @@ import {
 } from "./rest/executions.js";
 import { AuditRecordSchema } from "./rest/audit.js";
 import { DashboardSchema } from "./rest/dashboard.js";
+import { HostFolderCreateSchema, HostOverviewSchema, HostResourceSchema, HostRevokeResultSchema, HostTerminalCreateSchema } from "./rest/host.js";
 import {
   ModelCatalogEntrySchema,
   PricingPatchSchema,
@@ -70,6 +71,10 @@ export const REST_OPERATIONS: readonly RestOperation[] = [
   { method: "get", path: "/executions/{id}/tool-invocations/{invId}/output", tag: "executions", summary: "Full bounded output of one tool call (redacted)", response: { status: 200, schema: ToolOutputSchema } },
   { method: "get", path: "/executions/{id}/steps/{stepId}/model-capture", tag: "executions", summary: "Redacted request/response of one model call (404 when disabled or expired)", response: { status: 200, schema: ModelCaptureSchema } },
   { method: "delete", path: "/executions/{id}", tag: "executions", summary: "Delete a finished execution's history (audit records are kept; 409 while it is running)", response: noContent() },
+  { method: "get", path: "/host", tag: "host", summary: "Host access: bridge status and the host capabilities the user enabled (empty on a fresh install)", response: { status: 200, schema: HostOverviewSchema } },
+  { method: "post", path: "/host/folders", tag: "host", summary: "Enable one host folder (read-only or read-write); audited", body: HostFolderCreateSchema, response: { status: 201, schema: HostResourceSchema } },
+  { method: "post", path: "/host/terminal", tag: "host", summary: "Enable a restricted host terminal (allowed commands and working directories); approval required by default", body: HostTerminalCreateSchema, response: { status: 201, schema: HostResourceSchema } },
+  { method: "delete", path: "/host/{resourceId}", tag: "host", summary: "Revoke a host capability, effective immediately", response: { status: 200, schema: HostRevokeResultSchema } },
   { method: "get", path: "/dashboard", tag: "dashboard", summary: "Platform state at a glance: agents, executions, environments, resources, approvals, events, metrics", response: { status: 200, schema: DashboardSchema } },
   { method: "get", path: "/audit-records", tag: "audit", summary: "Audit records (action, from, to; cursor pagination)", response: { status: 200, schema: pageOf(AuditRecordSchema) } },
   { method: "get", path: "/grants", tag: "grants", summary: "List grants (agentId, resourceId, toolId, active)", response: { status: 200, schema: z.array(GrantSchema) } },

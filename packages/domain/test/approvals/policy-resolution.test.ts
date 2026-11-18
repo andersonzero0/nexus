@@ -42,3 +42,23 @@ describe("approval policy resolution (T179)", () => {
     expect(effectiveExpiryS(null, null)).toBeNull();
   });
 });
+
+describe("per-tool policies (integration tools, US9)", () => {
+  const base = { resourceType: null, resourceId: null, capabilityKey: "mcp.invoke" } as const;
+  it("a policy for one tool beats the resource and type-wide ones, and affects no other tool", () => {
+    const policies = [
+      { id: "type", ...base, resourceType: "mcp_server" as const, requiresApproval: false },
+      { id: "res", ...base, resourceId: "R1", requiresApproval: false },
+      { id: "tool", ...base, toolId: "T1", requiresApproval: true, expiryS: 60 },
+    ];
+    expect(resolveApprovalRequirement("mcp.invoke", "R1", "mcp_server", policies, "T1")).toEqual({ requiresApproval: true, policyId: "tool", expiryS: 60 });
+    expect(resolveApprovalRequirement("mcp.invoke", "R1", "mcp_server", policies, "T2")).toMatchObject({ requiresApproval: false, policyId: "res" });
+    expect(resolveApprovalRequirement("mcp.invoke", "R9", "mcp_server", policies, "T2")).toMatchObject({ requiresApproval: false, policyId: "type" });
+  });
+
+  it("a tool policy is never mistaken for a type-wide one, and the catalog default applies without any policy", () => {
+    const toolOnly = [{ id: "tool", ...base, toolId: "T1", requiresApproval: true }];
+    expect(resolveApprovalRequirement("mcp.invoke", "R1", "mcp_server", toolOnly, "T2")).toEqual({ requiresApproval: false, policyId: null, expiryS: null });
+    expect(resolveApprovalRequirement("mcp.invoke", null, null, [], null)).toEqual({ requiresApproval: false, policyId: null, expiryS: null });
+  });
+});

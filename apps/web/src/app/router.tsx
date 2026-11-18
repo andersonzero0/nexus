@@ -11,6 +11,8 @@ import { EnvironmentsPage } from "../features/environments/environments-page";
 import { SettingsPage } from "../features/settings/settings-page";
 import { ProvidersPage } from "../features/providers/providers-page";
 import { ResourcesPage } from "../features/resources/resources-page";
+import { IntegrationsPage } from "../features/integrations/integrations-page";
+import { HostAccessPage } from "../features/host-access/host-access-page";
 
 const rootRoute = createRootRoute({ component: AppLayout });
 
@@ -31,11 +33,13 @@ const agentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/agent
 const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: HistoryPage });
 const environmentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/environments", component: EnvironmentsPage });
 const resourcesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/resources", component: ResourcesPage });
+const hostRoute = createRoute({ getParentRoute: () => rootRoute, path: "/host", component: HostAccessPage });
+const integrationsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/integrations", component: IntegrationsPage });
 const approvalsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/approvals", component: ApprovalsPage });
 const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: "/audit", component: AuditPage });
 const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: ExecutionPage });
 
-const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, approvalsRoute, auditRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, hostRoute, integrationsRoute, approvalsRoute, auditRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

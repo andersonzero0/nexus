@@ -184,7 +184,7 @@ export const TOOL_CATALOG = [
   },
   {
     key: "host_terminal.exec", kind: "resource", description: "Runs an allowlisted command on the host.", capability: "host_terminal.exec", resourceType: "host_terminal",
-    inputSchema: obj({ resourceId, command: { type: "string", minLength: 1 }, args: { type: "array", items: { type: "string" } }, cwd: { type: "string" } }, ["resourceId", "command", "args", "cwd"]),
+    inputSchema: obj({ resourceId, command: { type: "string", minLength: 1 }, args: { type: "array", items: { type: "string" } }, cwd: { type: "string" } }, ["command", "args", "cwd"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M3",
   },
 ] as const satisfies readonly ToolDefinition[];

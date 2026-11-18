@@ -1,0 +1,7 @@
+{
+  "name": "host-sleep",
+  "turns": [
+    { "text": "Starting a long command on the host.", "toolCalls": [ { "name": "host_terminal.exec", "input": { "command": "/usr/bin/sleep", "args": ["27.5"], "cwd": "/tmp/nexus-e2e-host/share" } } ] },
+    { "text": "The host terminal was closed while I waited.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

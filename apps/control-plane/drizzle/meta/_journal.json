@@ -57,6 +57,13 @@
       "when": 1794942176044,
       "tag": "0007_us5_env_params_pending",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795017443518,
+      "tag": "0008_us9_integrations",
+      "breakpoints": true
     }
   ]
 }

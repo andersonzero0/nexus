@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, numeric, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { inList, nexus, tstz } from "./_shared.js";
 import { localUsers } from "./identity.js";
+import { integrations } from "./integrations.js";
 import { providerCredentials } from "./providers.js";
 
 /**
@@ -57,8 +58,8 @@ export const tools = nexus.table(
     kind: text("kind").notNull(),
     resourceType: text("resource_type"),
     capabilityKey: text("capability_key"),
-    /** MCP integrations (M3): plain id, the integrations table does not exist yet. */
-    integrationId: uuid("integration_id"),
+    /** MCP tools (`kind = mcp`) belong to an integration; deleting the integration removes them (and, by cascade, their grants). */
+    integrationId: uuid("integration_id").references(() => integrations.id, { onDelete: "cascade" }),
     inputSchema: jsonb("input_schema").$type<JsonSchema>().notNull(),
     outputSchema: jsonb("output_schema").$type<JsonSchema>(),
     /** JSON Pointers masked in approvals/timeline. */

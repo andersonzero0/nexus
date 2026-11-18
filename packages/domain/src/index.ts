@@ -13,3 +13,5 @@ export * from "./permissions/grant-rules.js";
 export * from "./approvals/state-machine.js";
 export * from "./approvals/policy-resolution.js";
 export * from "./executions/pause.js";
+export * from "./paths/confine.js";
+export * from "./paths/revision.js";

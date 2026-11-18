@@ -1,9 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
-import type { CapabilityKey, ResourceType, ToolCallRequest, ToolCallResponse, ToolResultContent } from "@nexus/contracts";
+import { isHostSecurityRejection, type CapabilityKey, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
 import { evaluateLimits, uuidv7 } from "@nexus/domain";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NexusError } from "../../common/errors.js";
 import { isUniqueViolation } from "../../common/pg-errors.js";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
@@ -16,6 +16,8 @@ import { fail as adapterFail, type AdapterContext, type AdapterRegistry, type Op
 import { EnvironmentsService } from "../environments/environments.service.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import { InFlightOperations } from "../executions/in-flight.registry.js";
+import { HostBridgeService } from "../host/host-bridge.service.js";
+import { McpSessions } from "../integrations/mcp-sessions.service.js";
 import type { ExecutionRow } from "../executions/execution-mapper.js";
 import { ApprovalFlow } from "./approval-flow.js";
 import { AUTHORIZER, type Authorizer } from "./authorizer.js";
@@ -31,6 +33,9 @@ const RESOURCE_OP_TIMEOUT_MS = 60_000;
 const TRUNCATION_MARKER = "\n…[output truncated]";
 
 type InvocationRow = typeof toolInvocations.$inferSelect;
+
+/** Adapter failures that are security decisions, not faults: they must be audited (host bridge codes, env-agent confinement, grant restrictions). */
+const isSecurityRejection = (code: string): boolean => isHostSecurityRejection(code) || code === "RESTRICTION_VIOLATION" || code === "PATH_OUTSIDE_ROOT";
 
 /** Key-order independent form for comparing JSON values. */
 function canonical(v: unknown): unknown {
@@ -66,12 +71,14 @@ export class GatewayService {
     @Inject(EnvironmentsService) private readonly environments: EnvironmentsService,
     @Inject(ApprovalFlow) private readonly approvalFlow: ApprovalFlow,
     @Inject(InFlightOperations) private readonly inFlight: InFlightOperations,
+    @Inject(HostBridgeService) private readonly hostBridge: HostBridgeService,
+    @Inject(McpSessions) private readonly mcp: McpSessions,
   ) {
     addFormats.default(this.ajv);
   }
 
   private get adapterCtx(): AdapterContext {
-    return { environments: { endpointsFor: (id) => this.environments.endpointsFor(id), agentToken: (id) => this.environments.agentToken(id) } };
+    return { environments: { endpointsFor: (id) => this.environments.endpointsFor(id), agentToken: (id) => this.environments.agentToken(id) }, hostBridge: this.hostBridge, mcp: this.mcp };
   }
 
   /** `POST /executions/:id/tool-calls` */
@@ -254,6 +261,8 @@ export class GatewayService {
       // 7. authorize with CURRENT grants/policies (default deny)
       const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId, input, db: ctx.tx });
       if (decision.kind === "deny") return deny(decision.reason, decision.code);
+      // A call to an integration that is down fails at once (US9-AS3): waiting for a remote server would look like a hang.
+      if (decision.kind === "hold" && tool.kind === "mcp" && decision.reason === "resource_unavailable") return fail("INTEGRATION_UNREACHABLE", "The integration is not reachable right now");
       if (decision.kind === "hold") {
         await ctx.tx.update(toolInvocations).set({ status: "held", decision: "held", decisionReason: decision.reason }).where(eq(toolInvocations.id, invocationId));
         await ctx.emit(exec.id, { type: "tool.held", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, payload: { reason: decision.reason } });
@@ -310,7 +319,15 @@ export class GatewayService {
     const key = `${tool.id}:${JSON.stringify(tool.inputSchema)}`;
     let v = this.validators.get(key);
     if (!v) {
-      v = this.ajv.compile(tool.inputSchema);
+      try {
+        // an MCP server's schema is untrusted and may name a meta-schema Ajv does not know: drop the declaration, keep the rules
+        const schema: Record<string, unknown> = { ...tool.inputSchema };
+        delete schema["$schema"];
+        delete schema["$id"];
+        v = this.ajv.compile(schema);
+      } catch {
+        v = this.ajv.compile({ type: "object" }); // the server validates its own input; the platform still guarantees an object
+      }
       this.validators.set(key, v);
     }
     return v;
@@ -389,6 +406,14 @@ export class GatewayService {
 
   /** Step 6: resource-bound tools name a target `resourceId`, or use the single in-scope resource of their type. */
   private async resolveResource(ctx: TxContext, exec: ExecutionRow, tool: ToolRow, input: Record<string, unknown>): Promise<{ resourceId: string } | { failure: "ambiguous" | "scope"; message: string }> {
+    if (tool.kind === "mcp") {
+      // An integration tool has exactly one target: its own integration's resource. The authority is the agent's TOOL grant
+      // (checked by authorize), not the execution's resource scope, and the agent cannot name another resource.
+      const own = tool.integrationId
+        ? (await ctx.tx.select({ id: resources.id }).from(resources).where(and(eq(resources.originKind, "integration"), eq(resources.originId, tool.integrationId), eq(resources.ownerId, exec.ownerId), isNull(resources.deletedAt))).limit(1))[0]
+        : undefined;
+      return own ? { resourceId: own.id } : { failure: "scope", message: "the integration of this tool is no longer available" };
+    }
     const candidates = await ctx.tx.select().from(resources).where(and(eq(resources.ownerId, exec.ownerId), eq(resources.type, tool.resourceType ?? "")));
     const live = candidates.filter((r) => r.deletedAt === null && exec.resourceScope.includes(r.id));
     const named = typeof input["resourceId"] === "string" ? input["resourceId"] : undefined;
@@ -412,7 +437,7 @@ export class GatewayService {
   // ---- step 8–9: execute and confirm ----------------------------------------------------------------------
 
   private async execute(execution: ExecutionRow, invocationId: string, tool: ToolRow, input: Record<string, unknown>, resourceId: string | null, grantId: string | null): Promise<ToolCallResponse> {
-    if (tool.kind === "resource") return this.executeResource(execution, invocationId, tool, input, resourceId, grantId);
+    if (tool.kind === "resource" || tool.kind === "mcp") return this.executeResource(execution, invocationId, tool, input, resourceId, grantId);
     const executionId = execution.id;
     const started = Date.now();
     const exec = tool.key.startsWith("memory.")
@@ -505,6 +530,18 @@ export class GatewayService {
       await this.events.run(async (ctx) => {
         await ctx.tx.update(toolInvocations).set({ status: "failed", error: { code, message }, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
         await ctx.emit(executionId, { type: "tool.failed", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { durationMs, error: { code, message } } });
+        // FR-038 / SC-006: an adapter that REJECTS an operation for security reasons (path outside the folder, link escape,
+        // command or directory not allowed, capability revoked, read-only) leaves an audit record just like a gateway denial.
+        if (isSecurityRejection(code)) {
+          const params = this.redaction.redactJson(maskPointers(input, tool.sensitiveParams));
+          await this.audit.record(
+            {
+              actorKind: "agent", actorId: execution.agentId, action: "operation.denied", targetKind: "tool", targetId: tool.id, executionId, outcome: "denied",
+              details: { toolKey: tool.key, reason: message, code, ...(tool.capabilityKey ? { capabilityKey: tool.capabilityKey } : {}), ...(resourceId ? { resourceId } : {}), params },
+            },
+            ctx.tx,
+          );
+        }
       });
       return { status: "failed", invocationId, error: { code, message } };
     }

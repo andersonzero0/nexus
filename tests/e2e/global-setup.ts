@@ -35,10 +35,10 @@ const stop = (child: ReturnType<typeof spawn>): void => {
   }
 };
 
-/** The agent runtime and the environment runtime have no inbound HTTP port, so they cannot be `webServer`s; start them here and stop them on teardown. */
+/** The agent runtime, the environment runtime and the host bridge have no inbound HTTP port, so they cannot be `webServer`s; start them here and stop them on teardown. */
 export default function globalSetup(): () => void {
   const before = new Set(managedContainers());
-  const children = [start("@nexus/agent-runtime"), start("@nexus/environment-runtime")];
+  const children = [start("@nexus/agent-runtime"), start("@nexus/environment-runtime"), start("@nexus/host-bridge")];
   return () => {
     for (const c of children) stop(c);
     removeCreatedSince(before);

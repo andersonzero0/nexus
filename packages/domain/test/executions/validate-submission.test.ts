@@ -81,3 +81,28 @@ describe("validateSubmission", () => {
     });
   });
 });
+
+describe("validateSubmission — integration (MCP) tools (US9)", () => {
+  const ready = {
+    agent: { enabled: true, providerCredentialId: "c", modelId: "m", toolKeys: ["mcp.x.echo", "clock.now"] },
+    credential: { id: "c", status: "valid" as const },
+    model: { modelId: "m", available: true },
+    tools: [
+      { id: "T1", key: "mcp.x.echo", kind: "mcp" as const, capabilityKey: "mcp.invoke", resourceType: "mcp_server" as const },
+      { key: "clock.now", kind: "global" as const, capabilityKey: null, resourceType: null },
+    ],
+    resources: [],
+    grants: [],
+    resourceScope: undefined,
+  };
+
+  it("an MCP tool without a tool grant has no covering permission", () => {
+    expect(validateSubmission(ready)).toMatchObject({ ok: false, code: "PERMISSION_MISSING", context: { missing: [{ tool: "mcp.x.echo", capability: "mcp.invoke" }] } });
+    expect(validateSubmission({ ...ready, toolGrants: [{ toolId: "T2", capabilities: ["mcp.invoke"] }] })).toMatchObject({ ok: false, code: "PERMISSION_MISSING" });
+  });
+
+  it("a grant on that tool covers it, whatever the execution's resource scope", () => {
+    expect(validateSubmission({ ...ready, toolGrants: [{ toolId: "T1", capabilities: ["mcp.invoke"] }] })).toEqual({ ok: true });
+    expect(validateSubmission({ ...ready, resourceScope: [], toolGrants: [{ toolId: "T1", capabilities: ["mcp.invoke"] }] })).toEqual({ ok: true });
+  });
+});

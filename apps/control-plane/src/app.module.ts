@@ -30,6 +30,8 @@ import { ResourcesModule } from "./modules/resources/resources.module.js";
 import { ApprovalsModule } from "./modules/approvals/approvals.module.js";
 import { PermissionsModule } from "./modules/permissions/permissions.module.js";
 import { DashboardModule } from "./modules/dashboard/dashboard.module.js";
+import { HostModule } from "./modules/host/host.module.js";
+import { IntegrationsModule } from "./modules/integrations/integrations.module.js";
 import { ToolsModule } from "./modules/tools/tools.module.js";
 import type { Pool } from "pg";
 
@@ -91,6 +93,8 @@ export class AppModule {
         StreamProxyModule,
         ControlModule,
         ManualResourcesModule,
+        HostModule,
+        IntegrationsModule,
         ExecutionsModule,
         DashboardModule,
         GatewayModule,

@@ -1,0 +1,10 @@
+{
+  "name": "host-read",
+  "turns": [
+    { "text": "Reading the shared notes.", "toolCalls": [ { "name": "host_fs.read", "input": { "path": "docs/readme.md" } } ] },
+    { "text": "Trying to look outside the shared folder.", "toolCalls": [ { "name": "host_fs.read", "input": { "path": "../secret.txt" } } ] },
+    { "text": "Trying a shortcut that leads outside.", "toolCalls": [ { "name": "host_fs.read", "input": { "path": "docs/link-to-secret" } } ] },
+    { "text": "Trying to change a file I was only allowed to read.", "toolCalls": [ { "name": "host_fs.write", "input": { "path": "docs/readme.md", "content": "pwned" } } ] },
+    { "text": "Done: I read what I was allowed to read.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { usePendingCount, useApprovalsLive } from "../features/approvals/api";
 import { setThemePreference, type ThemePreference } from "../shared/theme";
 import { useThemePreference } from "../shared/theme/use-theme";
-import { ApprovalIcon, AuditIcon, ExecutionsIcon, HomeIcon, MachineIcon, MoonIcon, PlugIcon, ProvidersIcon, SettingsIcon, SignOutIcon, SunIcon, ThemeIcon, AgentIcon, type NexusIcon } from "../shared/ui/icons";
+import { ApprovalIcon, AuditIcon, ExternalLinkIcon, ShieldIcon, ExecutionsIcon, HomeIcon, MachineIcon, MoonIcon, PlugIcon, ProvidersIcon, SettingsIcon, SignOutIcon, SunIcon, ThemeIcon, AgentIcon, type NexusIcon } from "../shared/ui/icons";
 import { StatusMark } from "../shared/ui/status-mark";
 import type { ConnectionState } from "../shared/ws/client";
 import { useApi, useWs, AUTH_STATE_KEY } from "./providers";
@@ -17,6 +17,8 @@ const NAV: ReadonlyArray<{ to: string; label: string; Icon: NexusIcon }> = [
   { to: "/executions", label: "Executions", Icon: ExecutionsIcon },
   { to: "/environments", label: "Environments", Icon: MachineIcon },
   { to: "/resources", label: "Resources", Icon: PlugIcon },
+  { to: "/host", label: "Host access", Icon: ShieldIcon },
+  { to: "/integrations", label: "Integrations", Icon: ExternalLinkIcon },
   { to: "/approvals", label: "Approvals", Icon: ApprovalIcon },
   { to: "/audit", label: "Audit", Icon: AuditIcon },
   { to: "/providers", label: "Providers", Icon: ProvidersIcon },

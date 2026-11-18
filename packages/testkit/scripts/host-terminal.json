@@ -1,0 +1,8 @@
+{
+  "name": "host-terminal",
+  "turns": [
+    { "text": "Listing the shared notes with an approved command.", "toolCalls": [ { "name": "host_terminal.exec", "input": { "command": "/usr/bin/ls", "args": ["docs"], "cwd": "/tmp/nexus-e2e-host/share" } } ] },
+    { "text": "Trying a command nobody enabled.", "toolCalls": [ { "name": "host_terminal.exec", "input": { "command": "/usr/bin/rm", "args": ["-rf", "docs"], "cwd": "/tmp/nexus-e2e-host/share" } } ] },
+    { "text": "Done: I only ran what was enabled.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

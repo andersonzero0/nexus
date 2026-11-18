@@ -12,3 +12,4 @@ export * from "./memory.js";
 export * from "./environments.js";
 export * from "./leases.js";
 export * from "./captures.js";
+export * from "./integrations.js";

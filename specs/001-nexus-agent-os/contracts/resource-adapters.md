@@ -87,7 +87,7 @@ reading inside managed environments do not). Users can change every default (FR-
 | `fs.write` (M2) | resource | `fs.write` | `{ resourceId?, path, content }` | no | no |
 | `fs.delete` (M2) | resource | `fs.delete` | `{ resourceId?, path }` | no | no |
 | `host_fs.*` (M3) | resource | `host_fs.*` | as `fs.*`, against host folder resources | no | per op |
-| `host_terminal.exec` (M3) | resource | `host_terminal.exec` | `{ resourceId, command, args[], cwd }` | no | no |
+| `host_terminal.exec` (M3) | resource | `host_terminal.exec` | `{ resourceId?, command, args[], cwd }` | no | no |
 | `mcp.<integration>.<tool>` (M3) | mcp | `mcp.invoke` | MCP tool `inputSchema` | no | no (unless MCP annotation `idempotentHint`) |
 
 `resourceId` may be omitted only when exactly one in-scope resource of that type is granted; otherwise

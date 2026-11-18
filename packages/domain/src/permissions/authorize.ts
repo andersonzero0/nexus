@@ -1,5 +1,6 @@
 import { getCapability, type ResourceType } from "@nexus/contracts";
 import { resolveApprovalRequirement, type ApprovalPolicy } from "../approvals/policy-resolution.js";
+import { isInsideRoot } from "../paths/confine.js";
 import { checkUrlRestrictions } from "./url-restrictions.js";
 
 /**
@@ -25,11 +26,20 @@ export interface PermissionRestrictions {
 }
 
 export interface AuthorizeTool {
+  /** The tool's row id: lets an integration tool have an approval policy of its own. */
+  readonly id?: string | undefined;
   readonly key: string;
   readonly kind: "global" | "resource" | "mcp";
   readonly enabled: boolean;
   readonly capabilityKey: string | null;
   readonly resourceType: ResourceType | null;
+}
+
+/** What a host terminal resource itself allows (its enabled scope). A grant can only narrow it, never widen it. */
+export interface ResourceScope {
+  readonly commands?: ReadonlyArray<{ readonly path: string; readonly argsPattern?: string | undefined }> | undefined;
+  /** Absolute directories; a working directory must be one of them or below one. */
+  readonly cwds?: readonly string[] | undefined;
 }
 
 export interface AuthorizeResource {
@@ -38,6 +48,8 @@ export interface AuthorizeResource {
   readonly status: ResourceState;
   /** Capabilities the resource itself exposes; a grant can only narrow these. */
   readonly capabilities: readonly string[];
+  /** The scope the user enabled the resource with (host terminal). Checked in addition to the grant's restrictions. */
+  readonly scope?: ResourceScope | undefined;
 }
 
 export interface AuthorizeGrant {
@@ -63,7 +75,14 @@ export interface AuthorizeInput {
   readonly input: Readonly<Record<string, unknown>>;
 }
 
-export type DenyCode = "NOT_AUTHORIZED" | "GRANT_REVOKED" | "RESOURCE_NOT_IN_SCOPE" | "CAPABILITY_UNKNOWN" | "RESTRICTION_VIOLATION";
+export type DenyCode =
+  | "NOT_AUTHORIZED"
+  | "GRANT_REVOKED"
+  | "RESOURCE_NOT_IN_SCOPE"
+  | "CAPABILITY_UNKNOWN"
+  | "RESTRICTION_VIOLATION"
+  | "HOST_COMMAND_NOT_ALLOWED"
+  | "HOST_CWD_NOT_ALLOWED";
 
 export type AuthorizeDecision =
   | { readonly kind: "allow"; readonly grantId?: string }
@@ -160,10 +179,21 @@ export function authorize(i: AuthorizeInput): AuthorizeDecision {
   const violation = violatesRestrictions(capabilityKey, grant.restrictions, i.input);
   if (violation !== undefined) return deny("RESTRICTION_VIOLATION", violation);
 
+  // The resource's own enabled scope (host terminal): a command or directory the user never enabled is refused here, BEFORE
+  // an approval is requested, so nobody is asked to approve something that could never run. The bridge re-checks it.
+  if (capabilityKey === "host_terminal.exec" && resource?.scope) {
+    const { commands, cwds } = resource.scope;
+    if (commands !== undefined && !commandAllowed(i.input, commands)) return deny("HOST_COMMAND_NOT_ALLOWED", "the command is not on the list enabled for this host terminal");
+    const cwd = i.input["cwd"];
+    if (cwds !== undefined && !(typeof cwd === "string" && cwd.startsWith("/") && !cwd.includes("\0") && cwds.some((d) => isInsideRoot(d, cwd)))) {
+      return deny("HOST_CWD_NOT_ALLOWED", "the working directory is not one of the directories enabled for this host terminal");
+    }
+  }
+
   if (i.userControl) return { kind: "hold", reason: "user_control" };
   if (resource && resource.status !== "available") return { kind: "hold", reason: "resource_unavailable" };
 
-  const need = resolveApprovalRequirement(capabilityKey, resource?.id ?? null, resource?.type ?? null, i.policies);
+  const need = resolveApprovalRequirement(capabilityKey, resource?.id ?? null, resource?.type ?? null, i.policies, tool.kind === "mcp" ? (tool.id ?? null) : null);
   if (need.requiresApproval) return { kind: "require_approval", policyId: need.policyId, capabilityKey, expiryS: need.expiryS, grantId: grant.id };
   return { kind: "allow", grantId: grant.id };
 }

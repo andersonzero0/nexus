@@ -1,5 +1,9 @@
 import type { CapabilityKey, ResourceType, ToolResultContent } from "@nexus/contracts";
 import type { UrlRestrictions } from "@nexus/domain";
+import type { HostBridgePort } from "../host/host-bridge.port.js";
+import type { McpPort } from "../integrations/mcp.port.js";
+
+export type { HostBridgePort, HostBridgeRequest } from "../host/host-bridge.port.js";
 
 /** The resource an operation targets, as the adapter needs it. Never carries secrets. */
 export interface ResourceRecord {
@@ -63,6 +67,10 @@ export interface AdapterContext {
     endpointsFor(environmentId: string): Promise<{ envAgentUrl: string }>;
     agentToken(environmentId: string): Promise<string>;
   };
+  /** The host bridge (M3); absent in contexts that cannot reach it. */
+  hostBridge?: HostBridgePort;
+  /** The MCP client (M3); absent in contexts that cannot reach it. */
+  mcp?: McpPort;
 }
 
 export interface ResourceAdapter {
@@ -99,7 +107,8 @@ export class AdapterRegistry {
     }
   }
   forTool(toolKey: string): ResourceAdapter | undefined {
-    return this.byTool.get(toolKey);
+    // MCP tools are discovered at run time (`mcp.<integrationId>.<name>`), so they belong to the adapter of their type
+    return this.byTool.get(toolKey) ?? (toolKey.startsWith("mcp.") ? this.byType.get("mcp_server") : undefined);
   }
   forType(type: ResourceType): ResourceAdapter | undefined {
     return this.byType.get(type);

@@ -5,11 +5,13 @@ export interface SubmissionInput {
   readonly credential: { id: string; status: ProviderStatus } | null;
   readonly model: { modelId: string; available: boolean } | null;
   /** Definitions of the agent's assigned tools. */
-  readonly tools: ReadonlyArray<{ key: string; kind: "global" | "resource" | "mcp"; capabilityKey: string | null; resourceType: ResourceType | null }>;
+  readonly tools: ReadonlyArray<{ id?: string | undefined; key: string; kind: "global" | "resource" | "mcp"; capabilityKey: string | null; resourceType: ResourceType | null }>;
   /** Live resources the agent might use. */
   readonly resources: ReadonlyArray<{ id: string; type: ResourceType }>;
   /** Active (non-revoked) grants of this agent on resources. */
   readonly grants: ReadonlyArray<{ resourceId: string; capabilities: readonly string[] }>;
+  /** Active (non-revoked) TOOL grants of this agent: what covers an integration (MCP) tool. Absent = none. */
+  readonly toolGrants?: ReadonlyArray<{ toolId: string; capabilities: readonly string[] }> | undefined;
   /** Explicit narrowing chosen at submit; undefined = every resource the agent holds a grant on. */
   readonly resourceScope: readonly string[] | undefined;
 }
@@ -35,6 +37,11 @@ export function validateSubmission(i: SubmissionInput): SubmissionResult {
     const tool = i.tools.find((t) => t.key === key);
     if (!tool || tool.kind === "global" || tool.capabilityKey === null) continue;
     const capability = tool.capabilityKey;
+    if (tool.kind === "mcp") {
+      // An integration tool is covered by a grant on THAT TOOL (FR-058); the execution's resource scope does not apply to it.
+      if (!(i.toolGrants ?? []).some((g) => g.toolId === tool.id && g.capabilities.includes("mcp.invoke"))) missing.push({ tool: tool.key, capability: "mcp.invoke" });
+      continue;
+    }
     const covered = inScope.some(
       (r) => r.type === tool.resourceType && i.grants.some((g) => g.resourceId === r.id && g.capabilities.includes(capability)),
     );

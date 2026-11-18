@@ -24,7 +24,8 @@
     "images:build": "bash images/desktop-linux/build.sh",
     "nexus": "pnpm --filter @nexus/control-plane nexus",
     "infra:up": "docker compose --env-file .env -f deploy/compose.yaml up -d",
-    "infra:down": "docker compose --env-file .env -f deploy/compose.yaml down"
+    "infra:down": "docker compose --env-file .env -f deploy/compose.yaml down",
+    "testkit:mcp": "pnpm --filter @nexus/testkit build && pnpm --filter @nexus/testkit mcp"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

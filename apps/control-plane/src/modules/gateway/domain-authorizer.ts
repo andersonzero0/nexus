@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ResourceType } from "@nexus/contracts";
+import { HostTerminalConfigSchema, type ResourceType } from "@nexus/contracts";
 import { authorize, type ApprovalPolicy, type AuthorizeGrant, type AuthorizeResource } from "@nexus/domain";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
@@ -24,7 +24,7 @@ export class DomainAuthorizer implements Authorizer {
     const userControl = resource ? await this.userControls(db, resource.id) : false;
 
     const decision = authorize({
-      tool: { key: tool.key, kind: tool.kind as "global" | "resource" | "mcp", enabled: tool.enabled, capabilityKey: tool.capabilityKey, resourceType: tool.resourceType as ResourceType | null },
+      tool: { id: tool.id, key: tool.key, kind: tool.kind as "global" | "resource" | "mcp", enabled: tool.enabled, capabilityKey: tool.capabilityKey, resourceType: tool.resourceType as ResourceType | null },
       assigned: i.assigned,
       resource,
       resourceInScope: resource !== null && execution.resourceScope.includes(resource.id),
@@ -54,7 +54,12 @@ export class DomainAuthorizer implements Authorizer {
 
   private async loadResource(db: DbOrTx, id: string, ownerId: string): Promise<AuthorizeResource | null> {
     const r = (await db.select().from(resources).where(and(eq(resources.id, id), eq(resources.ownerId, ownerId), isNull(resources.deletedAt))).limit(1))[0];
-    return r ? { id: r.id, type: r.type as ResourceType, status: r.status as AuthorizeResource["status"], capabilities: r.capabilities } : null;
+    if (!r) return null;
+    const base = { id: r.id, type: r.type as ResourceType, status: r.status as AuthorizeResource["status"], capabilities: r.capabilities };
+    if (r.type !== "host_terminal") return base;
+    // A host terminal whose stored scope no longer validates allows nothing (fail closed).
+    const cfg = HostTerminalConfigSchema.safeParse(r.config);
+    return { ...base, scope: cfg.success ? { commands: cfg.data.allowedCommands, cwds: cfg.data.allowedCwds } : { commands: [], cwds: [] } };
   }
 
   /** The active grant, or — only to explain a denial — the most recent revoked one. */
@@ -80,6 +85,6 @@ export class DomainAuthorizer implements Authorizer {
   /** The owner's CURRENT approval policies (read through the gateway transaction like everything else here). */
   private async policies(db: DbOrTx, ownerId: string): Promise<readonly ApprovalPolicy[]> {
     const rows = await db.select().from(approvalPolicies).where(eq(approvalPolicies.ownerId, ownerId));
-    return rows.map((p) => ({ id: p.id, resourceType: p.resourceType as ResourceType | null, resourceId: p.resourceId, capabilityKey: p.capabilityKey, requiresApproval: p.requiresApproval, expiryS: p.expiryS }));
+    return rows.map((p) => ({ id: p.id, resourceType: p.resourceType as ResourceType | null, resourceId: p.resourceId, toolId: p.toolId, capabilityKey: p.capabilityKey, requiresApproval: p.requiresApproval, expiryS: p.expiryS }));
   }
 }
