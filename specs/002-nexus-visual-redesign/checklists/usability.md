@@ -1,6 +1,6 @@
 # Usability protocol — SC-001 and SC-002 (8 participants)
 
-**Not run yet.** This is a human protocol; the implementation cannot fill it in. Run it once the feature is merged and record the results below.
+**Waived by the project owner (2026-11-18): not run.** NEXUS has a single user, so 8 participants are not available; SC-001 and SC-002 of spec 002 are **unmeasured**, not met. The protocol stays here for use if the project gains users.
 Source: `quickstart.md` §5.
 
 ## Setup (same for everyone)

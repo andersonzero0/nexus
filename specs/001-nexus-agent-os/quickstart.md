@@ -134,8 +134,8 @@ repeatability, then repeat V1–V3 once with a real Anthropic credential.
 
 | SC | How verified |
 |---|---|
-| SC-001 (< 15 min first-time core scenario) | Moderated session timing V1+V2 (image pre-built) |
-| SC-002, SC-003 (9/10 users) | Moderated sessions with V2 timeline/visual questions |
+| SC-001 (< 15 min first-time core scenario) | Moderated session timing V1+V2 (image pre-built). **Not measured: waived 2026-11-18 (single-user project)** |
+| SC-002, SC-003 (9/10 users) | Moderated sessions with V2 timeline/visual questions. **Not measured: waived 2026-11-18 (single-user project)** |
 | SC-004, SC-005, SC-012 | `pnpm test:perf` |
 | SC-006, SC-007, SC-010 | `pnpm test:security` |
 | SC-008 | E2E cancel test (≤ 5 s) |
@@ -172,3 +172,8 @@ scan (`pnpm test:secrets`) 9 pass; default E2E 20 tests pass; redesign E2E 72 pa
 **Waived by the project owner (2026-11-18):** V1–V3 with a **real Anthropic credential**. The project runs with local models for now
 (no hosted-provider key), so the scenarios were not repeated against the hosted model. Revisit this if a hosted provider is adopted;
 add the result here when it is.
+
+**Also waived by the project owner (2026-11-18):** the moderated usability study (T263: 10 first-time users for SC-001 to SC-003). NEXUS
+has one user, so the study cannot be run, and those three criteria are **unmeasured**, not met. The automated accessibility, keyboard
+and state checks do not replace them. Run the study if the project gains users.
+
