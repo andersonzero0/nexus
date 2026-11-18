@@ -14,7 +14,8 @@ import { deriveBlocks } from "../model/graph";
 import type { Block } from "../model/types";
 
 /** Poll period for configuration lists without a WebSocket topic (gap G1, contracts/backend-usage.md). */
-export const CANVAS_POLL_MS = 2000;
+// 1 s, not 2: with no live channel for agents and grants (G1) a change waits up to one period plus the round trip, and SC-006 asks for ≤ 2 s in 95 % of cases.
+export const CANVAS_POLL_MS = 1000;
 const ENV_DETAIL_POLL_MS = 5000;
 
 const visible = (): boolean => typeof document === "undefined" || document.visibilityState === "visible";
@@ -52,7 +53,7 @@ export interface WorkspaceData {
 }
 
 /**
- * The ONLY module where canvas polling lives. `GET /agents` is polled every 2 s while the canvas is mounted and the tab is visible;
+ * The ONLY module where canvas polling lives. `GET /agents` is polled every second while the canvas is mounted and the tab is visible;
  * agent details (for `modelSettings.effort`) are NOT polled — one query per agent keyed by its `updatedAt`, so a detail is refetched
  * only when that agent changed. Environments, templates and resources come from the shared cache and the WebSocket topics.
  */
