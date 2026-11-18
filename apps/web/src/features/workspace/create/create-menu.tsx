@@ -23,12 +23,12 @@ export function CreateMenu({ spot, onPick, onClose }: { spot: CreateSpot | null;
   useEffect(() => {
     if (!spot) return;
     first.current?.focus();
-    const onDown = (e: MouseEvent): void => {
+    const onDown = (e: PointerEvent): void => {
       if (!(e.target as HTMLElement).closest("[data-create-menu]")) onClose();
     };
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown, true); // capture: the canvas pane stops pointer events from bubbling
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown, true);
     };
   }, [spot, onClose]);
   if (!spot) return null;

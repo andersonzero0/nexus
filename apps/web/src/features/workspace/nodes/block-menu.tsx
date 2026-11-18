@@ -16,12 +16,12 @@ export function BlockMenu({ block }: { block: Block }) {
   useEffect(() => {
     if (!open) return;
     first.current?.focus();
-    const onDown = (e: MouseEvent): void => {
+    const onDown = (e: PointerEvent): void => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown, true); // capture: the canvas pane stops pointer events from bubbling
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown, true);
     };
   }, [open]);
 

@@ -205,7 +205,12 @@ test("right-click on the empty canvas opens the create menu, and the minimap and
   }
   await page.mouse.click(spot.x, spot.y, { button: "right" });
   await expect(page.getByRole("menu", { name: "Create" })).toBeVisible();
+  await page.mouse.click(canvas.x + 30, canvas.y + canvas.height - 120); // a click on the canvas pane closes it (the pane stops pointer events from bubbling)
+  await expect(page.getByRole("menu", { name: "Create" })).toBeHidden();
+  await page.mouse.click(spot.x, spot.y, { button: "right" });
+  await expect(page.getByRole("menu", { name: "Create" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Create" })).toBeHidden();
   // brightness of the painted background, whatever colour syntax the browser reports (oklch, color(), rgb)
   const brightness = async (sel: string): Promise<number> =>
     page.locator(sel).first().evaluate((el) => {
