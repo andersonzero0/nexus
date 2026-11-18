@@ -351,7 +351,13 @@ function CanvasInner({ blocks, allFetched, onRequestCreate, connections = [], on
       }
       return;
     }
-    if (shortcut !== "connect" || connectionsDisabled) return;
+    if (shortcut === "connect" && connectionsDisabled) {
+      // never ignore a key silently: say why nothing happened
+      polite("Workspace is out of date, reconnecting. Connecting is paused until it is up to date.");
+      e.preventDefault();
+      return;
+    }
+    if (shortcut !== "connect") return;
     const port = t.closest<HTMLElement>(".nx-port");
     const nodeEl = t.closest<HTMLElement>(".react-flow__node");
     const nodeId = nodeEl?.dataset["id"];
@@ -452,6 +458,13 @@ function CanvasInner({ blocks, allFetched, onRequestCreate, connections = [], on
         className="nx-canvas relative h-full w-full"
         onKeyDown={onKeyDown}
         onKeyDownCapture={onKeyDownCapture}
+        onContextMenu={(e) => {
+          // right-click on the empty canvas opens the create menu at that spot (not the browser's menu)
+          if (!onRequestCreate || !(e.target as HTMLElement).classList.contains("react-flow__pane")) return;
+          e.preventDefault();
+          const screen = { x: e.clientX, y: e.clientY };
+          onRequestCreate({ screen, flow: flow.screenToFlowPosition(screen) });
+        }}
         onDoubleClick={(e) => {
           if (!onRequestCreate || !(e.target as HTMLElement).classList.contains("react-flow__pane")) return;
           const screen = { x: e.clientX, y: e.clientY };

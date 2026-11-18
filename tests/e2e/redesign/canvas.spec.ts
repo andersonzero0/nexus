@@ -187,3 +187,38 @@ for (const theme of ["light", "dark"] as const) {
     await expectNoAxeViolations(page);
   });
 }
+
+test("right-click on the empty canvas opens the create menu, and the minimap and zoom controls follow the dark theme", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  await setTheme(page, "dark");
+  const canvas = await page.getByTestId("workspace-canvas").boundingBox();
+  if (!canvas) throw new Error("no canvas");
+  // a point that really is empty pane (a block there would get its own behaviour)
+  let spot = { x: canvas.x + canvas.width * 0.5, y: canvas.y + canvas.height * 0.5 };
+  for (const [fx, fy] of [[0.8, 0.3], [0.5, 0.2], [0.2, 0.8], [0.6, 0.6], [0.9, 0.1]] as const) {
+    const p = { x: canvas.x + canvas.width * fx, y: canvas.y + canvas.height * fy };
+    if (await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains("react-flow__pane") ?? false, p)) {
+      spot = p;
+      break;
+    }
+  }
+  await page.mouse.click(spot.x, spot.y, { button: "right" });
+  await expect(page.getByRole("menu", { name: "Create" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // brightness of the painted background, whatever colour syntax the browser reports (oklch, color(), rgb)
+  const brightness = async (sel: string): Promise<number> =>
+    page.locator(sel).first().evaluate((el) => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 1;
+      const ctx = c.getContext("2d");
+      if (!ctx) return 255;
+      ctx.fillStyle = "#fff";
+      ctx.fillStyle = getComputedStyle(el).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r = 255, g = 255, b = 255] = ctx.getImageData(0, 0, 1, 1).data;
+      return (r + g + b) / 3;
+    });
+  expect(await brightness(".react-flow__minimap")).toBeLessThan(90);
+  expect(await brightness(".react-flow__controls-button")).toBeLessThan(90);
+});

@@ -2,22 +2,22 @@
 .nx-canvas {
   --xy-background-color: var(--nx-canvas-bg);
   --xy-background-pattern-dots-color-default: var(--nx-canvas-dot);
-  --xy-edge-stroke-default: var(--nx-edge);
-  --xy-edge-stroke-selected-default: var(--nx-edge-active);
-  --xy-edge-label-color-default: var(--nx-ink-1);
-  --xy-edge-label-background-color-default: var(--nx-surface-1);
-  --xy-handle-background-color-default: var(--nx-surface-1);
-  --xy-handle-border-color-default: var(--nx-line-strong);
-  --xy-connectionline-stroke-default: var(--nx-edge-active);
-  --xy-minimap-background-color-default: var(--nx-surface-1);
-  --xy-minimap-mask-background-color-default: color-mix(in oklab, var(--nx-canvas-bg) 70%, transparent);
-  --xy-minimap-node-background-color-default: var(--nx-line-strong);
-  --xy-controls-button-background-color-default: var(--nx-surface-1);
-  --xy-controls-button-background-color-hover-default: var(--nx-surface-3);
-  --xy-controls-button-color-default: var(--nx-ink-1);
-  --xy-controls-button-color-hover-default: var(--nx-ink-1);
-  --xy-controls-button-border-color-default: var(--nx-line);
-  --xy-attribution-background-color-default: var(--nx-surface-1);
+  --xy-edge-stroke: var(--nx-edge);
+  --xy-edge-stroke-selected: var(--nx-edge-active);
+  --xy-edge-label-color: var(--nx-ink-1);
+  --xy-edge-label-background-color: var(--nx-surface-1);
+  --xy-handle-background-color: var(--nx-surface-1);
+  --xy-handle-border-color: var(--nx-line-strong);
+  --xy-connectionline-stroke: var(--nx-edge-active);
+  --xy-minimap-background-color: var(--nx-surface-1);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--nx-canvas-bg) 70%, transparent);
+  --xy-minimap-node-background-color: var(--nx-line-strong);
+  --xy-controls-button-background-color: var(--nx-surface-1);
+  --xy-controls-button-background-color-hover: var(--nx-surface-3);
+  --xy-controls-button-color: var(--nx-ink-1);
+  --xy-controls-button-color-hover: var(--nx-ink-1);
+  --xy-controls-button-border-color: var(--nx-line);
+  --xy-attribution-background-color: var(--nx-surface-1);
   font-family: var(--nx-font-ui);
 }
 .nx-canvas .react-flow__attribution {

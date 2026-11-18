@@ -13,6 +13,13 @@ let envId = "";
 let desktopId = "";
 
 const nodeOf = (page: Page, name: string) => page.locator(".react-flow__node").filter({ hasText: name }).first();
+/** Focuses a block and waits until it really has focus: a block that has just appeared is not focusable until React Flow has measured it. */
+async function focusNode(page: Page, name: string): Promise<void> {
+  await expect(async () => {
+    await nodeOf(page, name).focus();
+    await expect(nodeOf(page, name)).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+}
 const positions = (page: Page): Promise<Record<string, { x: number; y: number }>> =>
   page.evaluate(() => (JSON.parse(localStorage.getItem("nexus.workspace.v1") ?? "{}") as { blocks?: Record<string, { x: number; y: number }> }).blocks ?? {});
 const viewport = async (page: Page): Promise<{ x: number; y: number; zoom: number }> => {
@@ -37,9 +44,12 @@ test("setup: a machine and an agent with the desktop tool", async ({ page }) => 
 test("create an agent and a note without the mouse: Shift+A, choose Agent, name it, Enter; N makes a note", async ({ page }) => {
   await signIn(page);
   await page.goto("/");
-  await page.locator("body").press("Shift+A");
   const menu = page.getByRole("menu", { name: "Create" });
-  await expect(menu).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Canvas tools" })).toBeVisible();
+  await expect(async () => { // the page may still be settling (live connection): press again until the menu opens
+    await page.locator("body").press("Shift+A");
+    await expect(menu).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await page.keyboard.press("Enter"); // the first entry (Agent) has focus
   const form = page.getByTestId("quick-create").getByRole("form", { name: "New agent" });
   await expect(form).toBeVisible();
@@ -88,7 +98,7 @@ test("arrow keys move a focused block 10 px (Shift: 50 px) and announce where it
   const node = nodeOf(page, agentName);
   await expect(node).toBeVisible();
   await page.waitForTimeout(700); // a first layout is saved 300 ms after it is made
-  await node.focus();
+  await focusNode(page, agentName);
   const id = (await node.getAttribute("data-id")) ?? "";
   const before = (await positions(page))[id];
   if (!before) throw new Error("no stored position");
@@ -104,9 +114,15 @@ test("arrow keys move a focused block 10 px (Shift: 50 px) and announce where it
 test("keyboard-only connect and disconnect: C, choose the machine, Confirm; then Delete on the line and Enter removes it (two key actions)", async ({ page }) => {
   await signIn(page);
   await page.goto("/");
-  await nodeOf(page, agentName).focus();
-  await page.keyboard.press("c");
+  await expect(page.getByTestId("workspace-stale")).toBeHidden({ timeout: 30_000 }); // connecting is paused while the workspace is out of date
+  await expect(page.getByRole("status", { name: "Connection" })).toContainText("online");
   const combo = page.getByRole("dialog", { name: "Connect to…" });
+  // Connecting is paused (and announced) while the live connection is re-syncing, which the dev proxy does now and then: press again until it opens
+  await expect(async () => {
+    await focusNode(page, agentName);
+    await page.keyboard.press("c");
+    await expect(combo).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await combo.getByRole("option", { name: new RegExp(`${envName} — all resources`) }).focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: `Give ${agentName} access to ${envName}` });
@@ -131,7 +147,7 @@ test("O opens the machine panel, Esc closes it and focus returns to the block; D
   await signIn(page);
   await page.goto("/");
   const node = nodeOf(page, envName);
-  await node.focus();
+  await focusNode(page, envName);
   await page.keyboard.press("o");
   const panel = page.getByRole("complementary", { name: `Machine: ${envName}` });
   await expect(panel).toBeVisible();
@@ -156,7 +172,7 @@ test("A opens the approval waiting on a focused block; the pin and the card are 
   expect(started.ok(), await started.text()).toBe(true);
   const agent = block(page, "agent", agentName);
   await expect(agent.getByTestId("approval-pin")).toBeVisible({ timeout: 90_000 });
-  await nodeOf(page, agentName).focus();
+  await focusNode(page, agentName);
   await page.keyboard.press("a");
   const popover = page.getByRole("dialog", { name: /Approval needed: desktop\.mouse/ });
   await expect(popover).toBeVisible();
