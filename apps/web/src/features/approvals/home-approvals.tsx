@@ -12,7 +12,7 @@ export function HomeApprovals() {
   const items = sortPending(pending.data ?? []);
   if (items.length === 0) return null;
   return (
-    <section aria-label="Needs your attention" className="mb-6 flex flex-col gap-3 rounded-[var(--nx-radius-md)] border-2 border-warning p-4" data-testid="home-approvals">
+    <section aria-label="Needs your attention" className="mb-6 flex flex-col gap-3 nx-card nx-card-attention border-2 p-4" data-testid="home-approvals">
       <h2 className="text-lg font-semibold">{items.length === 1 ? "1 action is waiting for your approval" : `${String(items.length)} actions are waiting for your approval`}</h2>
       <ul className="flex flex-col gap-3" aria-label="Pending approvals">
         {items.slice(0, 3).map((a) => <ApprovalCard key={a.id} approval={a} highlight />)}

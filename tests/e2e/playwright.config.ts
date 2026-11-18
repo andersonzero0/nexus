@@ -8,6 +8,7 @@ import { E2E_API_PORT, E2E_ENV, E2E_WEB_PORT, REPO_ROOT } from "./env.ts";
 export default defineConfig({
   testDir: ".",
   testMatch: "**/*.spec.ts",
+  testIgnore: ["redesign/**"],
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,

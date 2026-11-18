@@ -1,12 +1,13 @@
 import { Button } from "@heroui/react";
 import type { ResourceSummary } from "@nexus/contracts";
 import { useMemo, useState } from "react";
-import { Chip, Dialog } from "../../shared/ui/dialog";
+import { Dialog } from "../../shared/ui/dialog";
 import { ErrorState } from "../../shared/ui/states";
 import { useAgents } from "../agents/api";
 import { useResources } from "../resources/api";
 import { useCreateGrant, usePatchGrant, useRevokeGrant } from "./api";
-import { approvalsAvailable, capabilityRows, emptyRestrictionForm, restrictionFieldsFor, restrictionsFromForm, restrictionsToForm, type RestrictionForm } from "./grant-model";
+import { GrantFields } from "./grant-form";
+import { capabilityRows, emptyRestrictionForm, restrictionsFromForm, restrictionsToForm, type RestrictionForm } from "./grant-model";
 
 /** An active grant being edited. */
 export interface EditableGrant {
@@ -27,7 +28,7 @@ export interface GrantDialogProps {
   readonly existing?: EditableGrant;
 }
 
-const inputCls = "rounded-[var(--nx-radius-sm)] border border-separator bg-background px-2 py-1 text-sm";
+const inputCls = "nx-field px-2 py-1 text-sm";
 
 function GrantForm({ agentId, resourceId, existing, onClose }: Omit<GrantDialogProps, "open">) {
   const agents = useAgents();
@@ -42,7 +43,6 @@ function GrantForm({ agentId, resourceId, existing, onClose }: Omit<GrantDialogP
 
   const target: ResourceSummary | undefined = (resources.data ?? []).find((r) => r.id === resource);
   const rows = useMemo(() => (target ? capabilityRows(target.type, target.capabilities) : []), [target]);
-  const fields = target ? restrictionFieldsFor(target.type) : [];
   const busy = create.isPending || patch.isPending || revoke.isPending;
   const error = (create.error ?? patch.error ?? revoke.error) as unknown;
   const canSave = agent !== "" && target !== undefined && caps.size > 0 && !busy;
@@ -87,59 +87,7 @@ function GrantForm({ agentId, resourceId, existing, onClose }: Omit<GrantDialogP
         </label>
       </div>
 
-      {target ? (
-        <fieldset className="flex flex-col gap-1">
-          <legend className="mb-1 text-sm font-medium">What can the agent do with it?</legend>
-          <p className="text-xs text-muted">Nothing is allowed unless you tick it. You can change or revoke this at any time; running tasks follow the change on their next action.</p>
-          {rows.map((r) => (
-            <label key={r.key} className="flex flex-wrap items-center gap-2 py-1 text-sm" data-capability={r.key}>
-              <input type="checkbox" checked={caps.has(r.key)} onChange={() => { toggle(r.key); }} />
-              <span>{r.label}</span>
-              <span className="font-mono text-xs text-muted">{r.key}</span>
-              <Chip tone={r.access === "write" ? "warning" : "neutral"}>{r.access === "write" ? "Changes things" : "Read only"}</Chip>
-              {r.sensitivity === "high" ? <Chip tone="danger">High sensitivity</Chip> : r.sensitivity === "medium" ? <Chip tone="warning">Medium sensitivity</Chip> : null}
-              {r.asksApproval ? <Chip tone="warning">{approvalsAvailable() ? "Asks for your approval" : "Needs approval (not available: refused)"}</Chip> : null}
-            </label>
-          ))}
-          {rows.length === 0 ? <p className="text-sm text-muted">This resource exposes nothing that can be granted yet.</p> : null}
-        </fieldset>
-      ) : null}
-
-      {fields.length > 0 ? (
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-sm font-medium">Limits (optional)</legend>
-          {fields.includes("urlAllow") ? (
-            <label className="flex flex-col gap-1 text-sm">
-              Only these sites <span className="text-xs text-muted">One per line: example.com, *.example.com. Empty = any public site.</span>
-              <textarea rows={2} className={inputCls} value={form.urlAllow} onChange={(e) => { setForm({ ...form, urlAllow: e.target.value }); }} />
-            </label>
-          ) : null}
-          {fields.includes("urlDeny") ? (
-            <label className="flex flex-col gap-1 text-sm">
-              Never these sites <span className="text-xs text-muted">Wins over “only these sites”.</span>
-              <textarea rows={2} className={inputCls} value={form.urlDeny} onChange={(e) => { setForm({ ...form, urlDeny: e.target.value }); }} />
-            </label>
-          ) : null}
-          {fields.includes("allowInternal") ? (
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={form.allowInternal} onChange={(e) => { setForm({ ...form, allowInternal: e.target.checked }); }} />
-              <span>Allow addresses inside my network (localhost, 192.168.x.x…). Leave off unless you need it.</span>
-            </label>
-          ) : null}
-          {fields.includes("paths") ? (
-            <label className="flex flex-col gap-1 text-sm">
-              Only these folders <span className="text-xs text-muted">One per line, relative to the root (docs, src/app). Empty = the whole root.</span>
-              <textarea rows={2} className={inputCls} value={form.paths} onChange={(e) => { setForm({ ...form, paths: e.target.value }); }} />
-            </label>
-          ) : null}
-          {fields.includes("commands") ? (
-            <label className="flex flex-col gap-1 text-sm">
-              Only these commands <span className="text-xs text-muted">One per line: <code>git</code> or <code>git :: status|log</code> (arguments pattern). Empty = any allowed command.</span>
-              <textarea rows={3} className={inputCls} value={form.commands} onChange={(e) => { setForm({ ...form, commands: e.target.value }); }} />
-            </label>
-          ) : null}
-        </fieldset>
-      ) : null}
+      {target ? <GrantFields type={target.type} exposed={target.capabilities} caps={caps} onToggle={toggle} form={form} onForm={setForm} /> : null}
 
       {error ? <ErrorState error={error} title="Could not save access" /> : null}
       <div className="flex flex-wrap justify-between gap-2">

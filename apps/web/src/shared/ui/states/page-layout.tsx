@@ -25,10 +25,10 @@ export function PageLayout({
     <div className="mx-auto w-full max-w-[var(--nx-content-max)] px-4 py-6 md:px-8">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold" tabIndex={-1} id="page-title">
+          <h1 className="text-[length:var(--nx-text-3xl)] leading-[var(--nx-leading-tight)]" tabIndex={-1} id="page-title">
             {title}
           </h1>
-          {description ? <p className="mt-1 text-muted">{description}</p> : null}
+          {description ? <p className="mt-1 max-w-prose text-[var(--nx-ink-2)]">{description}</p> : null}
         </div>
         {actions ? <div className="flex gap-2">{actions}</div> : null}
       </header>

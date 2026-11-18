@@ -28,7 +28,7 @@ export function RunTaskDialog({ agent, onClose, onSubmitted }: { agent: AgentSum
             rows={5}
             maxLength={MAX_TASK_CHARS}
             required
-            className="rounded-[var(--nx-radius-md)] border border-separator bg-background p-2"
+            className="nx-field p-2"
           />
           <span className="text-xs text-muted">{task.length.toLocaleString()} / {MAX_TASK_CHARS.toLocaleString()}</span>
         </label>

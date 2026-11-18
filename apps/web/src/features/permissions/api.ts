@@ -1,14 +1,24 @@
 import { GrantSchema, type Grant, type GrantCreate, type GrantPatch } from "@nexus/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { useApi } from "../../app/providers";
 import { AGENTS_KEY } from "../agents/api";
 import { resourceKeys } from "../resources/api";
+import { invalidateAndSync } from "../../shared/sync/broadcast";
 
+
+/** Active grants (everything the canvas draws as lines). */
+export const grantKeys = { active: ["grants", "active"] as const };
+
+export function useGrants(opts: { refetchInterval?: number | false } = {}) {
+  const api = useApi();
+  return useQuery({ queryKey: grantKeys.active, queryFn: () => api.get("/grants", { query: { active: "true" }, schema: z.array(GrantSchema) }), refetchInterval: opts.refetchInterval ?? false });
+}
 
 /** After any grant change, agent access views, the agent list and every resource view are stale (they share these prefixes). */
 function useRefreshAccess(): () => Promise<unknown> {
   const qc = useQueryClient();
-  return () => Promise.all([qc.invalidateQueries({ queryKey: AGENTS_KEY }), qc.invalidateQueries({ queryKey: resourceKeys.list })]);
+  return () => invalidateAndSync(qc, AGENTS_KEY, resourceKeys.list, grantKeys.active);
 }
 
 export function useCreateGrant() {

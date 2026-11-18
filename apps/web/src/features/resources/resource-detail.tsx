@@ -28,7 +28,7 @@ export function ResourceAgents({ resource, onGrant, onEdit }: { resource: Resour
               const rows = capabilityRows(resource.type, a.capabilities);
               const limits = describeRestrictions(a.restrictions);
               return (
-                <li key={a.grantId} className="rounded-[var(--nx-radius-md)] border border-separator p-3" data-testid="resource-agent">
+                <li key={a.grantId} className="nx-card p-3" data-testid="resource-agent">
                   <p className="font-medium">{a.agent.name}</p>
                   <ul className="mt-2 flex flex-wrap gap-2" aria-label={`Capabilities of ${a.agent.name}`}>
                     {rows.map((c) => (

@@ -30,10 +30,13 @@ function PassphraseForm({
   });
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-[var(--nx-bg)] p-4">
+      <span className="text-3xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }} aria-hidden="true">
+        NEXUS
+      </span>
       <Card className="w-full max-w-md">
         <Card.Header>
-          <Card.Title>{isSetup ? "Welcome to NEXUS" : "Sign in"}</Card.Title>
+          <Card.Title className="text-[length:var(--nx-text-xl)]" style={{ fontFamily: "var(--nx-font-display)" }}>{isSetup ? "Welcome to NEXUS" : "Sign in"}</Card.Title>
           <Card.Description>
             {isSetup
               ? `Choose a local passphrase (at least ${String(MIN_PASSPHRASE_LENGTH)} characters). It protects this NEXUS installation on this machine.`

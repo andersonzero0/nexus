@@ -10,7 +10,7 @@ import { useSaveAgent, useTools } from "./api";
 type FormIn = z.input<typeof AgentCreateSchema>;
 type FormOut = z.output<typeof AgentCreateSchema>;
 
-const selectCls = "rounded-[var(--nx-radius-md)] border border-separator bg-background p-2";
+const selectCls = "nx-field p-2";
 
 const defaults = (agent?: Agent): FormIn =>
   agent
@@ -26,7 +26,7 @@ function flattenErrors(errors: object, prefix = ""): string[] {
   });
 }
 
-export function AgentForm({ agent, onDone }: { agent?: Agent | undefined; onDone: () => void }) {
+export function AgentForm({ agent, onDone, onSaved }: { agent?: Agent | undefined; onDone: () => void; onSaved?: (agent: Agent) => void }) {
   const save = useSaveAgent();
   const providers = useProviders();
   const tools = useTools();
@@ -48,7 +48,7 @@ export function AgentForm({ agent, onDone }: { agent?: Agent | undefined; onDone
       aria-label={agent ? "Edit agent" : "Create agent"}
       onSubmit={(e) => {
         void handleSubmit((v) => {
-          const onSuccess = () => { onDone(); };
+          const onSuccess = (saved: Agent) => { onSaved?.(saved); onDone(); };
           if (agent) save.mutate({ id: agent.id, patch: { ...v, ifVersion: agent.version } }, { onSuccess });
           else save.mutate({ create: v }, { onSuccess });
         })(e);
@@ -115,7 +115,7 @@ export function AgentForm({ agent, onDone }: { agent?: Agent | undefined; onDone
               {list.map((t) => (
                 <label key={t.key} className="flex items-start gap-2 py-1 text-sm">
                   <input type="checkbox" value={t.key} {...register("toolKeys")} />
-                  <span><span className="font-mono">{t.key}</span> — {t.description}</span>
+                  <span><span className="[font-family:var(--nx-font-mono)]">{t.key}</span> — {t.description}</span>
                 </label>
               ))}
             </div>
@@ -123,7 +123,7 @@ export function AgentForm({ agent, onDone }: { agent?: Agent | undefined; onDone
         )}
       </fieldset>
       {Object.keys(formState.errors).length > 0 ? (
-        <div role="alert" className="rounded-[var(--nx-radius-md)] border border-danger p-3 text-sm">
+        <div role="alert" className="nx-card nx-card-danger p-3 text-sm">
           <p className="font-medium">Fix these fields before saving:</p>
           <ul className="list-disc pl-5">
             {flattenErrors(formState.errors).map((m) => <li key={m}>{m}</li>)}

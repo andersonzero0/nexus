@@ -39,7 +39,6 @@ export function formatParams(paramsMasked: unknown): string {
 export const sortPending = (list: readonly ApprovalRequest[]): ApprovalRequest[] => [...list].sort((a, b) => (a.requestedAt < b.requestedAt ? -1 : a.requestedAt > b.requestedAt ? 1 : 0));
 
 export const STATUS_LABEL: Record<ApprovalRequest["status"], string> = { pending: "Waiting for you", approved: "Approved", rejected: "Rejected", expired: "Expired", cancelled: "Cancelled" };
-export const STATUS_TONE: Record<ApprovalRequest["status"], "neutral" | "success" | "danger" | "warning"> = { pending: "warning", approved: "success", rejected: "danger", expired: "danger", cancelled: "neutral" };
 
 export const OUTCOME_LABEL: Record<NonNullable<ApprovalRequest["outcome"]>, string> = {
   executed_succeeded: "Ran and succeeded",

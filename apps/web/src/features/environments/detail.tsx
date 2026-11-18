@@ -1,8 +1,8 @@
 import { Button } from "@heroui/react";
-import type { EnvironmentDetail, EnvironmentState, EnvironmentTemplate } from "@nexus/contracts";
+import type { EnvironmentDetail, EnvironmentTemplate } from "@nexus/contracts";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Chip, Dialog } from "../../shared/ui/dialog";
+import { Dialog } from "../../shared/ui/dialog";
 import { QueryState } from "../../shared/ui/states";
 import { useEnvironment, useEnvironmentAction } from "./api";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -10,19 +10,8 @@ import { EditEnvironmentDialog } from "./edit-dialog";
 import { useEnvironmentLifecycle } from "./lifecycle-controls";
 import { EnvironmentLogs } from "./logs";
 import { memoryLabel, resolutionLabel, utilizationGauges } from "./model";
+import { StatusMark } from "../../shared/ui/status-mark";
 
-export const STATUS_TONE: Record<EnvironmentState, "success" | "danger" | "warning" | "neutral"> = {
-  running: "success",
-  failed: "danger",
-  creating: "warning",
-  starting: "warning",
-  restarting: "warning",
-  stopping: "warning",
-  deleting: "warning",
-  stopped: "neutral",
-};
-
-const RESOURCE_TONE: Record<string, "success" | "danger" | "warning" | "neutral"> = { available: "success", unavailable: "danger", disconnected: "warning", unauthorized: "warning" };
 
 /** CPU and memory against the container's limits, or an explicit "unavailable" (FR-024). */
 export function Utilization({ environment }: { environment: EnvironmentDetail }) {
@@ -48,7 +37,7 @@ export function EnvironmentOverview({ environment }: { environment: EnvironmentD
   return (
     <div className="flex flex-col gap-5" data-testid="environment-detail">
       <div className="flex flex-wrap items-center gap-2">
-        <Chip tone={STATUS_TONE[environment.status]}>{environment.status}</Chip>
+        <StatusMark domain="environment" value={environment.status} />
         <span className="text-sm text-muted">
           {environment.templateKey} · {environment.cpuCores} CPU · {memoryLabel(environment.memoryMb)} · {resolutionLabel(environment.resolution)}
         </span>
@@ -67,7 +56,7 @@ export function EnvironmentOverview({ environment }: { environment: EnvironmentD
             {environment.resources.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2 text-sm" data-testid="env-resource">
                 <span>{r.name} <span className="text-muted">({r.type})</span></span>
-                <Chip tone={RESOURCE_TONE[r.status] ?? "neutral"}>{r.status}</Chip>
+                <StatusMark domain="resource" value={r.status} />
               </li>
             ))}
           </ul>

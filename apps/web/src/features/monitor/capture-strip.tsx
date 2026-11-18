@@ -31,13 +31,13 @@ export function CaptureStrip({ captures, selectedId, onSelect }: { captures: rea
 export function CaptureView({ capture, onBack }: { capture: VisualCapture; onBack: (() => void) | null }) {
   return (
     <figure className="flex flex-col gap-2" data-testid="capture-view" data-capture-id={capture.id}>
-      <img src={captureImageUrl(capture.id)} alt={`Desktop capture taken at ${time(capture)}`} className="w-full rounded-[var(--nx-radius-md)] border border-separator" />
+      <img src={captureImageUrl(capture.id)} alt={`Desktop capture taken at ${time(capture)}`} className="w-full nx-card" />
       <figcaption className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         <span>
           Capture · {time(capture)} · {capture.width}×{capture.height}
         </span>
         {onBack ? (
-          <button type="button" onClick={onBack} className="rounded-[var(--nx-radius-md)] border border-separator px-2 py-1 text-foreground">
+          <button type="button" onClick={onBack} className="nx-field px-2 py-1 text-foreground">
             Back to live view
           </button>
         ) : null}

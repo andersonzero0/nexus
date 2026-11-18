@@ -24,7 +24,7 @@ export function EnvironmentLogs({ environmentId }: { environmentId: string }) {
         ) : logs.data.lines.length === 0 ? (
           <p className="text-sm text-muted" data-testid="no-logs">No log lines yet.</p>
         ) : (
-          <pre tabIndex={0} aria-label="Environment logs" data-testid="env-logs" className="max-h-72 overflow-auto rounded-[var(--nx-radius-md)] border border-separator bg-content2 p-3 text-xs">
+          <pre tabIndex={0} aria-label="Environment logs" data-testid="env-logs" className="max-h-72 overflow-auto nx-pre p-3 text-xs">
             {logs.data.lines.join("\n")}
           </pre>
         )

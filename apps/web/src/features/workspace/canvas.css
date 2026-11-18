@@ -1,0 +1,276 @@
+/* Canvas theme: React Flow variables mapped onto the NEXUS tokens (both themes; no raw colours). */
+.nx-canvas {
+  --xy-background-color: var(--nx-canvas-bg);
+  --xy-background-pattern-dots-color-default: var(--nx-canvas-dot);
+  --xy-edge-stroke-default: var(--nx-edge);
+  --xy-edge-stroke-selected-default: var(--nx-edge-active);
+  --xy-edge-label-color-default: var(--nx-ink-1);
+  --xy-edge-label-background-color-default: var(--nx-surface-1);
+  --xy-handle-background-color-default: var(--nx-surface-1);
+  --xy-handle-border-color-default: var(--nx-line-strong);
+  --xy-connectionline-stroke-default: var(--nx-edge-active);
+  --xy-minimap-background-color-default: var(--nx-surface-1);
+  --xy-minimap-mask-background-color-default: color-mix(in oklab, var(--nx-canvas-bg) 70%, transparent);
+  --xy-minimap-node-background-color-default: var(--nx-line-strong);
+  --xy-controls-button-background-color-default: var(--nx-surface-1);
+  --xy-controls-button-background-color-hover-default: var(--nx-surface-3);
+  --xy-controls-button-color-default: var(--nx-ink-1);
+  --xy-controls-button-color-hover-default: var(--nx-ink-1);
+  --xy-controls-button-border-color-default: var(--nx-line);
+  --xy-attribution-background-color-default: var(--nx-surface-1);
+  font-family: var(--nx-font-ui);
+}
+.nx-canvas .react-flow__attribution {
+  color: var(--nx-ink-2);
+}
+.nx-canvas .react-flow__attribution a {
+  color: var(--nx-ink-1);
+}
+.nx-canvas .react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+}
+.nx-canvas .react-flow__handle:hover,
+.nx-canvas .react-flow__handle.connectingto {
+  border-color: var(--nx-edge-active);
+}
+.nx-canvas .react-flow__node:focus-visible {
+  outline: 2px solid var(--nx-focus);
+  outline-offset: 3px;
+  border-radius: var(--nx-radius-lg);
+}
+
+/* Blocks */
+.nx-block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2);
+  width: 240px;
+  padding: var(--nx-space-3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface-1);
+  color: var(--nx-ink-1);
+  box-shadow: var(--nx-block-shadow);
+}
+.nx-block[data-kind="environment"] {
+  width: 320px;
+}
+.nx-block[data-selected="true"] {
+  border-color: var(--nx-accent);
+  box-shadow: 0 0 0 2px var(--nx-accent), var(--nx-block-shadow);
+}
+.nx-block-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+.nx-block-icon {
+  display: inline-flex;
+  padding: var(--nx-space-1_5);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent);
+}
+.nx-block-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--nx-text-lg);
+}
+.nx-block-facts {
+  display: grid;
+  gap: var(--nx-space-0_5);
+  margin: 0;
+  font-size: var(--nx-text-xs);
+}
+.nx-block-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nx-space-2);
+}
+.nx-block-fact dt {
+  color: var(--nx-ink-2);
+}
+.nx-block-fact dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--nx-font-mono);
+  text-align: right;
+}
+.nx-block-reason,
+.nx-block-note {
+  margin: 0;
+  font-size: var(--nx-text-xs);
+  color: var(--nx-ink-2);
+}
+.nx-ports {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-port {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-1) var(--nx-space-2);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface-2);
+  font-size: var(--nx-text-sm);
+}
+.nx-port:focus-visible {
+  outline: 2px solid var(--nx-focus);
+  outline-offset: 2px;
+}
+.nx-port[data-in-use="true"] {
+  border-color: var(--nx-status-active);
+}
+.nx-port-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx-port-use {
+  font-size: var(--nx-text-xs);
+  color: var(--nx-status-active-ink);
+}
+/* Labels give way to shapes when zoomed far out (the minimap and outline keep names reachable). */
+.nx-canvas[data-zoom="low"] .nx-block-facts,
+.nx-canvas[data-zoom="low"] .nx-ports,
+.nx-canvas[data-zoom="low"] .nx-block-note {
+  display: none;
+}
+
+/* Block menu, popovers */
+.nx-block-menu {
+  position: absolute;
+  top: var(--nx-space-2);
+  right: var(--nx-space-2);
+}
+.nx-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--nx-radius-md);
+  color: var(--nx-ink-2);
+}
+.nx-icon-button:hover {
+  background: var(--nx-surface-3);
+  color: var(--nx-ink-1);
+}
+.nx-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-0_5);
+  padding: var(--nx-space-1);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface-1);
+  box-shadow: var(--nx-shadow-3);
+}
+.nx-block-menu .nx-menu {
+  position: absolute;
+  right: 0;
+  top: 32px;
+  z-index: var(--nx-z-popover);
+  min-width: 140px;
+}
+.nx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-1_5) var(--nx-space-2);
+  border-radius: var(--nx-radius-sm);
+  text-align: left;
+  font-size: var(--nx-text-sm);
+}
+.nx-menu-item:hover:not([aria-disabled="true"]),
+.nx-menu-item:focus-visible {
+  background: var(--nx-accent-soft);
+}
+.nx-menu-item[aria-disabled="true"] {
+  color: var(--nx-ink-2);
+  cursor: not-allowed;
+}
+.nx-menu-hint {
+  margin-left: auto;
+  font-size: var(--nx-text-xs);
+}
+.nx-highlight .nx-block {
+  box-shadow: 0 0 0 3px var(--nx-status-attention), var(--nx-block-shadow);
+}
+
+/* Connections */
+.nx-edge-label {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  max-width: 260px;
+  padding: var(--nx-space-0_5) var(--nx-space-2);
+  border: 1px solid var(--nx-line-strong);
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-surface-1);
+  color: var(--nx-ink-1);
+  font-size: var(--nx-text-xs);
+  white-space: nowrap;
+  pointer-events: all;
+  z-index: var(--nx-z-edge);
+}
+.nx-edge-label:hover,
+.nx-edge-label:focus-visible {
+  border-color: var(--nx-edge-active);
+}
+.nx-edge-label[data-state="unavailable"],
+.nx-edge-label[data-state="partly_unavailable"] {
+  border-style: dashed;
+}
+.nx-edge-state {
+  color: var(--nx-ink-2);
+}
+.nx-edge-busy {
+  stroke-dasharray: 8 6;
+  animation: nx-edge-flow 1.6s linear infinite;
+}
+@keyframes nx-edge-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-edge-busy {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+
+/* Floating panels (connect / connection): non-modal, above blocks and edges */
+.nx-float-panel {
+  position: absolute;
+  right: var(--nx-space-3);
+  bottom: var(--nx-space-3);
+  z-index: var(--nx-z-panel);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-3);
+  width: min(30rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  overflow: auto;
+  padding: var(--nx-space-4);
+}

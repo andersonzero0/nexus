@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { ApiClient, ApiError } from "../shared/api/client";
+import { AnnouncerProvider } from "../shared/a11y/announcer";
+import { useSyncChannel } from "../shared/sync/broadcast";
+import { ToastProvider } from "../shared/ui/toast";
 import { NexusWs } from "../shared/ws/client";
 
-const ApiContext = createContext<ApiClient | null>(null);
-const WsContext = createContext<NexusWs | null>(null);
+export const ApiContext = createContext<ApiClient | null>(null);
+export const WsContext = createContext<NexusWs | null>(null);
 
 export function useApi(): ApiClient {
   const api = useContext(ApiContext);
@@ -30,6 +33,12 @@ function makeQueryClient(): QueryClient {
       },
     },
   });
+}
+
+/** Listens for other tabs' invalidations; must sit inside the QueryClientProvider. */
+function SyncChannelMount() {
+  useSyncChannel();
+  return null;
 }
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -63,7 +72,12 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ApiContext.Provider value={api}>
-        <WsContext.Provider value={ws}>{children}</WsContext.Provider>
+        <WsContext.Provider value={ws}>
+          <AnnouncerProvider>
+            <SyncChannelMount />
+            <ToastProvider>{children}</ToastProvider>
+          </AnnouncerProvider>
+        </WsContext.Provider>
       </ApiContext.Provider>
     </QueryClientProvider>
   );

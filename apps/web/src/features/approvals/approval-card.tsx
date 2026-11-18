@@ -2,10 +2,10 @@ import { Button } from "@heroui/react";
 import type { ApprovalRequest } from "@nexus/contracts";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
-import { Chip } from "../../shared/ui/dialog";
 import { ErrorState } from "../../shared/ui/states";
-import { describeRemaining, formatParams, isUrgent, OUTCOME_LABEL, remainingMs, STATUS_LABEL, STATUS_TONE } from "./approval-model";
+import { describeRemaining, formatParams, isUrgent, OUTCOME_LABEL, remainingMs, STATUS_LABEL } from "./approval-model";
 import { useDecideApproval } from "./api";
+import { StatusMark } from "../../shared/ui/status-mark";
 
 /** Re-renders every second while a countdown is showing. */
 function useNow(active: boolean): number {
@@ -44,17 +44,17 @@ export function ApprovalCard({ approval, showExecutionLink = true, highlight = f
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-medium">
-            <span data-testid="approval-agent">{approval.agent.name}</span> wants to run <code className="font-mono text-sm" data-testid="approval-operation">{approval.operation}</code>
+            <span data-testid="approval-agent">{approval.agent.name}</span> wants to run <code className="[font-family:var(--nx-font-mono)] text-sm" data-testid="approval-operation">{approval.operation}</code>
           </p>
           <p className="text-sm text-muted">
-            {approval.resource ? <>on <span data-testid="approval-resource">{approval.resource.name}</span> ({approval.resource.type})</> : "no resource"} · needs <code className="font-mono">{approval.capabilityKey}</code> · asked {new Date(approval.requestedAt).toLocaleTimeString()}
+            {approval.resource ? <>on <span data-testid="approval-resource">{approval.resource.name}</span> ({approval.resource.type})</> : "no resource"} · needs <code className="[font-family:var(--nx-font-mono)]">{approval.capabilityKey}</code> · asked {new Date(approval.requestedAt).toLocaleTimeString()}
             {showExecutionLink ? <> · <Link to="/executions/$executionId" params={{ executionId: approval.executionId }} className="underline">open the task</Link></> : null}
           </p>
         </div>
-        <Chip tone={STATUS_TONE[approval.status]}>{STATUS_LABEL[approval.status]}</Chip>
+        <StatusMark domain="approval" value={approval.status} />
       </div>
 
-      <pre className="max-h-48 overflow-auto rounded-[var(--nx-radius-sm)] bg-default p-2 text-xs" aria-label="Parameters" data-testid="approval-params">{formatParams(approval.paramsMasked)}</pre>
+      <pre className="max-h-48 overflow-auto nx-pre p-2 text-xs" aria-label="Parameters" data-testid="approval-params">{formatParams(approval.paramsMasked)}</pre>
       <p className="text-xs text-muted">Sensitive values are hidden. Approving runs exactly these parameters.</p>
 
       {pending ? (
@@ -62,7 +62,7 @@ export function ApprovalCard({ approval, showExecutionLink = true, highlight = f
           <p className={`text-sm ${isUrgent(left) ? "font-semibold" : "text-muted"}`} data-testid="approval-expiry" data-urgent={isUrgent(left)}>{describeRemaining(left)}</p>
           <label htmlFor={noteId} className="flex flex-col gap-1 text-sm">
             Note (optional)
-            <input id={noteId} maxLength={500} className="rounded-[var(--nx-radius-sm)] border border-separator bg-background px-2 py-1 text-sm" value={note} onChange={(e) => { setNote(e.target.value); }} />
+            <input id={noteId} maxLength={500} className="nx-field px-2 py-1 text-sm" value={note} onChange={(e) => { setNote(e.target.value); }} />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="primary" isDisabled={busy} onPress={() => { submit("approve"); }}>Approve</Button>

@@ -3,15 +3,15 @@ import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
 import { ProviderCreateSchema, createModelProviderRegistry, type ProviderCreate, type ProviderCredential, type ProviderDeleteResult } from "@nexus/contracts";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { Chip, Dialog } from "../../shared/ui/dialog";
+import { Dialog } from "../../shared/ui/dialog";
 import { ErrorState, PageLayout, QueryState, SuccessState, errorMessage } from "../../shared/ui/states";
 import { useCreateProvider, useDeleteProvider, useProviders, useVerifyProvider } from "./api";
+import { StatusMark } from "../../shared/ui/status-mark";
 
 const registry = createModelProviderRegistry();
 const KINDS = [...registry.kinds(), ...(import.meta.env.DEV ? ["scripted"] : [])];
 const KIND_LABEL: Record<string, string> = { scripted: "Scripted (deterministic, local)" };
 const kindLabel = (kind: string): string => KIND_LABEL[kind] ?? registry.get(kind)?.displayName ?? kind;
-const TONE = { valid: "success", invalid: "danger", unverified: "warning" } as const;
 
 /** Masked secret as stored hint: `••••abcd` (the secret itself is never shown). */
 export const maskedSecret = (hint: string | null): string => (hint ? `••••${hint}` : "No secret");
@@ -52,7 +52,7 @@ function AddProviderDialog({ open, onClose }: { open: boolean; onClose: () => vo
       >
         <label className="flex flex-col gap-1 text-sm">
           Provider kind
-          <select {...register("kind")} className="rounded-[var(--nx-radius-md)] border border-separator bg-background p-2">
+          <select {...register("kind")} className="nx-field p-2">
             {KINDS.map((k) => (
               <option key={k} value={k}>
                 {kindLabel(k)}
@@ -98,7 +98,7 @@ function AddProviderDialog({ open, onClose }: { open: boolean; onClose: () => vo
           />
         ) : null}
         {external ? (
-          <div role="note" className="rounded-[var(--nx-radius-md)] border border-warning p-3 text-sm">
+          <div role="note" className="nx-card nx-card-attention p-3 text-sm">
             <p className="font-medium">This provider sends data to an external service.</p>
             <p className="mb-2 text-muted">Task text, agent instructions and tool results are sent to it when an agent runs.</p>
             <label className="flex items-center gap-2">
@@ -125,7 +125,7 @@ function ProviderRow({ provider, onDeleted }: { provider: ProviderCredential; on
   const del = useDeleteProvider();
   const [confirming, setConfirming] = useState(false);
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nx-radius-md)] border border-separator p-4" data-testid="provider-row">
+    <li className="flex flex-wrap items-center justify-between gap-3 nx-card p-4" data-testid="provider-row">
       <div>
         <p className="font-medium">{provider.label}</p>
         <p className="text-sm text-muted">
@@ -133,11 +133,11 @@ function ProviderRow({ provider, onDeleted }: { provider: ProviderCredential; on
           {provider.baseUrl ? ` · ${provider.baseUrl}` : ""}
         </p>
         {provider.sendsDataExternally ? <p className="text-sm text-muted">Sends data to an external service.</p> : null}
-        {provider.statusReason ? <p className="text-sm text-danger">{provider.statusReason}</p> : null}
-        {verify.isError ? <p role="alert" className="text-sm text-danger">{errorMessage(verify.error)}</p> : null}
+        {provider.statusReason ? <p className="text-sm text-[var(--nx-status-danger-ink)]">{provider.statusReason}</p> : null}
+        {verify.isError ? <p role="alert" className="text-sm text-[var(--nx-status-danger-ink)]">{errorMessage(verify.error)}</p> : null}
       </div>
       <div className="flex items-center gap-2">
-        <Chip tone={TONE[provider.status]}>{provider.status}</Chip>
+        <StatusMark domain="provider" value={provider.status} />
         <Button size="sm" variant="secondary" isDisabled={verify.isPending} onPress={() => { verify.mutate(provider.id); }}>
           Verify
         </Button>

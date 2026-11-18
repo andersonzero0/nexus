@@ -64,7 +64,7 @@ export function EditEnvironmentDialog({ open, environment, template, onClose }: 
         </TextField>
         <label className="flex flex-col gap-1 text-sm">
           Resolution
-          <select value={current.resolution} onChange={(e) => { set({ resolution: e.target.value }); }} className="rounded-[var(--nx-radius-md)] border border-separator bg-background p-2">
+          <select value={current.resolution} onChange={(e) => { set({ resolution: e.target.value }); }} className="nx-field p-2">
             {params.resolution.allowed.map((r) => (
               <option key={resolutionLabel(r)} value={resolutionLabel(r)}>{resolutionLabel(r)}</option>
             ))}

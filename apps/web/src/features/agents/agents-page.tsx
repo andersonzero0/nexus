@@ -2,64 +2,14 @@ import { Button } from "@heroui/react";
 import type { AgentSummary } from "@nexus/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Chip, Dialog } from "../../shared/ui/dialog";
+import { Dialog } from "../../shared/ui/dialog";
 import { ErrorState, PageLayout, QueryState } from "../../shared/ui/states";
 import { RunTaskDialog } from "../executions/run-task-dialog";
-import { AgentForm } from "./agent-form";
-import { MemoryPanel } from "./memory/memory-panel";
+import { DeleteDialog, DisableDialog, EditDialog } from "./dialogs";
 import { GrantDialog, type EditableGrant } from "../permissions/grant-dialog";
 import { AccessView } from "./access-view";
-import { useAgent, useAgents, useDeleteAgent, useDisableAgent, useEnableAgent } from "./api";
-
-const TONE = { enabled: "success", disabled: "neutral", misconfigured: "warning" } as const;
-
-function EditDialog({ agentId, creating, onClose }: { agentId: string | null; creating: boolean; onClose: () => void }) {
-  const agent = useAgent(agentId);
-  return (
-    <Dialog open={creating || !!agentId} title={creating ? "Create agent" : "Edit agent"} onClose={onClose}>
-      {agentId && agent.isPending ? <p role="status">Loading…</p> : agentId && agent.isError ? <ErrorState error={agent.error} /> : <AgentForm agent={agentId ? agent.data : undefined} onDone={onClose} />}
-      {agentId && agent.data?.memoryMode === "persistent" ? <MemoryPanel agentId={agentId} /> : null}
-    </Dialog>
-  );
-}
-
-function DisableDialog({ agent, onClose }: { agent: AgentSummary | null; onClose: () => void }) {
-  const disable = useDisableAgent();
-  return (
-    <Dialog open={!!agent} title={`Disable “${agent?.name ?? ""}”?`} onClose={onClose}>
-      <p className="mb-4 text-sm">What should happen to executions of this agent that are already running?</p>
-      {disable.isError ? <ErrorState error={disable.error} /> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onPress={onClose}>Keep enabled</Button>
-        {(["let_finish", "cancel"] as const).map((choice) => (
-          <Button key={choice} variant={choice === "cancel" ? "danger" : "primary"} isDisabled={disable.isPending}
-            onPress={() => { if (agent) disable.mutate({ id: agent.id, body: { runningExecutions: choice } }, { onSuccess: onClose }); }}>
-            {choice === "cancel" ? "Disable and cancel running" : "Disable, let running finish"}
-          </Button>
-        ))}
-      </div>
-    </Dialog>
-  );
-}
-
-function DeleteDialog({ agent, onClose }: { agent: AgentSummary | null; onClose: () => void }) {
-  const del = useDeleteAgent();
-  return (
-    <Dialog open={!!agent} title={`Delete “${agent?.name ?? ""}”?`} onClose={onClose}>
-      <p className="mb-4 text-sm">The agent is removed. Its execution history is kept unless you choose to delete it too.</p>
-      {del.isError ? <ErrorState error={del.error} /> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onPress={onClose}>Cancel</Button>
-        {([false, true] as const).map((deleteHistory) => (
-          <Button key={String(deleteHistory)} variant="danger" isDisabled={del.isPending}
-            onPress={() => { if (agent) del.mutate({ id: agent.id, deleteHistory }, { onSuccess: onClose }); }}>
-            {deleteHistory ? "Delete agent and history" : "Delete agent, keep history"}
-          </Button>
-        ))}
-      </div>
-    </Dialog>
-  );
-}
+import { useAgents, useEnableAgent } from "./api";
+import { StatusMark } from "../../shared/ui/status-mark";
 
 export function AgentsPage() {
   const agents = useAgents();
@@ -83,14 +33,14 @@ export function AgentsPage() {
         {(items) => (
           <ul className="flex flex-col gap-3" aria-label="Agents">
             {items.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nx-radius-md)] border border-separator p-4" data-testid="agent-row">
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 nx-card p-4" data-testid="agent-row">
                 <div>
                   <p className="font-medium">{a.name}</p>
                   <p className="text-sm text-muted">{a.description || "No description"} · {a.providerLabel ?? "no provider"}{a.modelId ? ` · ${a.modelId}` : ""}</p>
-                  {a.statusReasons.length > 0 ? <p className="text-sm text-warning">{a.statusReasons.join("; ")}</p> : null}
+                  {a.statusReasons.length > 0 ? <p className="text-sm text-[var(--nx-status-attention-ink)]">{a.statusReasons.join("; ")}</p> : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Chip tone={TONE[a.status]}>{a.status}</Chip>
+                  <StatusMark domain="agent" value={a.status} />
                   <Button size="sm" isDisabled={a.status !== "enabled"} onPress={() => { setRunning(a); }}>Run task</Button>
                   <Button size="sm" variant="secondary" onPress={() => { setEditing(a.id); }}>Edit</Button>
                   <Button size="sm" variant="secondary" onPress={() => { setAccessFor(a); }}>Access</Button>

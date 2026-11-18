@@ -80,7 +80,7 @@ function QualitySelector({ onChanged }: { onChanged: () => void }) {
         onChange={(e) => {
           change.mutate(e.target.value as (typeof STREAM_QUALITIES)[number], { onSuccess: onChanged });
         }}
-        className="rounded-[var(--nx-radius-md)] border border-separator bg-background p-1"
+        className="nx-field p-1"
       >
         {STREAM_QUALITIES.map((q) => (
           <option key={q} value={q}>
@@ -88,7 +88,7 @@ function QualitySelector({ onChanged }: { onChanged: () => void }) {
           </option>
         ))}
       </select>
-      {change.isError ? <span role="alert" className="text-danger">Could not change quality</span> : null}
+      {change.isError ? <span role="alert" className="text-[var(--nx-status-danger-ink)]">Could not change quality</span> : null}
     </label>
   );
 }
@@ -138,19 +138,19 @@ export function LiveView({ environmentId, desktopResourceId, input, resolution }
           </p>
         ) : null}
       </div>
-      <div className="relative aspect-video w-full overflow-hidden rounded-[var(--nx-radius-md)] border border-separator bg-black" data-testid="live-view" data-phase={phase}>
+      <div className="relative aspect-video w-full overflow-hidden rounded-[var(--nx-radius-md)] border border-separator bg-[var(--nx-surface-3)]" data-testid="live-view" data-phase={phase}>
         {/* Stays mounted in fallback so the stock client can reconnect on its own; hidden then, so screenshots are what is seen. */}
         <iframe key={`${data.token}:${String(epoch)}`} title={control.held ? "Live desktop (you are in control)" : "Live desktop view"} src={data.streamPath} referrerPolicy="no-referrer" className={`h-full w-full border-0 ${phase === "fallback" ? "invisible" : ""}`} />
         {phase === "fallback" ? (
           shots.url ? (
             <img src={shots.url} alt="Latest screenshot of the desktop" data-testid="screenshot-fallback" className="absolute inset-0 h-full w-full object-contain" />
           ) : (
-            <p className="absolute inset-0 flex items-center justify-center text-sm text-white">{shots.failed ? "No screenshot available yet." : "Fetching a screenshot…"}</p>
+            <p className="absolute inset-0 flex items-center justify-center text-sm text-[var(--nx-ink-1)]">{shots.failed ? "No screenshot available yet." : "Fetching a screenshot…"}</p>
           )
         ) : null}
         <InputOverlay input={input} resolution={resolution} />
       </div>
-      {phase === "fallback" && shots.failed && shots.url ? <p role="alert" className="text-sm text-danger">Screenshots are not updating.</p> : null}
+      {phase === "fallback" && shots.failed && shots.url ? <p role="alert" className="text-sm text-[var(--nx-status-danger-ink)]">Screenshots are not updating.</p> : null}
       <p className="sr-only">Live view falls back to screenshots after {String(FALLBACK_AFTER_MS / 1000)} seconds without a stream.</p>
     </div>
   );

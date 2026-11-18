@@ -1,72 +1,356 @@
 /*
- * NEXUS design tokens (T059). HeroUI v3 owns the component palette (--background, --surface, --accent, ...);
- * these tokens add the product-level scale used by feature code: type, spacing, radii, shadows, motion.
- * Light/dark follow HeroUI's `data-theme` / `.dark` contract; see shared/theme/index.ts.
+ * NEXUS design tokens — single source of the visual identity (spec 002, contracts/design-tokens.md).
+ *
+ * Layers:  1. primitives  --nx-p-*   (defined once, never used by feature code)
+ *          2. roles       --nx-*     (what feature code uses; redefined for dark)
+ *          3. HeroUI v3 mapping      (HeroUI variables are assigned from roles; names verified against
+ *                                     @heroui/styles dist/themes/default/variables.css, T005)
+ *
+ * Roles that take part in the contrast test (tests/theme/contrast.test.ts) are plain `oklch()` values or a single
+ * `var()` reference to a primitive, so the test can resolve them without a browser.
+ * Light is the default; dark follows HeroUI's contract (`.dark` class / `data-theme="dark"` on <html>, shared/theme/index.ts).
  */
+
+/* ---------- 1. Primitives (warm neutrals, accent, status hues) ---------- */
+:root {
+  /* warm neutral scale, 0–1000 (oklch lightness steps, hue 85, very low chroma) */
+  --nx-p-n0: oklch(0.995 0.003 85);
+  --nx-p-n50: oklch(0.975 0.005 85);
+  --nx-p-n100: oklch(0.955 0.006 85);
+  --nx-p-n200: oklch(0.925 0.007 85);
+  --nx-p-n300: oklch(0.87 0.008 85);
+  --nx-p-n400: oklch(0.75 0.009 85);
+  --nx-p-n500: oklch(0.62 0.01 85);
+  --nx-p-n550: oklch(0.57 0.01 85);
+  --nx-p-n600: oklch(0.5 0.01 85);
+  --nx-p-n700: oklch(0.4 0.01 85);
+  --nx-p-n800: oklch(0.3 0.01 85);
+  --nx-p-n850: oklch(0.285 0.009 85);
+  --nx-p-n900: oklch(0.245 0.009 85);
+  --nx-p-n925: oklch(0.205 0.008 85);
+  --nx-p-n950: oklch(0.17 0.007 85);
+  --nx-p-n975: oklch(0.15 0.006 85);
+  --nx-p-n1000: oklch(0.13 0.005 85);
+
+  /* accent scale (indigo-violet, hue 275) */
+  --nx-p-accent-200: oklch(0.9 0.05 275);
+  --nx-p-accent-300: oklch(0.82 0.1 275);
+  --nx-p-accent-400: oklch(0.74 0.14 275);
+  --nx-p-accent-500: oklch(0.63 0.19 275);
+  --nx-p-accent-600: oklch(0.52 0.2 275);
+  --nx-p-accent-700: oklch(0.44 0.18 275);
+  --nx-p-accent-900: oklch(0.3 0.1 275);
+
+  /* status hues */
+  --nx-p-hue-active: 155;
+  --nx-p-hue-attention: 65;
+  --nx-p-hue-danger: 27;
+  --nx-p-hue-success: 185;
+  --nx-p-hue-progress: 245;
+  --nx-p-hue-paused: 305;
+}
+
+/* ---------- 2. Roles — light (default) ---------- */
+:root {
+  /* surfaces */
+  --nx-bg: var(--nx-p-n50);
+  --nx-surface-1: var(--nx-p-n0);
+  --nx-surface-2: var(--nx-p-n100);
+  --nx-surface-3: var(--nx-p-n200);
+  --nx-overlay: oklch(0.17 0.007 85 / 0.45);
+
+  /* ink */
+  --nx-ink-1: var(--nx-p-n950);
+  --nx-ink-2: var(--nx-p-n700);
+  --nx-ink-3: var(--nx-p-n500);
+
+  /* lines */
+  --nx-line: var(--nx-p-n300);
+  --nx-line-strong: var(--nx-p-n550);
+  --nx-focus: var(--nx-p-accent-600);
+
+  /* accent */
+  --nx-accent: var(--nx-p-accent-600);
+  --nx-accent-ink: var(--nx-p-n0);
+  --nx-accent-soft: oklch(0.94 0.035 275);
+
+  /* status: mark colour (icon/border), soft fill, ink for text on the soft fill */
+  --nx-status-active: oklch(0.56 0.14 155);
+  --nx-status-active-soft: oklch(0.945 0.04 155);
+  --nx-status-active-ink: oklch(0.36 0.09 155);
+  --nx-status-attention: oklch(0.6 0.15 65);
+  --nx-status-attention-soft: oklch(0.95 0.05 80);
+  --nx-status-attention-ink: oklch(0.4 0.1 60);
+  --nx-status-danger: oklch(0.55 0.21 27);
+  --nx-status-danger-soft: oklch(0.95 0.03 27);
+  --nx-status-danger-ink: oklch(0.42 0.17 27);
+  --nx-status-success: oklch(0.55 0.11 185);
+  --nx-status-success-soft: oklch(0.945 0.035 185);
+  --nx-status-success-ink: oklch(0.36 0.07 185);
+  --nx-status-progress: oklch(0.55 0.14 245);
+  --nx-status-progress-soft: oklch(0.945 0.035 245);
+  --nx-status-progress-ink: oklch(0.38 0.1 245);
+  --nx-status-paused: oklch(0.55 0.11 305);
+  --nx-status-paused-soft: oklch(0.945 0.03 305);
+  --nx-status-paused-ink: oklch(0.4 0.11 305);
+  --nx-status-neutral: oklch(0.55 0.01 85);
+  --nx-status-neutral-soft: oklch(0.94 0.005 85);
+  --nx-status-neutral-ink: oklch(0.38 0.01 85);
+
+  /* canvas */
+  --nx-canvas-bg: oklch(0.965 0.006 85);
+  --nx-canvas-dot: oklch(0.82 0.008 85);
+  --nx-edge: oklch(0.55 0.015 85);
+  --nx-edge-active: var(--nx-p-accent-600);
+  --nx-edge-unavailable: oklch(0.6 0.012 85);
+  --nx-block-shadow: 0 1px 0 oklch(0.17 0.007 85 / 0.04), 0 2px 8px -2px oklch(0.17 0.007 85 / 0.1);
+  --nx-annotation-paper: oklch(0.975 0.012 90);
+  --nx-annotation-sun: oklch(0.93 0.09 95);
+  --nx-annotation-mint: oklch(0.93 0.06 160);
+  --nx-annotation-sky: oklch(0.93 0.05 235);
+  --nx-annotation-rose: oklch(0.93 0.06 10);
+  --nx-annotation-ink: oklch(0.88 0.01 85);
+
+  /* shadows (hairline first, subtle) */
+  --nx-shadow-1: 0 1px 2px 0 oklch(0.17 0.007 85 / 0.06);
+  --nx-shadow-2: 0 4px 12px -2px oklch(0.17 0.007 85 / 0.1);
+  --nx-shadow-3: 0 12px 32px -8px oklch(0.17 0.007 85 / 0.18);
+}
+
+/* ---------- 2. Roles — dark ---------- */
+:root.dark,
+:root[data-theme="dark"] {
+  --nx-bg: var(--nx-p-n950);
+  --nx-surface-1: var(--nx-p-n925);
+  --nx-surface-2: var(--nx-p-n900);
+  --nx-surface-3: var(--nx-p-n850);
+  --nx-overlay: oklch(0.1 0.005 85 / 0.62);
+
+  --nx-ink-1: oklch(0.96 0.006 85);
+  --nx-ink-2: oklch(0.76 0.01 85);
+  --nx-ink-3: oklch(0.6 0.01 85);
+
+  --nx-line: oklch(0.32 0.008 85);
+  --nx-line-strong: oklch(0.58 0.01 85);
+  --nx-focus: var(--nx-p-accent-300);
+
+  --nx-accent: var(--nx-p-accent-400);
+  --nx-accent-ink: var(--nx-p-n1000);
+  --nx-accent-soft: oklch(0.3 0.06 275);
+
+  --nx-status-active: oklch(0.76 0.15 155);
+  --nx-status-active-soft: oklch(0.3 0.05 155);
+  --nx-status-active-ink: oklch(0.86 0.09 155);
+  --nx-status-attention: oklch(0.8 0.15 75);
+  --nx-status-attention-soft: oklch(0.32 0.06 70);
+  --nx-status-attention-ink: oklch(0.88 0.1 80);
+  --nx-status-danger: oklch(0.72 0.18 27);
+  --nx-status-danger-soft: oklch(0.31 0.07 27);
+  --nx-status-danger-ink: oklch(0.87 0.08 27);
+  --nx-status-success: oklch(0.76 0.11 185);
+  --nx-status-success-soft: oklch(0.3 0.045 185);
+  --nx-status-success-ink: oklch(0.86 0.07 185);
+  --nx-status-progress: oklch(0.74 0.12 245);
+  --nx-status-progress-soft: oklch(0.3 0.05 245);
+  --nx-status-progress-ink: oklch(0.86 0.07 245);
+  --nx-status-paused: oklch(0.74 0.11 305);
+  --nx-status-paused-soft: oklch(0.3 0.05 305);
+  --nx-status-paused-ink: oklch(0.86 0.07 305);
+  --nx-status-neutral: oklch(0.72 0.01 85);
+  --nx-status-neutral-soft: oklch(0.3 0.006 85);
+  --nx-status-neutral-ink: oklch(0.86 0.006 85);
+
+  --nx-canvas-bg: var(--nx-p-n975);
+  --nx-canvas-dot: oklch(0.32 0.008 85);
+  --nx-edge: oklch(0.68 0.015 85);
+  --nx-edge-active: var(--nx-p-accent-400);
+  --nx-edge-unavailable: oklch(0.6 0.012 85);
+  --nx-block-shadow: 0 1px 0 oklch(1 0 0 / 0.04) inset, 0 4px 14px -4px oklch(0 0 0 / 0.55);
+  --nx-annotation-paper: oklch(0.3 0.012 90);
+  --nx-annotation-sun: oklch(0.36 0.07 95);
+  --nx-annotation-mint: oklch(0.34 0.05 160);
+  --nx-annotation-sky: oklch(0.34 0.05 235);
+  --nx-annotation-rose: oklch(0.34 0.06 10);
+  --nx-annotation-ink: oklch(0.38 0.01 85);
+
+  --nx-shadow-1: 0 1px 2px 0 oklch(0 0 0 / 0.4);
+  --nx-shadow-2: 0 4px 12px -2px oklch(0 0 0 / 0.5);
+  --nx-shadow-3: 0 12px 32px -8px oklch(0 0 0 / 0.7);
+}
+
+/* ---------- 2. Roles — theme-independent (type, space, radius, motion, icon, layout) ---------- */
 :root {
   /* type scale */
-  --nx-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --nx-font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
   --nx-text-xs: 0.75rem;
   --nx-text-sm: 0.875rem;
   --nx-text-md: 1rem;
   --nx-text-lg: 1.125rem;
   --nx-text-xl: 1.375rem;
   --nx-text-2xl: 1.75rem;
+  --nx-text-3xl: 2.25rem;
   --nx-leading-tight: 1.25;
   --nx-leading-normal: 1.5;
+  --nx-tracking-tight: -0.02em;
+  --nx-tracking-normal: 0;
+  --nx-tracking-wide: 0.04em;
 
   /* spacing (4px base) */
+  --nx-space-0_5: 0.125rem;
   --nx-space-1: 0.25rem;
+  --nx-space-1_5: 0.375rem;
   --nx-space-2: 0.5rem;
   --nx-space-3: 0.75rem;
   --nx-space-4: 1rem;
+  --nx-space-5: 1.25rem;
   --nx-space-6: 1.5rem;
   --nx-space-8: 2rem;
+  --nx-space-10: 2.5rem;
   --nx-space-12: 3rem;
+  --nx-space-16: 4rem;
 
-  /* radii */
+  /* radii: blocks lg, controls md, chips full */
+  --nx-radius-xs: 0.25rem;
   --nx-radius-sm: 0.375rem;
   --nx-radius-md: 0.625rem;
-  --nx-radius-lg: 1rem;
+  --nx-radius-lg: 0.875rem;
+  --nx-radius-xl: 1.25rem;
   --nx-radius-full: 9999px;
 
-  /* shadows */
-  --nx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.06);
-  --nx-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.1);
-  --nx-shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.18);
-
-  /* semantic state colors (used by timeline / status chips) */
-  --nx-state-running: oklch(0.65 0.15 155);
-  --nx-state-waiting: oklch(0.75 0.15 80);
-  --nx-state-failed: oklch(0.6 0.22 25);
-  --nx-state-neutral: oklch(0.6 0.01 260);
-
   /* motion */
+  --nx-duration-instant: 0.01ms;
   --nx-duration-fast: 120ms;
-  --nx-duration-normal: 200ms;
-  --nx-ease: cubic-bezier(0.2, 0, 0, 1);
+  --nx-duration-normal: 180ms;
+  --nx-duration-slow: 320ms;
+  --nx-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --nx-ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --nx-ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
 
-  /* layout */
-  --nx-content-max: 80rem;
+  /* icons (Lucide) */
+  --nx-icon-stroke: 1.75;
+  --nx-icon-sm: 14px;
+  --nx-icon-md: 16px;
+  --nx-icon-lg: 20px;
+
+  /* layout and stacking order (canvas layers, then panels and overlays) */
   --nx-nav-width: 15rem;
+  --nx-content-max: 80rem;
+  --nx-z-canvas: 0;
+  --nx-z-annotation: 1;
+  --nx-z-edge: 2;
+  --nx-z-block: 3;
+  --nx-z-panel: 10;
+  --nx-z-popover: 20;
+  --nx-z-toast: 30;
+  --nx-z-announcer: 40;
 }
 
-:root[data-theme="dark"],
-:root.dark {
-  --nx-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-  --nx-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
-  --nx-shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.7);
-  --nx-state-running: oklch(0.75 0.17 155);
-  --nx-state-waiting: oklch(0.82 0.15 85);
-  --nx-state-failed: oklch(0.7 0.2 25);
+/* ---------- Aliases for the pre-redesign names (kept for one release; remove once nothing uses them) ---------- */
+:root {
+  --nx-font-sans: var(--nx-font-ui);
+  --nx-shadow-sm: var(--nx-shadow-1);
+  --nx-shadow-md: var(--nx-shadow-2);
+  --nx-shadow-lg: var(--nx-shadow-3);
+  --nx-ease: var(--nx-ease-standard);
+  --nx-state-running: var(--nx-status-active);
+  --nx-state-waiting: var(--nx-status-attention);
+  --nx-state-failed: var(--nx-status-danger);
+  --nx-state-neutral: var(--nx-status-neutral);
 }
 
-/* Respect reduced motion everywhere (FR-063). */
+/* ---------- 3. HeroUI v3 mapping (names verified in @heroui/styles themes/default/variables.css) ---------- */
+:root,
+:root.dark,
+:root[data-theme="dark"] {
+  --background: var(--nx-bg);
+  --foreground: var(--nx-ink-1);
+  --surface: var(--nx-surface-1);
+  --surface-foreground: var(--nx-ink-1);
+  --surface-secondary: var(--nx-surface-2);
+  --surface-secondary-foreground: var(--nx-ink-1);
+  --surface-tertiary: var(--nx-surface-3);
+  --surface-tertiary-foreground: var(--nx-ink-1);
+  --overlay: var(--nx-surface-1);
+  --overlay-foreground: var(--nx-ink-1);
+  --muted: var(--nx-ink-2);
+  --default: var(--nx-surface-3);
+  --default-foreground: var(--nx-ink-1);
+  --field-background: var(--nx-surface-1);
+  --field-foreground: var(--nx-ink-1);
+  --field-placeholder: var(--nx-ink-2);
+  --segment: var(--nx-surface-1);
+  --segment-foreground: var(--nx-ink-1);
+  --border: var(--nx-line);
+  --separator: var(--nx-line);
+  --focus: var(--nx-focus);
+  --link: var(--nx-accent);
+  --backdrop: var(--nx-overlay);
+  --accent: var(--nx-accent);
+  --accent-foreground: var(--nx-accent-ink);
+  --success: var(--nx-status-active);
+  --success-foreground: var(--nx-surface-1);
+  --warning: var(--nx-status-attention);
+  --warning-foreground: var(--nx-ink-1);
+  --danger: var(--nx-status-danger);
+  --danger-foreground: var(--nx-surface-1);
+  --radius: var(--nx-radius-md);
+}
+:root.dark,
+:root[data-theme="dark"] {
+  --success-foreground: var(--nx-bg);
+  --danger-foreground: var(--nx-bg);
+}
+
+/* ---------- Base element rules ---------- */
+body {
+  font-family: var(--nx-font-ui);
+  font-size: var(--nx-text-md);
+  line-height: var(--nx-leading-normal);
+  color: var(--nx-ink-1);
+  background: var(--nx-bg);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--nx-font-display);
+  letter-spacing: var(--nx-tracking-tight);
+  font-weight: 600;
+}
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--nx-font-mono);
+}
+
+/* Visible keyboard focus for anything HeroUI does not already style. */
+:focus-visible {
+  outline: 2px solid var(--nx-focus);
+  outline-offset: 2px;
+}
+
+.nx-skip-link {
+  position: absolute;
+  left: var(--nx-space-2);
+  top: -3rem;
+  z-index: var(--nx-z-announcer);
+  padding: var(--nx-space-2) var(--nx-space-4);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface-1);
+  color: var(--nx-ink-1);
+  box-shadow: var(--nx-shadow-2);
+}
+.nx-skip-link:focus {
+  top: var(--nx-space-2);
+}
+
+/* ---------- Reduced motion (FR-029): every duration instant, no loops ---------- */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --nx-duration-fast: 0.01ms;
-    --nx-duration-normal: 0.01ms;
+    --nx-duration-fast: var(--nx-duration-instant);
+    --nx-duration-normal: var(--nx-duration-instant);
+    --nx-duration-slow: var(--nx-duration-instant);
   }
   *,
   *::before,
@@ -78,36 +362,61 @@
   }
 }
 
-body {
-  font-family: var(--nx-font-sans);
-  font-size: var(--nx-text-md);
-  line-height: var(--nx-leading-normal);
+/* ---------- Forced colors (FR-028): system colors; status keeps icon + label ---------- */
+@media (forced-colors: active) {
+  :root,
+  :root.dark,
+  :root[data-theme="dark"] {
+    --nx-bg: Canvas;
+    --nx-surface-1: Canvas;
+    --nx-surface-2: Canvas;
+    --nx-surface-3: Canvas;
+    --nx-ink-1: CanvasText;
+    --nx-ink-2: CanvasText;
+    --nx-ink-3: GrayText;
+    --nx-line: CanvasText;
+    --nx-line-strong: CanvasText;
+    --nx-focus: Highlight;
+    --nx-accent: Highlight;
+    --nx-accent-ink: HighlightText;
+    --nx-canvas-bg: Canvas;
+    --nx-canvas-dot: GrayText;
+    --nx-edge: CanvasText;
+    --nx-edge-active: Highlight;
+    --nx-edge-unavailable: GrayText;
+    --nx-status-active: CanvasText;
+    --nx-status-attention: CanvasText;
+    --nx-status-danger: CanvasText;
+    --nx-status-success: CanvasText;
+    --nx-status-progress: CanvasText;
+    --nx-status-paused: CanvasText;
+    --nx-status-neutral: CanvasText;
+    --nx-block-shadow: none;
+  }
 }
 
-/* Visible keyboard focus for anything HeroUI does not already style. */
-:focus-visible {
-  outline: 2px solid var(--accent, currentColor);
-  outline-offset: 2px;
+/* ---------- Shared surface classes (keep feature markup free of raw layout colours) ---------- */
+.nx-card {
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface-1);
+  box-shadow: var(--nx-shadow-1);
 }
-
-.nx-skip-link {
-  position: absolute;
-  left: var(--nx-space-2);
-  top: -3rem;
-  z-index: 100;
-  padding: var(--nx-space-2) var(--nx-space-4);
+.nx-card-attention {
+  border-color: var(--nx-status-attention);
+}
+.nx-card-danger {
+  border-color: var(--nx-status-danger);
+}
+.nx-field {
+  border: 1px solid var(--nx-line-strong);
   border-radius: var(--nx-radius-md);
-  background: var(--surface, #fff);
-  color: var(--foreground, #000);
-  box-shadow: var(--nx-shadow-md);
+  background: var(--nx-surface-1);
+  color: var(--nx-ink-1);
 }
-.nx-skip-link:focus {
-  top: var(--nx-space-2);
-}
-
-/* WCAG AA contrast (FR-063): HeroUI's default light muted text (4.43:1) and accent button (3.58:1) fall short. */
-:root:not(.dark):not([data-theme="dark"]) {
-  --muted: #52525b;
-  --accent: #0a5bc2;
-  --accent-foreground: #ffffff;
+.nx-pre {
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface-2);
+  font-family: var(--nx-font-mono);
 }

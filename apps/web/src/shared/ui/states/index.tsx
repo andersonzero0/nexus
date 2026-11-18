@@ -2,6 +2,7 @@ import { Alert, Button, Skeleton, Spinner } from "@heroui/react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiError } from "../../api/client";
+import { StatusIcons } from "../icons";
 
 /**
  * Explicit loading / empty / error / success states (FR-062). Every feature view renders through these so
@@ -30,8 +31,11 @@ export function LoadingState({ label = "Loading…", skeleton = false }: { label
 export function EmptyState({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
   return (
     <section className="flex flex-col items-center gap-2 p-10 text-center" data-state="empty" aria-label={title}>
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {description ? <p className="max-w-prose text-muted">{description}</p> : null}
+      <span className="mb-1 flex size-10 items-center justify-center rounded-full bg-[var(--nx-surface-3)] text-[var(--nx-ink-2)]" aria-hidden="true">
+        <StatusIcons.dashed size="lg" />
+      </span>
+      <h2 className="text-[length:var(--nx-text-lg)]">{title}</h2>
+      {description ? <p className="max-w-prose text-[var(--nx-ink-2)]">{description}</p> : null}
       {action ? <div className="mt-3">{action}</div> : null}
     </section>
   );

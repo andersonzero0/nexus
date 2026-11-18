@@ -14,6 +14,7 @@ coverage/
 test-results/
 playwright-report/
 tests/e2e/.data/
+tests/e2e/.data-redesign/
 
 # Local image identity written by images/desktop-linux/build.sh
 images/desktop-linux/image.lock.json

@@ -45,6 +45,20 @@ module.exports = {
       to: { path: "(^|/)node_modules/(@nestjs|react|react-dom)(/|$)" },
     },
     {
+      name: "web-personality-isolated",
+      comment: "Spec 002: only the personality module may import piixpal / stick-it-up (ADR-0008).",
+      severity: "error",
+      from: { path: "^apps/web/", pathNot: "^apps/web/src/shared/personality/" },
+      to: { path: "(^|/)node_modules/(piixpal|stick-it-up)(/|$)" },
+    },
+    {
+      name: "web-icons-single-site",
+      comment: "Spec 002: lucide-react is imported only by src/shared/ui/icons.ts (ADR-0008).",
+      severity: "error",
+      from: { path: "^apps/web/", pathNot: "^apps/web/src/shared/ui/icons\\.ts$" },
+      to: { path: "(^|/)node_modules/lucide-react(/|$)" },
+    },
+    {
       name: "no-circular",
       severity: "error",
       from: {},

@@ -1,7 +1,7 @@
 import { Button } from "@heroui/react";
-import type { ResourceStatus, ResourceSummary } from "@nexus/contracts";
+import type { ResourceSummary } from "@nexus/contracts";
 import { useState } from "react";
-import { Chip, Dialog } from "../../shared/ui/dialog";
+import { Dialog } from "../../shared/ui/dialog";
 import { GrantDialog, type EditableGrant } from "../permissions/grant-dialog";
 import { PageLayout, QueryState } from "../../shared/ui/states";
 import { useEnvironments } from "../environments/api";
@@ -9,19 +9,14 @@ import { useResources, useResourcesLive } from "./api";
 import { NO_FILTERS, ResourceFilters, filterResources, type ResourceFilterValues } from "./filters";
 import { DeleteResourceDialog, ManualResourceDialog } from "./manual-form";
 import { ResourceDetailView } from "./resource-detail";
+import { StatusMark } from "../../shared/ui/status-mark";
 
-const STATUS_TONE: Record<ResourceStatus, "success" | "danger" | "warning" | "neutral"> = {
-  available: "success",
-  unavailable: "danger",
-  disconnected: "warning",
-  unauthorized: "warning",
-};
 
 const ORIGIN_LABEL: Record<ResourceSummary["originKind"], string> = { environment: "Environment", host: "This computer", integration: "Integration", manual: "Manual" };
 
 function ResourceRow({ resource, onOpen, onEdit, onDelete }: { resource: ResourceSummary; onOpen: () => void; onEdit: () => void; onDelete: () => void }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nx-radius-md)] border border-separator p-4" data-testid="resource-row">
+    <li className="flex flex-wrap items-center justify-between gap-3 nx-card p-4" data-testid="resource-row">
       <div>
         <p className="font-medium">{resource.name}</p>
         <p className="text-sm text-muted">
@@ -30,7 +25,7 @@ function ResourceRow({ resource, onOpen, onEdit, onDelete }: { resource: Resourc
         <p className="text-sm text-muted">Capabilities: {resource.capabilities.length > 0 ? resource.capabilities.join(", ") : "none"}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Chip tone={STATUS_TONE[resource.status]}>{resource.status}</Chip>
+        <StatusMark domain="resource" value={resource.status} />
         <Button size="sm" variant="secondary" onPress={onOpen}>Access</Button>
         {resource.originKind === "manual" ? <Button size="sm" variant="secondary" onPress={onEdit}>Edit</Button> : null}
         {resource.originKind === "manual" ? <Button size="sm" variant="danger-soft" onPress={onDelete}>Delete</Button> : null}

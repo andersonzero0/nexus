@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { z } from "zod";
 import { useApi, useWs } from "../../app/providers";
 import { executionKeys } from "../executions/api";
+import { invalidateAndSync } from "../../shared/sync/broadcast";
 
 // Every approval query shares the `all` prefix, so one invalidation refreshes lists, history and per-execution panels.
 export const approvalKeys = {
@@ -55,7 +56,7 @@ export function useDecideApproval() {
       const body: ApprovalDecision = note ? { note } : {};
       return api.post(`/approvals/${id}/${decision}`, body, { schema: ApprovalRequestSchema });
     },
-    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: approvalKeys.all }), qc.invalidateQueries({ queryKey: executionKeys.all })]),
+    onSettled: () => invalidateAndSync(qc, approvalKeys.all, executionKeys.all),
   });
 }
 
@@ -69,7 +70,7 @@ export function useCreatePolicy() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ApprovalPolicyCreate) => api.post("/approval-policies", body, { schema: ApprovalPolicySchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: approvalKeys.policies }),
+    onSuccess: () => invalidateAndSync(qc, approvalKeys.policies),
   });
 }
 
@@ -78,7 +79,7 @@ export function usePatchPolicy() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: ApprovalPolicyPatch }) => api.patch(`/approval-policies/${id}`, body, { schema: ApprovalPolicySchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: approvalKeys.policies }),
+    onSuccess: () => invalidateAndSync(qc, approvalKeys.policies),
   });
 }
 
@@ -87,6 +88,6 @@ export function useDeletePolicy() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/approval-policies/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: approvalKeys.policies }),
+    onSuccess: () => invalidateAndSync(qc, approvalKeys.policies),
   });
 }

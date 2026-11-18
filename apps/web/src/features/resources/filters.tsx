@@ -26,7 +26,7 @@ const ORIGINS: ReadonlyArray<{ value: ResourceSummary["originKind"]; label: stri
   { value: "integration", label: "Integration" },
 ];
 
-const selectClass = "rounded-[var(--nx-radius-md)] border border-separator bg-background p-2";
+const selectClass = "nx-field p-2";
 
 export function ResourceFilters({ value, onChange, shown, total }: { value: ResourceFilterValues; onChange: (v: ResourceFilterValues) => void; shown: number; total: number }) {
   return (

@@ -1,3 +1,4 @@
 @import "tailwindcss";
 @import "@heroui/styles";
+@import "./shared/theme/fonts.css";
 @import "./shared/theme/tokens.css";

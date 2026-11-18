@@ -2,6 +2,7 @@ import { ModelCatalogEntrySchema, ProviderCredentialSchema, ProviderDeleteResult
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
+import { invalidateAndSync } from "../../shared/sync/broadcast";
 
 export const PROVIDERS_KEY = ["providers"] as const;
 
@@ -24,7 +25,7 @@ export function useCreateProvider() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ProviderCreate) => api.post("/providers", body, { schema: ProviderCredentialSchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: PROVIDERS_KEY }),
+    onSuccess: () => invalidateAndSync(qc, PROVIDERS_KEY),
   });
 }
 
@@ -33,7 +34,7 @@ export function useVerifyProvider() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post(`/providers/${id}/verify`, undefined, { schema: ProviderCredentialSchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: PROVIDERS_KEY }),
+    onSuccess: () => invalidateAndSync(qc, PROVIDERS_KEY),
   });
 }
 
@@ -42,6 +43,6 @@ export function useDeleteProvider() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/providers/${id}`, { schema: ProviderDeleteResultSchema }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: PROVIDERS_KEY }), qc.invalidateQueries({ queryKey: ["agents"] })]),
+    onSuccess: () => invalidateAndSync(qc, PROVIDERS_KEY, ["agents"]),
   });
 }

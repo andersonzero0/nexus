@@ -32,10 +32,19 @@ export interface NexusWsOptions {
 }
 
 type EventHandler = (event: Record<string, unknown>, seq: number | undefined) => void;
-interface Sub {
+type SnapshotHandler = (snapshot: unknown) => void;
+interface Listener {
   handler: EventHandler;
-  snapshotHandler?: ((snapshot: unknown) => void) | undefined;
+  snapshotHandler: SnapshotHandler | undefined;
+}
+/**
+ * One entry per topic, shared by every handler of that topic: one `subscribe` frame goes out, `unsubscribe` only when the
+ * last handler leaves, and `seq` de-duplication / gap fill / the cached snapshot belong to the topic, not to a handler.
+ */
+interface Sub {
+  readonly listeners: Set<Listener>;
   lastSeq: number;
+  snapshot: { value: unknown } | undefined;
 }
 
 const OPEN = 1;
@@ -72,11 +81,25 @@ export class NexusWs {
     return () => this.stateListeners.delete(fn);
   }
 
-  /** Subscribes to a topic; execution topics resume from the last seen `seq` after a reconnect. */
-  subscribe(topic: Topic, handler: EventHandler, snapshotHandler?: (snapshot: unknown) => void): () => void {
-    this.subs.set(topic, { handler, snapshotHandler, lastSeq: 0 });
-    this.sendSubscribe(topic);
+  /**
+   * Subscribes to a topic; any number of handlers may share it. Execution topics resume from the last seen `seq` after a
+   * reconnect. A handler that joins late receives the cached snapshot of the topic. Returns an idempotent unsubscribe.
+   */
+  subscribe(topic: Topic, handler: EventHandler, snapshotHandler?: SnapshotHandler): () => void {
+    const listener: Listener = { handler, snapshotHandler };
+    let sub = this.subs.get(topic);
+    const first = sub === undefined;
+    if (!sub) {
+      sub = { listeners: new Set(), lastSeq: 0, snapshot: undefined };
+      this.subs.set(topic, sub);
+    }
+    sub.listeners.add(listener);
+    if (first) this.sendSubscribe(topic);
+    else if (sub.snapshot && snapshotHandler) snapshotHandler(sub.snapshot.value);
     return () => {
+      const current = this.subs.get(topic);
+      if (!current?.listeners.delete(listener)) return;
+      if (current.listeners.size > 0) return;
       this.subs.delete(topic);
       this.send({ op: "unsubscribe", id: this.id(), topic });
     };
@@ -153,7 +176,11 @@ export class NexusWs {
     const frame: ServerFrame = parsed.data;
     switch (frame.op) {
       case "subscribed": {
-        if (frame.snapshot !== undefined) this.subs.get(frame.topic)?.snapshotHandler?.(frame.snapshot);
+        const sub = this.subs.get(frame.topic);
+        if (sub && frame.snapshot !== undefined) {
+          sub.snapshot = { value: frame.snapshot };
+          for (const l of [...sub.listeners]) l.snapshotHandler?.(frame.snapshot);
+        }
         return;
       }
       case "event": {
@@ -164,11 +191,11 @@ export class NexusWs {
           if (frame.seq > sub.lastSeq + 1 && sub.lastSeq > 0) void this.fillGap(frame.topic, sub, frame);
           else {
             sub.lastSeq = frame.seq;
-            sub.handler(frame.event, frame.seq);
+            this.deliver(sub, frame.event, frame.seq);
           }
           return;
         }
-        sub.handler(frame.event, undefined);
+        this.deliver(sub, frame.event, undefined);
         return;
       }
       default:
@@ -185,14 +212,25 @@ export class NexusWs {
       for (const e of missing.sort((a, b) => a.seq - b.seq)) {
         if (e.seq <= sub.lastSeq) continue;
         sub.lastSeq = e.seq;
-        sub.handler(e, e.seq);
+        this.deliver(sub, e, e.seq);
       }
     } catch {
       /* fall through: deliver what we have; the next reconnect backfills */
     }
     if (triggerSeq > sub.lastSeq) {
       sub.lastSeq = triggerSeq;
-      sub.handler(trigger.event, triggerSeq);
+      this.deliver(sub, trigger.event, triggerSeq);
+    }
+  }
+
+  /** Every handler sees every event; one throwing handler never starves the others. */
+  private deliver(sub: Sub, event: Record<string, unknown>, seq: number | undefined): void {
+    for (const l of [...sub.listeners]) {
+      try {
+        l.handler(event, seq);
+      } catch (err) {
+        console.error("ws handler failed", err);
+      }
     }
   }
 }

@@ -2,6 +2,7 @@ import { AgentAccessSchema, AgentSchema, AgentSummarySchema, ExecutionSubmittedS
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
+import { invalidateAndSync } from "../../shared/sync/broadcast";
 
 export const AGENTS_KEY = ["agents"] as const;
 
@@ -32,7 +33,7 @@ export function useSaveAgent() {
   return useMutation({
     mutationFn: ({ id, create, patch }: { id?: string | undefined; create?: AgentCreate; patch?: AgentPatch }) =>
       id ? api.patch(`/agents/${id}`, patch, { schema: AgentSchema }) : api.post("/agents", create, { schema: AgentSchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: AGENTS_KEY }),
+    onSuccess: () => invalidateAndSync(qc, AGENTS_KEY),
   });
 }
 
@@ -41,7 +42,7 @@ export function useEnableAgent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.post(`/agents/${id}/enable`, undefined, { schema: AgentSchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: AGENTS_KEY }),
+    onSuccess: () => invalidateAndSync(qc, AGENTS_KEY),
   });
 }
 
@@ -50,7 +51,7 @@ export function useDisableAgent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: AgentDisable }) => api.post(`/agents/${id}/disable`, body, { schema: AgentSchema }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: AGENTS_KEY }), qc.invalidateQueries({ queryKey: ["executions"] })]),
+    onSuccess: () => invalidateAndSync(qc, AGENTS_KEY, ["executions"]),
   });
 }
 
@@ -59,7 +60,7 @@ export function useDeleteAgent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, deleteHistory }: { id: string; deleteHistory: boolean }) => api.delete(`/agents/${id}`, { query: { deleteHistory } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: AGENTS_KEY }),
+    onSuccess: () => invalidateAndSync(qc, AGENTS_KEY),
   });
 }
 
@@ -68,6 +69,6 @@ export function useSubmitExecution() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId, task }: { agentId: string; task: string }) => api.post(`/agents/${agentId}/executions`, { task }, { schema: ExecutionSubmittedSchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["executions"] }),
+    onSuccess: () => invalidateAndSync(qc, ["executions"]),
   });
 }

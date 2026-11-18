@@ -7,7 +7,7 @@ import { useResources } from "../resources/api";
 import { EXPIRY_CHOICES, describePolicy } from "./approval-model";
 import { useApprovalPolicies, useCreatePolicy, useDeletePolicy, usePatchPolicy } from "./api";
 
-const inputCls = "rounded-[var(--nx-radius-sm)] border border-separator bg-background px-2 py-1 text-sm";
+const inputCls = "nx-field px-2 py-1 text-sm";
 const expiryValue = (v: number | null): string => (v === null ? "never" : String(v));
 const parseExpiry = (v: string): number | null => (v === "never" ? null : Number(v));
 
@@ -21,10 +21,10 @@ function PolicyRow({ policy, resources }: { policy: ApprovalPolicy; resources: r
   const remove = useDeletePolicy();
   const busy = patch.isPending || remove.isPending;
   return (
-    <li className="flex flex-col gap-2 rounded-[var(--nx-radius-md)] border border-separator p-3" data-testid="policy-row" data-capability={policy.capabilityKey}>
+    <li className="flex flex-col gap-2 nx-card p-3" data-testid="policy-row" data-capability={policy.capabilityKey}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-medium"><code className="font-mono text-sm">{policy.capabilityKey}</code> <span className="text-muted">· {targetLabel(policy, resources)}</span></p>
+          <p className="font-medium"><code className="[font-family:var(--nx-font-mono)] text-sm">{policy.capabilityKey}</code> <span className="text-muted">· {targetLabel(policy, resources)}</span></p>
           <p className="text-sm text-muted">{describePolicy(policy)}</p>
         </div>
         {policy.isDefault ? <Chip>Built-in</Chip> : <Chip tone="neutral">Custom</Chip>}
@@ -68,7 +68,7 @@ function NewPolicy({ resources, onDone }: { resources: readonly ResourceSummary[
     );
   };
   return (
-    <form className="flex flex-col gap-3 rounded-[var(--nx-radius-md)] border border-separator p-3" aria-label="New approval policy" onSubmit={(e) => { e.preventDefault(); save(); }}>
+    <form className="flex flex-col gap-3 nx-card p-3" aria-label="New approval policy" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <div className="grid gap-3 md:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">
           Capability

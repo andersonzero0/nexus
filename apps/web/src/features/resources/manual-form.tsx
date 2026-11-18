@@ -31,7 +31,7 @@ export function buildManualBody(v: ManualFormValues): { body: ManualResourceCrea
 export const defaultCapabilities = (type: ManualResourceType): string[] => capabilitiesForType(type).map((c) => c.key);
 
 const TYPE_LABEL: Record<ManualResourceType, string> = { terminal: "Terminal", filesystem: "Files" };
-const selectClass = "rounded-[var(--nx-radius-md)] border border-separator bg-background p-2";
+const selectClass = "nx-field p-2";
 
 /**
  * Register (or edit) a manual resource: extra terminal or file access to one of your environments. In edit mode only the

@@ -29,7 +29,7 @@ export function MemoryPanel({ agentId }: { agentId: string }) {
         {(items) => (
           <ul className="flex flex-col gap-2" aria-label="Memory notes">
             {items.map((item) => (
-              <li key={item.id} className="flex items-start justify-between gap-3 rounded-[var(--nx-radius-md)] border border-separator p-3">
+              <li key={item.id} className="flex items-start justify-between gap-3 nx-card p-3">
                 <div>
                   <p className="whitespace-pre-wrap break-words text-sm">{item.content}</p>
                   <p className="text-xs text-muted">Saved {new Date(item.createdAt).toLocaleString()}</p>

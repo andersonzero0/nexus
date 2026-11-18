@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { z } from "zod";
 import { useApi, useWs } from "../../app/providers";
+import { invalidateAndSync } from "../../shared/sync/broadcast";
 
 // `detail` shares the `list` prefix, so invalidating the list also refreshes every open detail.
 export const resourceKeys = { list: ["resources"] as const, detail: (id: string) => ["resources", "detail", id] as const };
@@ -36,7 +37,7 @@ export function useResource(id: string | null) {
 export function useControlLease(resourceId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const settled = (): Promise<void> => qc.invalidateQueries({ queryKey: resourceKeys.list });
+  const settled = (): Promise<void> => invalidateAndSync(qc, resourceKeys.list);
   const take = useMutation({ mutationFn: () => api.post(`/resources/${resourceId}/control`, undefined, { schema: ControlLeaseSchema }), onSettled: settled });
   const release = useMutation({ mutationFn: () => api.delete(`/resources/${resourceId}/control`), onSettled: settled });
   return { take, release };
@@ -47,7 +48,7 @@ export function useCreateManualResource() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ManualResourceCreate) => api.post("/resources", body, { schema: ResourceSummarySchema }),
-    onSettled: () => qc.invalidateQueries({ queryKey: resourceKeys.list }),
+    onSettled: () => invalidateAndSync(qc, resourceKeys.list),
   });
 }
 
@@ -56,7 +57,7 @@ export function useUpdateResource() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: ResourcePatch }) => api.patch(`/resources/${id}`, body, { schema: ResourceSummarySchema }),
-    onSettled: () => qc.invalidateQueries({ queryKey: resourceKeys.list }),
+    onSettled: () => invalidateAndSync(qc, resourceKeys.list),
   });
 }
 
@@ -66,6 +67,6 @@ export function useDeleteResource() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, confirmToken }: { id: string; confirmToken?: string }) => api.delete(`/resources/${id}`, { ...(confirmToken ? { query: { confirmToken } } : {}), schema: ManualResourceDeleteResultSchema }),
-    onSettled: () => qc.invalidateQueries({ queryKey: resourceKeys.list }),
+    onSettled: () => invalidateAndSync(qc, resourceKeys.list),
   });
 }

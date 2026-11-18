@@ -27,6 +27,13 @@ export function getThemePreference(): ThemePreference {
   return safeGet();
 }
 
+const listeners = new Set<() => void>();
+/** `useSyncExternalStore` subscription so every theme control (shell button, Settings) shows the same preference. */
+export function subscribeThemePreference(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function setThemePreference(pref: ThemePreference): void {
   try {
     localStorage.setItem(STORAGE_KEY, pref);
@@ -34,6 +41,7 @@ export function setThemePreference(pref: ThemePreference): void {
     /* storage unavailable: preference lasts for this page only */
   }
   initTheme();
+  for (const l of listeners) l();
 }
 
 /** Applies the stored preference and follows OS changes while the preference is `system`. */

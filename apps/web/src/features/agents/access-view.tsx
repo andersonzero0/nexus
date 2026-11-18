@@ -6,6 +6,7 @@ import type { EditableGrant } from "../permissions/grant-dialog";
 import { capabilityRows, describeRestrictions } from "../permissions/grant-model";
 import { RevokeButton } from "../permissions/revoke-button";
 import { useAgentAccess } from "./api";
+import { StatusMark } from "../../shared/ui/status-mark";
 
 const KIND_LABEL = { global: "Works anywhere", resource: "Needs a grant on a resource", mcp: "Needs a grant on the integration" } as const;
 
@@ -15,7 +16,7 @@ export function AccessSummary({ access, onGrant, onEdit }: { access: AgentAccess
   return (
     <div className="flex flex-col gap-5" data-testid="access-view">
       {access.warnings.length > 0 ? (
-        <div role="alert" className="rounded-[var(--nx-radius-md)] border border-warning p-3 text-sm">
+        <div role="alert" className="nx-card nx-card-attention p-3 text-sm">
           <p className="font-medium">Heads up</p>
           <ul className="list-disc pl-5">{access.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
         </div>
@@ -34,13 +35,13 @@ export function AccessSummary({ access, onGrant, onEdit }: { access: AgentAccess
               const rows = capabilityRows(r.resource.type, r.capabilities);
               const limits = describeRestrictions(r.grant.restrictions);
               return (
-                <li key={r.grant.id} className="rounded-[var(--nx-radius-md)] border border-separator p-3" data-testid="access-resource">
+                <li key={r.grant.id} className="nx-card p-3" data-testid="access-resource">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="font-medium">{r.resource.name}</p>
                       <p className="text-sm text-muted">{r.resource.type}</p>
                     </div>
-                    <Chip tone={r.resource.status === "available" ? "success" : "warning"}>{r.resource.status}</Chip>
+                    <StatusMark domain="resource" value={r.resource.status} />
                   </div>
                   <ul className="mt-2 flex flex-wrap gap-2" aria-label={`Granted capabilities on ${r.resource.name}`}>
                     {rows.map((c) => (
@@ -68,7 +69,7 @@ export function AccessSummary({ access, onGrant, onEdit }: { access: AgentAccess
             <ul>
               {g.tools.map((t) => (
                 <li key={t.key} className="flex flex-wrap items-center gap-2 py-1 text-sm" data-testid="access-tool" data-usable={t.usable ? "true" : "false"}>
-                  <span className="font-mono">{t.key}</span>
+                  <span className="[font-family:var(--nx-font-mono)]">{t.key}</span>
                   <Chip tone={t.usable ? "success" : "warning"}>{t.usable ? "usable" : "not usable"}</Chip>
                   {!t.usable && t.reason ? <span className="text-muted">{t.reason}</span> : null}
                 </li>

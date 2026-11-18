@@ -4,6 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NEXUS</title>
+    <script>
+      // Applies the stored theme before first paint (no flash). Mirrors resolveTheme/applyTheme in src/shared/theme/index.ts.
+      (function () {
+        var pref = "system";
+        try {
+          var v = localStorage.getItem("nexus.theme");
+          if (v === "light" || v === "dark" || v === "system") pref = v;
+        } catch (e) {}
+        var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var theme = dark ? "dark" : "light";
+        var root = document.documentElement;
+        root.classList.remove("light", "dark");
+        root.classList.add(theme);
+        root.setAttribute("data-theme", theme);
+        root.style.colorScheme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
