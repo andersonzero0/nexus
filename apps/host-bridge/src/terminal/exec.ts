@@ -11,9 +11,18 @@ export type TerminalCapability = Extract<BridgeCapability, { type: "host_termina
 /**
  * `git` reads `.git/config` of the working directory, which an agent with write access to a shared folder can edit. These
  * command-scope settings outrank repository config and switch off the settings that run programs on their own.
- * (Clean/smudge filters named in `.gitattributes` cannot be switched off this way: see docs/adr/0001 residual risks.)
+ * (Clean/smudge/textconv filters named in `.gitattributes` and `diff.<driver>.*` drivers cannot be switched off this way: see docs/adr/0001 residual risks.)
  */
-const GIT_COMMAND_CONFIG = { GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "false", GIT_CONFIG_KEY_1: "core.hooksPath", GIT_CONFIG_VALUE_1: "/dev/null", GIT_CONFIG_KEY_2: "core.pager", GIT_CONFIG_VALUE_2: "cat" } as const;
+const GIT_COMMAND_SETTINGS: ReadonlyArray<readonly [string, string]> = [
+  ["core.fsmonitor", "false"], ["core.hooksPath", "/dev/null"], ["core.pager", "cat"], ["core.editor", "true"], ["sequence.editor", "true"],
+  ["core.sshCommand", "false"], ["core.alternateRefsCommand", "false"], ["credential.helper", ""], ["gpg.program", "false"], ["gpg.ssh.program", "false"],
+  ["gpg.x509.program", "false"], ["log.showSignature", "false"], ["diff.external", "false"], ["protocol.ext.allow", "never"], ["protocol.allow", "never"],
+];
+const GIT_COMMAND_CONFIG: Record<string, string> = { GIT_CONFIG_COUNT: String(GIT_COMMAND_SETTINGS.length) };
+GIT_COMMAND_SETTINGS.forEach(([key, value], i) => {
+  GIT_COMMAND_CONFIG[`GIT_CONFIG_KEY_${String(i)}`] = key;
+  GIT_COMMAND_CONFIG[`GIT_CONFIG_VALUE_${String(i)}`] = value;
+});
 
 const BASE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 

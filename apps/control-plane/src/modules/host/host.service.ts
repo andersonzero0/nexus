@@ -29,7 +29,16 @@ const WRAPPERS = new Set([
   "flock", "stdbuf", "taskset", "chrt", "setarch", "runuser", "systemd-run", "parallel", "expect", "rlwrap", "tmux", "screen", "socat", "nc", "ncat", "netcat", "strace", "ltrace", "gdb", "perf",
   // tools with a built-in "run this command" feature
   "find", "awk", "gawk", "mawk", "nawk", "sed", "ed", "ex", "vi", "vim", "view", "nvim", "emacs", "tar", "cpio", "zip", "make", "gmake", "cmake", "ninja", "ssh", "scp", "sftp", "rsync", "ftp", "less", "more", "man", "pager", "docker", "podman", "kubectl", "mount", "tclsh", "wish",
+  // more launchers: dynamic loader, run-parts/time-style runners, embedded interpreters, openers
+  "time", "run-parts", "ld.so", "m4", "sqlite3", "sg", "newgrp", "fakeroot", "faketime", "valgrind", "catchsegv", "xdg-open", "java", "Rscript", "pwsh", "gio", "open", "start",
 ]);
+/** Names matched by prefix (`ld-linux-x86-64.so.2`, `ld-2.31.so`, `pwsh-preview`, ...). */
+const WRAPPER_PREFIXES = ["ld-linux", "ld-2.", "ld.so", "pwsh"];
+/**
+ * Programs that only read or print and take plain operands: the ONLY ones that may be enabled without an argument pattern.
+ * Everything else needs a pattern, because a deny-list can never list every program that launches another one.
+ */
+const OPERANDS_ONLY_SAFE = new Set(["ls", "cat", "echo", "pwd", "head", "tail", "wc", "date", "whoami", "id", "uname", "hostname", "sleep", "stat", "du", "df", "file", "basename", "dirname", "realpath", "sort", "uniq", "true", "false", "printf"]);
 /** Programs whose own configuration or subcommands can execute code: only usable with an argument pattern that pins the subcommands. */
 const NEEDS_PATTERN = new Set(["git", "npm", "npx", "pnpm", "yarn", "pip", "pip3", "cargo", "go", "gradle", "mvn", "dotnet"]);
 /** Interpreters can run inline code (`-c`, `-e`): they need an argument pattern that pins what they may be asked to run. */
@@ -127,7 +136,8 @@ export class HostService {
       throw validationFailed([{ path, message: "this program does not exist on this machine or is not executable" }]);
     }
     for (const name of new Set([basename(c.path), basename(real)])) {
-      if (WRAPPERS.has(name)) throw validationFailed([{ path, message: `${name} can run any other program, so it cannot be enabled in a restricted terminal` }]);
+      if (WRAPPERS.has(name) || WRAPPER_PREFIXES.some((p) => name.startsWith(p))) throw validationFailed([{ path, message: `${name} can run any other program, so it cannot be enabled in a restricted terminal` }]);
+      if (c.argsPattern === undefined && !OPERANDS_ONLY_SAFE.has(name)) throw validationFailed([{ path, message: `${name} can only be enabled with an argument pattern that pins what it may be asked to do (only plain read/print programs such as ls or cat may run without one)` }]);
       if ((INTERPRETERS.test(name) || NEEDS_PATTERN.has(name)) && c.argsPattern === undefined) throw validationFailed([{ path, message: `${name} can run arbitrary code; enable it only with an argument pattern that pins the subcommands or scripts it may run` }]);
     }
     if (c.argsPattern !== undefined) {

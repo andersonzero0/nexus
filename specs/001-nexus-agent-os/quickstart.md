@@ -169,8 +169,6 @@ scan (`pnpm test:secrets`) 9 pass; default E2E 20 tests pass; redesign E2E 72 pa
 
 **Found and fixed during the run:** `pnpm test:perf` first failed on `SC-005 … shows a change on the screen in the live stream within 1 s`: the test typed into the desktop without focusing the browser window, so the keystrokes went to the window manager and the screen never changed. The test now clicks the browser first (as an agent would); the product behaviour was fine. Re-run: SC-004 commit→WS p95 5.3 ms, SC-005 screenshot fallback p95 400 ms, SC-005 live-view lag p95 98 ms (limit 1000 ms).
 
-**Not run:**
-
-- V1–V3 with a **real Anthropic credential**: **not run**. No API key is available in this environment (the project runs
-  local-only); the scenarios were not repeated against the hosted model. Do this once with a key and add the result here.
-
+**Waived by the project owner (2026-11-18):** V1–V3 with a **real Anthropic credential**. The project runs with local models for now
+(no hosted-provider key), so the scenarios were not repeated against the hosted model. Revisit this if a hosted provider is adopted;
+add the result here when it is.

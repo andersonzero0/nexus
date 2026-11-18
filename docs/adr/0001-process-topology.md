@@ -67,11 +67,18 @@ if it breaks.
 - Route-coverage gap: the CSRF/Origin/auth matrix only listed M1 and part of M2 routes; it now covers every mutating route
   group and every readable group, plus unauthenticated WebSocket subscriptions.
 
+- **Follow-up from the automated review of commit 4cc99ed:** (1) a deny-list can never list every launcher, so an enabled
+  command now needs an argument pattern unless it is on a short operands-only list of read/print programs (`ls`, `cat`,
+  `echo`, `pwd`, `head`, `tail`, `wc`, ...); the deny-list also gained `time`, `run-parts`, `sqlite3`, `m4`, `java`, `pwsh`,
+  `xdg-open`, ... and the dynamic loader by name prefix (`ld-linux*`, `ld.so`); (2) git is run with command-scope overrides for
+  every program-launching key (`core.fsmonitor`, `core.hooksPath`, `core.pager`, `core.editor`, `core.sshCommand`,
+  `credential.helper`, `gpg.*.program`, `diff.external`, `protocol.*`, ...).
+
 ### Residual risks (accepted, documented)
 
 1. **Combining capabilities can widen what a terminal reaches.** An agent that may *write* a shared folder and may run `git`
-   in it can plant a `.gitattributes` clean/smudge filter that `git status` then runs; environment settings cannot disable
-   filters. Guidance: do not enable `git` (or any program that executes repository- or project-defined code, such as package
+   in it can plant a `.gitattributes` clean/smudge/textconv filter (and a matching `filter.*`/`diff.*` driver in `.git/config`) that
+   `git status` or `git diff` then runs; environment settings cannot disable named drivers. Guidance: do not enable `git` (or any program that executes repository- or project-defined code, such as package
    managers) in a directory the same agent can write. The terminal also always asks for approval by default (`host_terminal.exec`
    is high sensitivity), which is the last line of defence here.
 2. Realtime topics other than `execution:<id>` are not owner-scoped: acceptable while there is exactly one local user.
@@ -82,5 +89,7 @@ if it breaks.
 
 ### Sign-off
 
-- Technical review of the invariants above against the code and tests: **done 2026-11-18** (implementation agent).
-- Human sign-off by the project owner: **pending** (date and initials: ________). This ADR is not final for a release until it is filled in.
+- Technical review of the invariants above against the code and tests: **done 2026-11-18** (implementation agent, with the
+  findings above fixed and covered by tests).
+- Formal sign-off by the project owner: **declined by the owner (2026-11-18)**. No signature was recorded. The review stands as
+  an engineering review only; revisit if NEXUS is ever shared beyond a single trusted local user or distributed.

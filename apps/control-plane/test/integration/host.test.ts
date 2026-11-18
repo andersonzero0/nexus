@@ -130,6 +130,8 @@ describe("enabling a restricted terminal", () => {
       [body({ allowedCommands: [{ path: "/usr/bin/find" }] }), "can run any other program"],
       [body({ allowedCommands: [{ path: "/usr/bin/tar" }] }), "can run any other program"],
       [body({ allowedCommands: [{ path: "/usr/bin/git" }] }), "argument pattern"],
+      [body({ allowedCommands: [{ path: "/usr/bin/grep" }] }), "argument pattern"], // not on the operands-only list: needs a pattern
+      [body({ allowedCommands: [{ path: "/usr/bin/time" }] }), "can run any other program"],
       [body({ allowedCommands: [{ path: "/usr/bin/nonexistent-tool" }] }), "does not exist"],
       [body({ allowedCommands: [{ path: "/usr/bin/../bin/ls" }] }), "plain absolute path"],
       [body({ allowedCommands: [{ path: "/usr/bin/ls", argsPattern: "(" }] }), "regular expression"],
