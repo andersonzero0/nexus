@@ -270,6 +270,8 @@ describe("restricted terminal", () => {
       { command: "rm", args: ["-rf", share] },
       { command: "/bin/sh", args: ["-c", "id"] },
       { command: "/usr/bin/sleep", args: ["1; rm -rf /"] },
+      { command: "/usr/bin/ls", args: ["-la"] }, // no pattern: options are refused (they are how most tools run other code)
+      { command: "/usr/bin/ls", args: ["--help"] },
       { command: "/usr/bin/../bin/ls", args: [] },
     ];
     let n = 0;

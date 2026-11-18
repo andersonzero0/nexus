@@ -116,6 +116,18 @@ export function pathAllowed(path: unknown, allowed: readonly string[]): boolean 
 
 const ARGS_LIMIT = 4096;
 
+/**
+ * Host-terminal variant of {@link commandAllowed}: an entry WITHOUT an argument pattern accepts plain operands only. An option
+ * (`-c`, `-exec`, `--config=…`) is how most programs are told to run other code, so the user must opt in to options by
+ * writing a pattern that allows them.
+ */
+export function hostCommandAllowed(input: Readonly<Record<string, unknown>>, allowed: NonNullable<PermissionRestrictions["commands"]>): boolean {
+  if (!commandAllowed(input, allowed)) return false;
+  const args = Array.isArray(input["args"]) ? (input["args"] as string[]) : [];
+  const command = input["command"];
+  return allowed.some((c) => c.path === command && (c.argsPattern !== undefined ? commandAllowed(input, [c]) : !args.some((a) => a.startsWith("-"))));
+}
+
 /** True when the command (and its arguments) match an allowlist entry exactly (adapters re-check this too). */
 export function commandAllowed(input: Readonly<Record<string, unknown>>, allowed: NonNullable<PermissionRestrictions["commands"]>): boolean {
   const command = input["command"];
@@ -183,7 +195,7 @@ export function authorize(i: AuthorizeInput): AuthorizeDecision {
   // an approval is requested, so nobody is asked to approve something that could never run. The bridge re-checks it.
   if (capabilityKey === "host_terminal.exec" && resource?.scope) {
     const { commands, cwds } = resource.scope;
-    if (commands !== undefined && !commandAllowed(i.input, commands)) return deny("HOST_COMMAND_NOT_ALLOWED", "the command is not on the list enabled for this host terminal");
+    if (commands !== undefined && !hostCommandAllowed(i.input, commands)) return deny("HOST_COMMAND_NOT_ALLOWED", "the command is not on the list enabled for this host terminal");
     const cwd = i.input["cwd"];
     if (cwds !== undefined && !(typeof cwd === "string" && cwd.startsWith("/") && !cwd.includes("\0") && cwds.some((d) => isInsideRoot(d, cwd)))) {
       return deny("HOST_CWD_NOT_ALLOWED", "the working directory is not one of the directories enabled for this host terminal");

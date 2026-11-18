@@ -220,6 +220,13 @@ describe("terminal", () => {
     const text = String(r.body["stdout"]);
     expect(text).not.toContain("NEXUS_DATA");
     expect(text).toContain("PATH=");
+    // HOME is an empty private directory (not the working directory), and git is told to ignore user/system/repo-run settings
+    const home = /^HOME=(.*)$/m.exec(text)?.[1] ?? "";
+    expect(home).toContain("nexus-term-");
+    expect(home).not.toBe(share);
+    expect(text).toContain("GIT_CONFIG_GLOBAL=/dev/null");
+    expect(text).toContain("GIT_CONFIG_NOSYSTEM=1");
+    expect(text).toContain("GIT_CONFIG_KEY_0=core.fsmonitor");
     await push([...folderCaps(), termCap()]);
   });
 

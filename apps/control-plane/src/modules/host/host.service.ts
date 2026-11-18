@@ -23,7 +23,15 @@ type Row = typeof resources.$inferSelect;
 const FOLDER_CAPABILITIES = { ro: ["host_fs.read"], rw: ["host_fs.read", "host_fs.write", "host_fs.delete"] } as const;
 
 /** Programs that run OTHER programs or arbitrary code: enabling one would make the "restricted" terminal unrestricted (FR-031). */
-const WRAPPERS = new Set(["sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "ash", "busybox", "env", "xargs", "sudo", "su", "doas", "pkexec", "nohup", "setsid", "timeout", "nice", "ionice", "chroot", "unshare", "nsenter", "script", "watch", "eval", "exec", "command"]);
+const WRAPPERS = new Set([
+  // shells and privilege/launch wrappers
+  "sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "ash", "busybox", "env", "xargs", "sudo", "su", "doas", "pkexec", "nohup", "setsid", "timeout", "nice", "ionice", "chroot", "unshare", "nsenter", "script", "watch", "eval", "exec", "command",
+  "flock", "stdbuf", "taskset", "chrt", "setarch", "runuser", "systemd-run", "parallel", "expect", "rlwrap", "tmux", "screen", "socat", "nc", "ncat", "netcat", "strace", "ltrace", "gdb", "perf",
+  // tools with a built-in "run this command" feature
+  "find", "awk", "gawk", "mawk", "nawk", "sed", "ed", "ex", "vi", "vim", "view", "nvim", "emacs", "tar", "cpio", "zip", "make", "gmake", "cmake", "ninja", "ssh", "scp", "sftp", "rsync", "ftp", "less", "more", "man", "pager", "docker", "podman", "kubectl", "mount", "tclsh", "wish",
+]);
+/** Programs whose own configuration or subcommands can execute code: only usable with an argument pattern that pins the subcommands. */
+const NEEDS_PATTERN = new Set(["git", "npm", "npx", "pnpm", "yarn", "pip", "pip3", "cargo", "go", "gradle", "mvn", "dotnet"]);
 /** Interpreters can run inline code (`-c`, `-e`): they need an argument pattern that pins what they may be asked to run. */
 const INTERPRETERS = /^(python[\d.]*|perl[\d.]*|ruby[\d.]*|node(js)?|php[\d.]*|lua[\d.]*|deno|bun)$/;
 /** Pseudo-filesystems that expose other processes' memory/environment. */
@@ -120,7 +128,7 @@ export class HostService {
     }
     for (const name of new Set([basename(c.path), basename(real)])) {
       if (WRAPPERS.has(name)) throw validationFailed([{ path, message: `${name} can run any other program, so it cannot be enabled in a restricted terminal` }]);
-      if (INTERPRETERS.test(name) && c.argsPattern === undefined) throw validationFailed([{ path, message: `${name} can run arbitrary code; enable it only with an argument pattern that pins what it may run` }]);
+      if ((INTERPRETERS.test(name) || NEEDS_PATTERN.has(name)) && c.argsPattern === undefined) throw validationFailed([{ path, message: `${name} can run arbitrary code; enable it only with an argument pattern that pins the subcommands or scripts it may run` }]);
     }
     if (c.argsPattern !== undefined) {
       try {

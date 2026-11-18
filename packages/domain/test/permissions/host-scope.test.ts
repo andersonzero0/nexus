@@ -26,7 +26,9 @@ const code = (r: ReturnType<typeof authorize>): string => (r.kind === "deny" ? r
 
 describe("authorize — host terminal resource scope", () => {
   it("a command and directory the user enabled need approval by default (host_terminal.exec is high sensitivity)", () => {
-    expect(call({ command: "/usr/bin/ls", args: ["-la"], cwd: "/home/me/project" }).kind).toBe("require_approval");
+    expect(call({ command: "/usr/bin/ls", args: ["docs"], cwd: "/home/me/project" }).kind).toBe("require_approval");
+    // no argument pattern: options are refused, they are how most programs are told to run other code
+    expect(code(call({ command: "/usr/bin/ls", args: ["-la"], cwd: "/home/me/project" }))).toBe("HOST_COMMAND_NOT_ALLOWED");
     expect(call({ command: "/usr/bin/ls", args: [], cwd: "/home/me/project/src/deep" }).kind).toBe("require_approval");
     expect(call({ command: "/usr/bin/git", args: ["status"], cwd: "/home/me/project" }).kind).toBe("require_approval");
   });
