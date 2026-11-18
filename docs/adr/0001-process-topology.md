@@ -40,3 +40,47 @@ on every operation; secrets encrypted at rest and redacted everywhere; container
 Single NestJS process with in-process agent loop and Docker access (merges every privilege into the browser-facing
 process); adapters as a separate service (no security gain); all services containerized from day one (complicates
 host access and loopback binding).
+
+## Threat-model review at the M3 close (T261, 2026-11-18)
+
+Reviewed against the shipped code (not the plan) after US1-US9. Each invariant lists what enforces it and the test that fails
+if it breaks.
+
+| Invariant | Evidence | Verified by |
+|---|---|---|
+| No agent-reachable path changes permissions, policies or configuration | The tool catalog has no tool that touches grants, approval policies, agents, providers, resources or settings (`memory.*` only stores agent memory). The runtime's internal API is an exact route allowlist on a `0600` socket in a `0700` directory; probes for grants/policies/agents/providers/environments/resources/settings answer 404/405 with a valid execution token. MCP tool descriptions and results are data: they never create a grant or policy | `tests/security/internal-api-allowlist.test.ts`, `approval-bypass.test.ts`, `mcp-untrusted.test.ts`, `permission-matrix.test.ts` |
+| The Docker socket is confined to the environment runtime | `dockerode`/`docker.sock` appear only under `apps/environment-runtime`; the container spec mounts only its own config volume, runs `CapDrop: ALL` + a short add-list, `no-new-privileges`, `Privileged: false`; no field of the HTTP API reaches `HostConfig` | grep of the repo (no other importer), `.dependency-cruiser.cjs`, `tests/security/env-isolation.test.ts` |
+| Environments publish no ports and cannot reach NEXUS services | `ExposedPorts`/`PortBindings` are never set, `PublishAllPorts: false`, one bridge network per environment | `tests/security/env-isolation.test.ts` (probes from inside containers) |
+| `Host`/`Origin`/CSRF enforced, sessions required | Guard runs before authentication; every mutating route of every group (M1-M3) and every readable group is in the test matrix; WebSocket upgrades are authenticated (close 4401) and origin-checked (4403) | `tests/security/csrf-origin.test.ts` (187 cases) |
+| Every listener is loopback or a `0600` Unix socket | Control plane binds `127.0.0.1`; environment runtime, host bridge and internal API use `0600` Unix sockets with bearer tokens; Postgres and Redis publish on `127.0.0.1` with passwords | `listen(` call sites, `deploy/compose.yaml`, `tests/security/internal-api-allowlist.test.ts` |
+| Host access is opt-in, confined and revocable | Empty capability set at start; paths resolved fd-relative (no symlink/hardlink escape); terminal = exact executable + argument pattern, no shell; revocation kills the running command | `tests/security/host-access.test.ts`, `apps/host-bridge` integration tests |
+| Secrets never leave the trust boundary | Encrypted at rest; registered with the redactor; scanned in the database, blobs, logs, REST, WebSocket **and OTLP exports** for the provider key, passphrase, three environment secrets, MCP bearer token and bridge token | `pnpm test:secrets` (`tests/security/secret-canary.test.ts`) |
+
+### Findings fixed during the review
+
+- **Host terminal "restricted" mode was bypassable** (found by the security review of commit 91f7261). The denylist of
+  program-launching programs was incomplete (`find -exec`, `awk`, `sed`, `tar`, `make`, editors, `ssh`, ...). Now: the list is
+  extended; programs whose subcommands or configuration run code (`git`, package managers, interpreters) need an argument
+  pattern; an entry **without** a pattern accepts plain operands only (any argument starting with `-` is refused, in the
+  authorizer and again in the bridge); the child gets an empty private `HOME`, `GIT_CONFIG_NOSYSTEM`/`GIT_CONFIG_GLOBAL=/dev/null`
+  and command-scope git settings that switch off `core.fsmonitor`, `core.hooksPath` and the pager.
+- Route-coverage gap: the CSRF/Origin/auth matrix only listed M1 and part of M2 routes; it now covers every mutating route
+  group and every readable group, plus unauthenticated WebSocket subscriptions.
+
+### Residual risks (accepted, documented)
+
+1. **Combining capabilities can widen what a terminal reaches.** An agent that may *write* a shared folder and may run `git`
+   in it can plant a `.gitattributes` clean/smudge filter that `git status` then runs; environment settings cannot disable
+   filters. Guidance: do not enable `git` (or any program that executes repository- or project-defined code, such as package
+   managers) in a directory the same agent can write. The terminal also always asks for approval by default (`host_terminal.exec`
+   is high sensitivity), which is the last line of defence here.
+2. Realtime topics other than `execution:<id>` are not owner-scoped: acceptable while there is exactly one local user.
+3. Environment containers keep `CAP_SETUID/SETGID/DAC_OVERRIDE/...` inside their own network namespace (needed by the desktop
+   stack); isolation relies on the container boundary, the per-environment network and `no-new-privileges`, not on a
+   user-namespace remap. Rootless Docker would tighten this and is a later hardening step.
+4. Transitive dependency licenses were not audited (T260 covers direct dependencies).
+
+### Sign-off
+
+- Technical review of the invariants above against the code and tests: **done 2026-11-18** (implementation agent).
+- Human sign-off by the project owner: **pending** (date and initials: ________). This ADR is not final for a release until it is filled in.

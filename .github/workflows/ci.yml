@@ -41,3 +41,44 @@ jobs:
       - run: pnpm depcruise
       - run: pnpm test
       - run: pnpm test:contracts
+      - run: pnpm build
+      - run: pnpm test:integration
+      - run: pnpm test:security
+      - run: pnpm test:secrets
+      - run: pnpm test:perf
+
+  # Browser end-to-end (Playwright + axe) needs the desktop image and a browser; it runs once, on the primary Node version.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: verify
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: ci-postgres
+          POSTGRES_DB: nexus
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nexus" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://nexus:ci-postgres@127.0.0.1:5432/nexus
+      REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm images:build desktop-linux
+      - run: npx playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - run: pnpm test:e2e:redesign

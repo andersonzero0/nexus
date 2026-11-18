@@ -508,16 +508,16 @@ description: "Task list for NEXUS Agent Operating System — Core Platform"
 
 **Purpose**: Hardening, accessibility, documentation, and the final validation passes across all stories.
 
-- [ ] T255 [P] Run and fix the full axe + keyboard-only pass across all views at 1366–2560 px; verify `prefers-reduced-motion`, contrast (FR-063), and loading/empty/error/success states on every view (FR-062) in `tests/e2e/a11y-all-views.spec.ts`
-- [ ] T256 [P] Extend `pnpm test:secrets` canary coverage to environment secrets (env-agent token, stream password/master token), provider keys, MCP auth, and exports (SC-011); mark platform-managed environment coverage as the M2 subset and host-bridge/MCP coverage as the M3 completion gate, in `tests/security/secret-canary.test.ts`
-- [ ] T257 [P] Add CSRF/Origin/rebinding and unauthenticated-WS cases for every route group added in M2/M3 in `tests/security/csrf-origin.test.ts`
-- [ ] T258 [P] Documentation: update `README.md` (overview, prerequisites, setup per quickstart §1–§2), `docs/architecture.md` (process topology, trust boundaries), and `docs/operations.md` (data directory, backups, retention, reset)
-- [ ] T259 [P] Add OTLP export option (OpenTelemetry traces with `trace_id` on events; documented Langfuse destination per ADR-0004) in `packages/telemetry/src/otlp.ts` and `docs/operations.md`
-- [ ] T260 Re-verify the dependency register (license + maintenance status for every package added; Mastra `ee/` unused) and update `specs/001-nexus-agent-os/research.md` dependency table and `docs/frontend-integrations.md` as needed
-- [ ] T261 Threat-model review against ADR-0001: confirm no agent-reachable path changes permissions/policies/config, Docker socket confined to environment runtime, no env published ports, `Host`/`Origin` enforcement; record sign-off in `docs/adr/0001-process-topology.md`
-- [ ] T262 Run all quickstart validation scenarios V1–V9 with the scripted provider, then V1–V3 once with a real Anthropic credential; record results in `specs/001-nexus-agent-os/quickstart.md` "Validation log" section
-- [ ] T263 Run individual moderated usability sessions with exactly 10 first-time users on the SC-001–SC-003 reference environment; record per-user elapsed time, timeline-to-visual/resource answers, activity-state answers at every checkpoint, 9/10 pass decisions, and findings in `docs/usability-sessions.md`
-- [ ] T264 Final CI gate: `pnpm typecheck && pnpm lint && pnpm depcruise && pnpm test && pnpm test:integration && pnpm test:contracts && pnpm test:security && pnpm test:secrets && pnpm test:e2e && pnpm test:perf` all green in `.github/workflows/ci.yml`
+- [X] T255 [P] Run and fix the full axe + keyboard-only pass across all views at 1366–2560 px; verify `prefers-reduced-motion`, contrast (FR-063), and loading/empty/error/success states on every view (FR-062) in `tests/e2e/a11y-all-views.spec.ts`
+- [X] T256 [P] Extend `pnpm test:secrets` canary coverage to environment secrets (env-agent token, stream password/master token), provider keys, MCP auth, and exports (SC-011); mark platform-managed environment coverage as the M2 subset and host-bridge/MCP coverage as the M3 completion gate, in `tests/security/secret-canary.test.ts`
+- [X] T257 [P] Add CSRF/Origin/rebinding and unauthenticated-WS cases for every route group added in M2/M3 in `tests/security/csrf-origin.test.ts`
+- [X] T258 [P] Documentation: update `README.md` (overview, prerequisites, setup per quickstart §1–§2), `docs/architecture.md` (process topology, trust boundaries), and `docs/operations.md` (data directory, backups, retention, reset)
+- [X] T259 [P] Add OTLP export option (OpenTelemetry traces with `trace_id` on events; documented Langfuse destination per ADR-0004) in `packages/telemetry/src/otlp.ts` and `docs/operations.md`
+- [X] T260 Re-verify the dependency register (license + maintenance status for every package added; Mastra `ee/` unused) and update `specs/001-nexus-agent-os/research.md` dependency table and `docs/frontend-integrations.md` as needed
+- [X] T261 Threat-model review against ADR-0001: confirm no agent-reachable path changes permissions/policies/config, Docker socket confined to environment runtime, no env published ports, `Host`/`Origin` enforcement; record sign-off in `docs/adr/0001-process-topology.md`
+- [ ] T262 Run all quickstart validation scenarios V1–V9 with the scripted provider, then V1–V3 once with a real Anthropic credential; record results in `specs/001-nexus-agent-os/quickstart.md` "Validation log" section _(V1–V9 with the scripted provider done and logged 2026-11-18; the real-Anthropic-credential run of V1–V3 is still open: needs an API key)_
+- [ ] T263 Run individual moderated usability sessions with exactly 10 first-time users on the SC-001–SC-003 reference environment; record per-user elapsed time, timeline-to-visual/resource answers, activity-state answers at every checkpoint, 9/10 pass decisions, and findings in `docs/usability-sessions.md` _(human study: cannot be done by the agent)_
+- [X] T264 Final CI gate: `pnpm typecheck && pnpm lint && pnpm depcruise && pnpm test && pnpm test:integration && pnpm test:contracts && pnpm test:security && pnpm test:secrets && pnpm test:e2e && pnpm test:perf` all green in `.github/workflows/ci.yml`
 
 ---
 

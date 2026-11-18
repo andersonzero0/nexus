@@ -4,6 +4,7 @@ import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-ho
 import { pino, type Logger, type LoggerOptions } from "pino";
 
 export { context, trace, SpanStatusCode, type Span };
+export { OtlpConfigError, OtlpHttpSpanExporter, encodeSpans, initOtlpTracing, parseOtlpHeaders, resolveOtlpEndpoint, type OtlpConfig, type OtlpHandle } from "./otlp.js";
 
 export interface LoggerConfig {
   readonly service: string;
@@ -52,8 +53,8 @@ export function createLogger(cfg: LoggerConfig): Logger {
 }
 
 /** Runs `fn` inside a named span; records failures. Uses the global tracer (no-op until an SDK is registered). */
-export async function withSpan<T>(name: string, fn: (span: Span) => Promise<T>): Promise<T> {
-  return trace.getTracer("nexus").startActiveSpan(name, async (span) => {
+export async function withSpan<T>(name: string, fn: (span: Span) => Promise<T>, attributes: Record<string, string | number | boolean> = {}): Promise<T> {
+  return trace.getTracer("nexus").startActiveSpan(name, { attributes }, async (span) => {
     try {
       return await fn(span);
     } catch (err) {

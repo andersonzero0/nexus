@@ -1,11 +1,16 @@
 import { createServer, type Server } from "node:http";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { ClaimBundle, ToolCallResponse } from "@nexus/contracts";
-import { CANARIES, TestWsClient, findCanaries, type Canary } from "@nexus/testkit";
+import { CANARIES, TestWsClient, findCanaries, seedRunningDesktopEnvironment, startTestMcpServer, type Canary, type TestMcpServer } from "@nexus/testkit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// the same module instance the control plane loads, so the trace context manager is shared
+import { initOtlpTracing, initTelemetry, type OtlpConfig, type OtlpHandle } from "../../packages/telemetry/dist/index.js";
+import { CRYPTO, type CryptoService } from "../../apps/control-plane/src/infra/crypto/crypto.service.js";
+import { REDACTOR } from "../../apps/control-plane/src/infra/redaction/redaction.module.js";
 import { startHarness, type Harness } from "../../apps/control-plane/test/helpers/app-harness.js";
+import { startHostBridge, type RunningBridge } from "../../apps/host-bridge/src/runtime.js";
 
 /**
  * SC-011 (core subset, M2): canary secrets seeded into the system must not be found anywhere they should not be.
@@ -13,16 +18,29 @@ import { startHarness, type Harness } from "../../apps/control-plane/test/helper
  * tool input, transcript, agent messages, final result, model captures and error messages. Scanned: a dump of every
  * table (bytea decoded), every file under the data directory (blobs included), captured process output (logs), every
  * REST response of the history surface, and the WebSocket frames of a live subscription.
- * Environment secrets, host-bridge and MCP coverage are added with T256 (M3 completion gate).
+ * T256 (M3 completion gate): also seeded and scanned for — the three environment secrets (env-agent token, stream password,
+ * stream master token), an MCP integration's bearer token, and the host bridge's token. The bridge token file itself is the
+ * one place its own token legitimately lives (0600, outside the database); everywhere else it must be absent.
  */
 const PASSPHRASE_CANARY: Canary = CANARIES.passphrase();
 const PROVIDER_CANARY: Canary = CANARIES.providerKey();
 /** Shaped like a vendor key, so the pattern redactor (not the registry) has to catch it. */
 const LEAK_CANARY: Canary = { name: "runtime-leak", value: "sk-ant-canaryleak0123456789abcdefQ7" };
-const ALL = [PASSPHRASE_CANARY, PROVIDER_CANARY, LEAK_CANARY];
+const ENV_TOKEN_CANARY: Canary = CANARIES.envToken();
+const STREAM_PASSWORD_CANARY: Canary = { name: "stream-password", value: `canary-stream-pw-${CANARIES.envToken().value.slice(-18)}` };
+const STREAM_MASTER_CANARY: Canary = { name: "stream-master-token", value: `canary-stream-master-${CANARIES.envToken().value.slice(-18)}` };
+const MCP_CANARY: Canary = { name: "mcp-bearer", value: `canary-mcp-bearer-${CANARIES.envToken().value.slice(-18)}` };
+/** Set once the bridge has created its token file. */
+const HOST_CANARY: Canary = { name: "host-bridge-token", value: "unset-until-bridge-starts" };
+const ALL = [PASSPHRASE_CANARY, PROVIDER_CANARY, LEAK_CANARY, ENV_TOKEN_CANARY, STREAM_PASSWORD_CANARY, STREAM_MASTER_CANARY, MCP_CANARY, HOST_CANARY];
 
 let h: Harness;
 let provider: Server;
+let mcp: TestMcpServer;
+let collector: Server;
+const exported: string[] = [];
+let otlp: OtlpHandle;
+let bridge: RunningBridge;
 let captured = "";
 let restoreStreams: () => void;
 const bodies: string[] = [];
@@ -47,11 +65,27 @@ beforeAll(async () => {
     res.end(req.url?.includes("models") ? JSON.stringify({ data: [{ id: "canary-model" }] }) : "{}");
   });
   await new Promise<void>((r) => { provider.listen(0, "127.0.0.1", r); });
+  // an OTLP collector: whatever NEXUS exports is scanned like every other channel (SC-011: exports)
+  collector = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (d: Buffer) => chunks.push(d));
+    req.on("end", () => { exported.push(`${req.headers["authorization"] ?? ""}\n${Buffer.concat(chunks).toString("utf8")}`); res.end("{}"); });
+  });
+  await new Promise<void>((r) => { collector.listen(0, "127.0.0.1", r); });
+  mcp = await startTestMcpServer({ bearer: MCP_CANARY.value });
   h = await startHarness({ NEXUS_DEV_SCRIPTED_PROVIDER: "1", NEXUS_LOG_LEVEL: "debug" }, { redis: true });
+  bridge = await startHostBridge({ dataDir: h.dataDir, socketPath: join(h.dataDir, "run", "host-bridge.sock"), tokenPath: join(h.dataDir, "secrets", "host-bridge.token") });
+  (HOST_CANARY as { value: string }).value = bridge.token;
+  initTelemetry();
+  otlp = initOtlpTracing({ endpoint: `http://127.0.0.1:${String((collector.address() as AddressInfo).port)}`, serviceName: "nexus-canary", redactor: h.app.get<OtlpConfig["redactor"]>(REDACTOR), scheduledDelayMillis: 50 });
 }, 180_000);
 
 afterAll(async () => {
   restoreStreams();
+  await (otlp as OtlpHandle | undefined)?.shutdown();
+  await new Promise<void>((r) => (collector as Server | undefined)?.close(() => { r(); }) ?? r());
+  await (bridge as RunningBridge | undefined)?.close();
+  await (mcp as TestMcpServer | undefined)?.close();
   await h.stop();
   await new Promise<void>((r) => provider.close(() => { r(); }));
 });
@@ -66,6 +100,20 @@ describe("secret canary scan (SC-011)", () => {
     const port = (provider.address() as AddressInfo).port;
     const created = await c.post<{ id: string }>("/providers", { kind: "openai_compatible", label: "canary", baseUrl: `http://127.0.0.1:${String(port)}/v1`, secret: PROVIDER_CANARY.value });
     expect(created.status).toBe(201);
+
+    // M3 secrets enter through their real entry points: an MCP integration (bearer token), host capabilities (the bridge
+    // token is pushed along with the capability set), and an environment whose three secrets are sealed by the real keystore
+    const integration = await c.post("/integrations", { name: "canary-mcp", kind: "mcp_streamable_http", url: mcp.url, authSecret: MCP_CANARY.value });
+    expect(integration.status, integration.text).toBe(201);
+    const share = join(h.dataDir, "..", `canary-share-${String(process.pid)}`);
+    mkdirSync(share, { recursive: true });
+    expect((await c.post("/host/folders", { name: "canary-share", path: realpathSync(share), mode: "ro" })).status).toBe(201);
+    await seedRunningDesktopEnvironment(h.sql, {
+      name: "canary-env",
+      secrets: { envAgentToken: ENV_TOKEN_CANARY.value, streamPassword: STREAM_PASSWORD_CANARY.value, streamMasterToken: STREAM_MASTER_CANARY.value },
+      seal: (p) => h.app.get<CryptoService>(CRYPTO).encrypt(p),
+      containerId: "c".repeat(64),
+    });
     await c.post(`/providers/${created.body.id}/verify`);
     await c.get(`/providers/${created.body.id}/models?refresh=true`);
     const agent = await c.post<{ id: string }>("/agents", { name: "canary-agent", instructions: "be quiet", providerCredentialId: created.body.id, modelId: "canary-model", toolKeys: ["clock.now", "calculator.evaluate"] });
@@ -123,6 +171,10 @@ describe("secret canary scan (SC-011)", () => {
     await api(c, "/grants");
     await api(c, "/resources");
     await api(c, "/environments");
+    for (const p of ["/integrations", "/tools", "/host", "/dashboard", "/approval-policies"]) await api(c, p);
+    const integrations = await api<Array<{ id: string }>>(c, "/integrations");
+    for (const i of integrations) await api(c, `/integrations/${i.id}`);
+    for (const e of await api<Array<{ id: string }>>(c, "/environments")) await api(c, `/environments/${e.id}`);
     await api(c, "/health");
     await api(c, "/openapi.json");
     expect(bodies.length).toBeGreaterThan(15);
@@ -170,7 +222,20 @@ describe("secret canary scan (SC-011)", () => {
       });
     const files = walk(h.dataDir);
     expect(files.length).toBeGreaterThan(0);
-    for (const f of files) expect(findCanaries(readFileSync(f), ALL), f).toEqual([]);
+    // the bridge token legitimately lives in its own 0600 file; everything else is scanned for every canary
+    const bridgeTokenFile = join(h.dataDir, "secrets", "host-bridge.token");
+    for (const f of files) expect(findCanaries(readFileSync(f), f === bridgeTokenFile ? ALL.filter((x) => x !== HOST_CANARY) : ALL), f).toEqual([]);
+  });
+
+  it("canary: OTLP exports carry the trace id of the events and no secret", async () => {
+    await otlp.shutdown(); // flushes the batch
+    const body = exported.join("\n");
+    expect(exported.length).toBeGreaterThan(0);
+    expect(body).toContain("tool.call");
+    const traceIds = (await h.sql.query<{ trace_id: string }>("SELECT DISTINCT trace_id FROM nexus.execution_events WHERE execution_id = $1 AND trace_id IS NOT NULL", [executionId])).rows.map((r) => r.trace_id);
+    expect(traceIds.length).toBeGreaterThan(0);
+    for (const t of traceIds) expect(body, "the exported trace joins the event history").toContain(t);
+    expect(findCanaries(body, ALL)).toEqual([]);
   });
 
   it("canary: process output (logs, warnings) contains no secret", () => {
@@ -180,5 +245,6 @@ describe("secret canary scan (SC-011)", () => {
   it("canary: the scanner itself detects a planted secret (the check can fail)", () => {
     expect(findCanaries(`xx ${PROVIDER_CANARY.value} yy`, ALL)).toEqual([PROVIDER_CANARY.name]);
     expect(findCanaries(Buffer.from(`zz${PASSPHRASE_CANARY.value}`), ALL)).toEqual([PASSPHRASE_CANARY.name]);
+    for (const c of [ENV_TOKEN_CANARY, STREAM_PASSWORD_CANARY, STREAM_MASTER_CANARY, MCP_CANARY, HOST_CANARY]) expect(findCanaries(`{"x":"${c.value}"}`, ALL)).toEqual([c.name]);
   });
 });

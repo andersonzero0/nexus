@@ -580,19 +580,40 @@ a zod pipe using `packages/contracts`.
 | Playwright | latest 1.x | Apache-2.0 | Active | Browser automation over CDP |
 | Selkies / linuxserver baseimage-selkies | pinned distro tag + digest | MPL-2.0 / GPL-3.0 | Active | Desktop streaming |
 | xdotool | distro package | BSD-3-Clause | Stable | Desktop input |
-| `@modelcontextprotocol/sdk` | latest stable major | MIT | Active (v2.4.0, Oct 2026) | MCP client (M3) |
+| `@modelcontextprotocol/sdk` | 1.x (pinned 1.32.2; npm `latest`) | MIT | Active (1.32.2, Oct 2026) | MCP client (M3) |
 | OpenTelemetry JS | latest | Apache-2.0 | Active | Traces/metrics |
 | pino | 9.x+ | MIT | Active | Logging |
 | argon2 (node-argon2) | latest | MIT | Active | Passphrase hashing |
 | React | 19 | MIT | Active | UI |
 | Vite | latest major | MIT | Active | Build/dev server |
-| HeroUI | v3.x | MIT | Active (stable Mar 2026) | Component system |
+| HeroUI | v3.x | Apache-2.0 | Active (stable Mar 2026) | Component system |
 | Tailwind CSS | v4 | MIT | Active | Styling (HeroUI dependency) |
 | TanStack Router / Query | 1.x / 5.x | MIT | Active | Routing / server state |
 | Vitest, Testcontainers, `@axe-core/playwright` | latest | MIT / MIT / MPL-2.0 | Active | Testing |
 | **Not adopted**: MinIO | — | AGPL-3.0 | **Archived Feb 2026** | Replaced (ADR-0003) |
 | **Not adopted (default stack)**: Langfuse | — | MIT (core) | Active | Optional OTLP target (ADR-0004) |
 | **Evaluated**: OpenDesk (VitalOps) | — | MIT | Unverified | Candidate `DesktopControl` impl |
+
+### Re-verification at the M3 close (T260, 2026-11-18)
+
+Every external package declared in a workspace `package.json` (75 distinct names, runtime and dev) was re-checked against the
+npm registry with `pnpm view <pkg> license version time.modified`. Outcome:
+
+- **Licenses**: all permissive (MIT, Apache-2.0, ISC, OFL-1.1 for the self-hosted fonts); the one weak copyleft entry is
+  `@axe-core/playwright` (MPL-2.0, dev/test only, never shipped). No GPL/AGPL package is a direct dependency of any workspace (transitive licenses were not audited).
+- **Corrections to the table above**: `@modelcontextprotocol/sdk` is on the 1.x line (npm `latest` = 1.32.2, modified 2026-10-23;
+  the earlier "v2.4.0" note was wrong) and is **pinned** to 1.32.2 in `apps/control-plane`; HeroUI `@heroui/react` and
+  `@heroui/styles` 3.2.x are **Apache-2.0**, not MIT; `drizzle-kit` is MIT (`drizzle-orm` is Apache-2.0).
+- **Added since 2026-11-16** (all verified): `@modelcontextprotocol/sdk` 1.32.2 (MIT, US9); `@xyflow/react` 12.12.1, `@dagrejs/dagre`
+  3.1.3, `lucide-react` 1.74.0, the four `@fontsource*` packages, `piixpal` 0.4.0, `stick-it-up` 0.4.0 (spec 002, recorded in
+  `docs/frontend-integrations.md`); OTLP export (T259) adds **no** package: it uses `@opentelemetry/api` and
+  `@opentelemetry/sdk-trace-base` (Apache-2.0, already present) and a small NEXUS-owned OTLP/HTTP JSON encoder.
+- **Maintenance**: every package was modified within the last 150 days except two that are stable, feature-complete and widely
+  used: `ajv-formats` 3.0.1 (Mar 2024) and `reflect-metadata` 0.2.2 (Mar 2024, a NestJS peer); `dockerode` 5.0.1 (Jun 2026) is the next oldest.
+  No archived or deprecated package is in use. `@xyflow/react` is deliberately held at 12.12.1 although 13.x is out; revisit it
+  as its own change.
+- **Mastra `ee/` is unused**: `@mastra/core` (Apache-2.0 outside `ee/`) is imported only by `apps/agent-runtime/src/engine/mastra/`
+  and the `no-mastra-ee` dependency-cruiser rule fails CI on any path into `ee/`.
 
 ## ADRs to record in `docs/adr/`
 

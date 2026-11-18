@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ExecutionEventSchema, type ExecutionEventType } from "@nexus/contracts";
 import { uuidv7 } from "@nexus/domain";
+import { currentTraceId } from "@nexus/telemetry";
 import { eq, sql } from "drizzle-orm";
 import { DATABASE, type Database, type Tx } from "../../infra/db/client.js";
 import { executionEvents, executions } from "../../infra/db/schema/index.js";
@@ -89,6 +90,8 @@ export class EventWriterService {
     const id = uuidv7();
     const at = new Date();
     const payload = this.redaction.redactJson(ev.payload);
+    // an event written inside a span (a tool call) carries that span's trace id, so the exported trace joins the event history
+    const traceId = ev.traceId ?? currentTraceId();
     const wire = {
       id,
       executionId,
@@ -102,7 +105,7 @@ export class EventWriterService {
       ...(ev.resourceId ? { resourceId: ev.resourceId } : {}),
       ...(ev.visualCaptureId ? { visualCaptureId: ev.visualCaptureId } : {}),
       ...(ev.approvalRequestId ? { approvalRequestId: ev.approvalRequestId } : {}),
-      ...(ev.traceId ? { traceId: ev.traceId } : {}),
+      ...(traceId ? { traceId } : {}),
     };
     // Contract check: a malformed event is a bug, never persisted.
     ExecutionEventSchema.parse(wire);
@@ -119,7 +122,7 @@ export class EventWriterService {
       resourceId: ev.resourceId ?? null,
       visualCaptureId: ev.visualCaptureId ?? null,
       approvalRequestId: ev.approvalRequestId ?? null,
-      traceId: ev.traceId ?? null,
+      traceId: traceId ?? null,
     });
     return wire;
   }

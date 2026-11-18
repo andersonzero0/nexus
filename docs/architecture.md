@@ -1,0 +1,66 @@
+# Architecture
+
+Decisions and their reasons live in [docs/adr/](adr/). This page is the map.
+
+## Process topology
+
+```
+ browser ──REST/WebSocket──▶ control plane (127.0.0.1) ──▶ Postgres 18 / Redis 8 (127.0.0.1, passwords)
+ (apps/web)                    │  authorizer · tool gateway · adapters · audit · secrets
+                               │
+       BullMQ + internal API   │   0600 Unix socket + token          0600 Unix socket + token
+   ┌───────────────────────────┤   ┌─────────────────────────┐      ┌──────────────────────┐
+   ▼                           │   ▼                         │      ▼                      │
+ agent runtime            environment runtime            host bridge (user-enabled only)    │
+ (no DB, no Docker,       (only holder of the            folders + restricted terminal      │
+  no inbound port)         Docker socket)                                                   │
+                               │                                                            │
+                               ▼  one bridge network per environment                        │
+                       desktop container (+ env-agent): no Docker socket, no host mounts,   │
+                       no published ports, no route to NEXUS services                       │
+```
+
+| Unit | Role | Reachable by |
+|---|---|---|
+| `apps/web` | The UI (canvas, monitor, approvals, history) | The user's browser |
+| `apps/control-plane` | Owns the data, the master key, authorization, the tool gateway and every adapter | Loopback only; needs a session cookie, a CSRF header and an allowed `Origin`/`Host` |
+| `apps/agent-runtime` | Runs the reasoning loop of an execution | Pulls jobs from Redis; talks to the control plane with an execution-scoped token |
+| `apps/environment-runtime` | Creates, starts, stops and deletes environment containers | Control plane only, over a `0600` Unix socket with a token |
+| `apps/host-bridge` | Performs folder/terminal operations the user enabled | Control plane only, over a `0600` Unix socket with a token |
+| `images/desktop-linux`, `images/env-agent` | The environment container and the small agent inside it | The control plane, through the environment runtime's network path |
+| `packages/*` | `contracts` (every payload schema), `domain` (state machines, `authorize()`, path confinement), `redaction`, `telemetry`, `testkit` | Imported; layer rules enforced by `pnpm depcruise` |
+
+## Request path of a tool call
+
+1. The agent runtime asks the control plane to run a tool (`POST /executions/:id/tool-calls`) with its execution token.
+2. The **gateway** validates the input, then `authorize()` evaluates tool, assignment, grant, restrictions, resource scope
+   and approval policy against *current* state. Default is deny; every denial is audited.
+3. If an approval is required the call is held; the decision is re-authorized with the then-current state.
+4. The matching **adapter** (environment, host, MCP, global) executes it and the result is redacted and recorded as events.
+
+An agent can never change permissions, policies or configuration: no tool exists for it.
+
+## Trust boundaries
+
+| Trusted | Untrusted |
+|---|---|
+| NEXUS processes (run as your OS user), the control plane's decisions | Model output; anything an agent reads (web pages, files, tool and MCP output); environment containers; other local programs and network peers |
+
+- **Network**: every listener binds `127.0.0.1` or a `0600` Unix socket. Requests are checked for `Host`, `Origin`, a session
+  and, for mutations, a CSRF header; WebSocket upgrades are authenticated and origin-checked.
+- **Docker**: only `environment-runtime` holds the socket. Containers get no published ports, no host mounts and an isolated network.
+- **Host access**: the bridge holds no authority of its own. The control plane pushes the capability set the user enabled
+  (empty at start). Paths are confined by fd-relative traversal (no symlink or hardlink escape); terminal commands are
+  exact executables plus an argument pattern, run without a shell, with a scrubbed environment and a private `HOME`.
+  Programs that run other programs (shells, `env`, `find`, `tar`, interpreters without a pattern, ...) cannot be enabled.
+- **MCP**: servers are untrusted. Their tools are unusable until granted per agent; descriptions and results never change
+  permissions; redirects are refused; bearer tokens are decrypted only inside the MCP client.
+- **Secrets**: encrypted at rest with a master key in `$NEXUS_DATA/secrets`; registered with a redactor for as long as they
+  are in memory; scanned for in tests across the database, blobs, logs, REST, WebSocket and OTLP exports (`pnpm test:secrets`).
+
+## Data and realtime
+
+- Postgres is the source of truth: the append-only event store (`execution_events`) is the authoritative history.
+- Large payloads (captures, tool outputs) go to a file blob store under `$NEXUS_DATA/blobs`, with deletion times.
+- Redis carries job queues and realtime fan-out. The UI subscribes over one WebSocket to topics
+  (`executions`, `execution:<id>`, `environments`, `resources`, `approvals`, `dashboard`) and resumes by sequence number.

@@ -97,6 +97,8 @@ describe.skipIf(!desktopImageBuilt)("SC-005: real desktop at 1280×720, balanced
     const agent = (path: string, method: "GET" | "POST", body?: unknown) => callEnvAgent(desktop.envAgentUrl, desktop.token, method, path, body, 10_000);
     expect((await agent("/browser/ensure", "POST", {})).status).toBe(200);
     await new Promise((r) => setTimeout(r, 4000)); // let the browser window settle
+    // keyboard input goes to the focused window: click the browser first, as an agent (or a person) would, instead of relying on where the pointer happens to rest
+    expect((await agent("/desktop/input", "POST", { action: "click", x: 600, y: 400 })).status).toBe(200);
     const sessionCookie = c.sessionCookie ?? "";
     const s = await fetch(`${h.baseUrl}/environments/${env.id}/stream/session`, { method: "POST", headers: { cookie: sessionCookie, origin: h.origin, "x-nexus-csrf": "1", "content-type": "application/json" }, body: JSON.stringify({ mode: "view" }) });
     const session = (await s.json()) as { streamPath: string; token: string };

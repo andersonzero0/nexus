@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { parseOtlpHeaders, resolveOtlpEndpoint } from "@nexus/telemetry";
 import { z } from "zod";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -14,6 +15,9 @@ const EnvSchema = z.object({
   NEXUS_SESSION_IDLE_S: z.coerce.number().int().positive().default(12 * 3600),
   NEXUS_SESSION_ABSOLUTE_S: z.coerce.number().int().positive().default(7 * 24 * 3600),
   NEXUS_DEV_SCRIPTED_PROVIDER: z.enum(["0", "1"]).default("0"),
+  /** Optional OTLP/HTTP trace export (ADR-0004). Off unless set. */
+  NEXUS_OTLP_ENDPOINT: z.string().min(1).optional(),
+  NEXUS_OTLP_HEADERS: z.string().optional(),
   NEXUS_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
@@ -32,6 +36,8 @@ export interface NexusConfig {
   readonly sessionAbsoluteS: number;
   readonly scriptedProvider: boolean;
   readonly logLevel: string;
+  /** Present only when the operator configured an OTLP destination; the headers may hold a credential and are never logged. */
+  readonly otlp?: { readonly endpoint: string; readonly headers: Readonly<Record<string, string>> };
 }
 
 export class ConfigError extends Error {
@@ -78,6 +84,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): NexusConfig {
       `http://localhost:${String(e.NEXUS_CONTROL_PLANE_PORT)}`,
     ];
   const parsedOrigins = originList.map(parseLoopbackOrigin);
+  let otlp: NexusConfig["otlp"];
+  try {
+    if (e.NEXUS_OTLP_ENDPOINT) otlp = { endpoint: resolveOtlpEndpoint(e.NEXUS_OTLP_ENDPOINT), headers: parseOtlpHeaders(e.NEXUS_OTLP_HEADERS) };
+  } catch (err) {
+    throw new ConfigError(err instanceof Error ? err.message : "Invalid OTLP configuration");
+  }
 
   return {
     dataDir,
@@ -92,6 +104,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): NexusConfig {
     sessionAbsoluteS: e.NEXUS_SESSION_ABSOLUTE_S,
     scriptedProvider: e.NEXUS_DEV_SCRIPTED_PROVIDER === "1",
     logLevel: e.NEXUS_LOG_LEVEL,
+    ...(otlp ? { otlp } : {}),
   };
 }
 

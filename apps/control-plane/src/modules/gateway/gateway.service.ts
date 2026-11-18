@@ -3,6 +3,7 @@ import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
 import { isHostSecurityRejection, type CapabilityKey, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
 import { evaluateLimits, uuidv7 } from "@nexus/domain";
+import { withSpan } from "@nexus/telemetry";
 import { and, eq, isNull } from "drizzle-orm";
 import { NexusError } from "../../common/errors.js";
 import { isUniqueViolation } from "../../common/pg-errors.js";
@@ -81,8 +82,12 @@ export class GatewayService {
     return { environments: { endpointsFor: (id) => this.environments.endpointsFor(id), agentToken: (id) => this.environments.agentToken(id) }, hostBridge: this.hostBridge, mcp: this.mcp };
   }
 
-  /** `POST /executions/:id/tool-calls` */
-  async callTool(execution: ExecutionRow, req: ToolCallRequest): Promise<ToolCallResponse> {
+  /** `POST /executions/:id/tool-calls`. One span per call (identifiers only, never inputs or outputs); a no-op unless OTLP export is on. */
+  callTool(execution: ExecutionRow, req: ToolCallRequest): Promise<ToolCallResponse> {
+    return withSpan("tool.call", () => this.callToolInner(execution, req), { "nexus.execution_id": execution.id, "nexus.tool_key": req.toolKey });
+  }
+
+  private async callToolInner(execution: ExecutionRow, req: ToolCallRequest): Promise<ToolCallResponse> {
     const expectedKey = `${execution.id}:${req.toolCallId}`;
     if (req.idempotencyKey !== expectedKey) {
       throw new NexusError("VALIDATION_FAILED", "idempotencyKey must be `${executionId}:${toolCallId}`", { issues: [{ path: ["idempotencyKey"], message: "mismatch" }] });

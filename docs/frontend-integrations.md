@@ -48,3 +48,10 @@ package but tree-shakes to a **4.3 KB gzip** chunk with four named imports (`sti
 **Measured budgets (`apps/web/scripts/check-personality-bundle.mjs`, run by `pnpm --filter @nexus/web build`, 2026-11-18):** personality chunks
 98.8 KB gzip (budget 150 KB); fonts 108.0 KB woff2, latin (budget 250 KB).
 
+
+## Re-verification at the M3 close (T260, 2026-11-18)
+
+No frontend package was added by M3 (host access and integrations reuse HeroUI and the existing icon set). Registry check on
+2026-11-18: `@heroui/react` 3.2.7 is **Apache-2.0** (the first table above says MIT for the library: corrected here),
+`lucide-react` latest 1.75.0 (pinned 1.74.0), `@xyflow/react` latest 13.0.2 (still deliberately pinned to 12.12.1), the other
+pins unchanged. License and maintenance details for the whole workspace are in `specs/001-nexus-agent-os/research.md`.

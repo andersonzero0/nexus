@@ -143,3 +143,34 @@ repeatability, then repeat V1–V3 once with a real Anthropic credential.
 | SC-011 | `pnpm test:secrets` |
 | SC-013 | E2E dashboard one-click navigation |
 | SC-014 | Integration test: environment stop/delete leaves agents intact |
+
+## 6. Validation log
+
+### 2026-11-18: V1–V9 with the scripted provider (T262)
+
+Run on the reference workstation, scripted provider, no network model. Each scenario is exercised by its Playwright spec (real UI,
+real control plane, Postgres, Redis); the parts that cannot be driven from a browser are covered by the integration/security test named.
+
+| Scenario | Result | Evidence |
+|---|---|---|
+| V1 agent + task + live timeline + cancel + missing credential | **Pass** | `tests/e2e/us1-agent-run.spec.ts`; cancel ≤ 5 s asserted |
+| V2 desktop environment + live monitor | **Pass** (UI flow) | `us2-live-monitor.spec.ts`; steps 5-6 (stream block, encoder CPU via `docker stats`) not automated at the OS level — fallback covered by the SC-005 perf test, `docker stats` check **not run** |
+| V3 permissions | **Pass** | `us3-permissions.spec.ts`, `tests/security/permission-matrix.test.ts`, `approval-bypass.test.ts` |
+| V4 approvals | **Pass** | `us4-approvals.spec.ts` (persistence across restart: control-plane integration `approvals` suite) |
+| V5 environment lifecycle | **Pass** | `us5-env-lifecycle.spec.ts` |
+| V6 history and diagnostics | **Pass** | `us6-history.spec.ts`; `kill -9` recovery and retention in control-plane integration (`recovery`, `retention`) |
+| V7 dashboard / overview | **Pass** | `us7-dashboard.spec.ts`; keyboard/width/axe pass in `a11y-all-views.spec.ts` |
+| V8 host access | **Pass** | `us8-host-access.spec.ts`, `tests/security/host-access.test.ts` |
+| V9 MCP integration | **Pass** | `us9-mcp.spec.ts`, `tests/security/mcp-untrusted.test.ts` |
+
+Automated gate on the same day: typecheck, lint, depcruise clean; unit tests (domain 258, web 376, control-plane unit 73, others) pass;
+integration (control plane 298, host bridge 15, agent runtime 8, environment runtime 23) pass; security 321 pass; canary
+scan (`pnpm test:secrets`) 9 pass; default E2E 20 tests pass; redesign E2E 72 pass + 2 known-flaky canvas keyboard tests that pass on retry.
+
+**Found and fixed during the run:** `pnpm test:perf` first failed on `SC-005 … shows a change on the screen in the live stream within 1 s`: the test typed into the desktop without focusing the browser window, so the keystrokes went to the window manager and the screen never changed. The test now clicks the browser first (as an agent would); the product behaviour was fine. Re-run: SC-004 commit→WS p95 5.3 ms, SC-005 screenshot fallback p95 400 ms, SC-005 live-view lag p95 98 ms (limit 1000 ms).
+
+**Not run:**
+
+- V1–V3 with a **real Anthropic credential**: **not run**. No API key is available in this environment (the project runs
+  local-only); the scenarios were not repeated against the hosted model. Do this once with a key and add the result here.
+
