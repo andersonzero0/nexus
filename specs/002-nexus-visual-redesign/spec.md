@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-17
 
-**Status**: Draft
+**Status**: Implemented (2026-11-18) — all 156 tasks done and validated; SC-001/SC-002 (usability sessions) await the human protocol in `checklists/usability.md`
 
 **Input**: User description: "NEXUS visual redesign and canvas workspace: replace the generic, personality-less look of the web app with a beautiful, modern, minimalist interface with strong personality, inspired by modern minimalist AI-tool products. The main screen becomes an infinite canvas workspace, in the spirit of Excalidraw and Langflow, where the user manages resources visually and intuitively: agents, environments and resources appear as blocks that can be dragged, and drawing a connection from an agent to a resource creates the permission with its capabilities chosen in a small inline panel; removing the connection revokes it; environments show live status, utilization and lifecycle actions directly on their block; running tasks and pending approvals are visible on the canvas. The existing list pages remain as secondary, fully accessible views. Personality comes from the Piixpal pixel-creature and Stick It Up sticker components. A distinctive typeface, a coherent icon set, design tokens, light and dark themes, restyling of every existing screen. This work has priority over the remaining user stories of feature 001 (US6 onward). Frontend only."
 

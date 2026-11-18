@@ -34,6 +34,27 @@ test("setup: a machine and an agent with the desktop tool", async ({ page }) => 
   expect([200, 201, 409]).toContain(policy.status());
 });
 
+test("create an agent and a note without the mouse: Shift+A, choose Agent, name it, Enter; N makes a note", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/");
+  await page.locator("body").press("Shift+A");
+  const menu = page.getByRole("menu", { name: "Create" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Enter"); // the first entry (Agent) has focus
+  const form = page.getByTestId("quick-create").getByRole("form", { name: "New agent" });
+  await expect(form).toBeVisible();
+  await form.getByLabel("Name").fill("Keyboard agent");
+  await page.keyboard.press("Enter");
+  await expect(block(page, "agent", "Keyboard agent")).toBeVisible({ timeout: 15_000 });
+  await page.locator("body").press("n");
+  await expect(page.getByRole("textbox", { name: "Note text" })).toBeFocused();
+  await page.keyboard.type("made by keyboard");
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("annotation-note")).toContainText("made by keyboard");
+  const created = await listJson<{ id: string; name: string }>(page.request, "/agents");
+  await page.request.delete(`/api/agents/${created.find((a) => a.name === "Keyboard agent")?.id ?? ""}?deleteHistory=true`, { headers: CSRF });
+});
+
 test("Tab goes toolbar → blocks and on to the rest of the page; it never traps", async ({ page }) => {
   await signIn(page);
   await page.goto("/");

@@ -9,7 +9,7 @@ the platform decides. All endpoints below already exist (`specs/001-nexus-agent-
 
 | Canvas need | Call | Notes |
 |---|---|---|
-| Agent blocks | `GET /agents` | refetch every 2 s while canvas visible (gap G1a) |
+| Agent blocks | `GET /agents` | refetch every 1 s while canvas visible (gap G1a; 1 s so SC-006 holds) |
 | Agent tool check before connect | `GET /agents/:id` (`toolKeys`), `GET /tools` (`resourceType`) | client pre-check only (R9) |
 | Agent facts / card | `GET /agents/:id` (`modelId`, `modelSettings.effort`, status), `GET /agents/:id/access`, `GET /executions?agentId=` | agent card (FR-042, FR-046); the detail is **not** polled: it is fetched once per agent and refetched only when that agent's `updatedAt` in the polled `GET /agents` summary changes (query key includes `updatedAt`) |
 | Give a task from the card | `POST /agents/:id/executions` | existing run-task form |
@@ -23,7 +23,7 @@ the platform decides. All endpoints below already exist (`specs/001-nexus-agent-
 | Templates | `GET /environment-templates` | create-environment form |
 | Resource blocks/ports | `GET /resources`, `GET /resources/:id` | |
 | Manual resource | `POST /resources`, `DELETE /resources/:id?confirmToken` | existing manual form |
-| Connections | `GET /grants?active=true` | refetch every 2 s while canvas visible (gap G1b) + on `agentCount` change + on reconnect |
+| Connections | `GET /grants?active=true` | refetch every 1 s while canvas visible (gap G1b) + on `agentCount` change + on reconnect |
 | Create connection | `POST /grants` `{ agentId, targetKind: "resource", resourceId, capabilities, restrictions? }` | edge drawn only after `201`; whole machine = one call per chosen resource, sequential, compensated with `DELETE` on failure (R9b) |
 | Change connection | `PATCH /grants/:id` | returns a new grant id; connection key is the agent/resource pair |
 | Remove connection | `DELETE /grants/:id` | immediate revocation (FR-017); undo = new `POST /grants` |
@@ -60,7 +60,7 @@ ignored if malformed. Never carries data, only keys.
 
 | Id | Gap | Decision |
 |---|---|---|
-| G1a | No live channel for agent create/update/delete | cache update + BroadcastChannel + 2 s visible-only poll |
+| G1a | No live channel for agent create/update/delete | cache update + BroadcastChannel + 1 s visible-only poll |
 | G1b | No live event for grant create/update | same as G1a + `agentCount` diff + reconnect refetch |
 | G2 | `ExecutionSummary` lacks `activeResourceId` | debounced `GET /executions/:id` for non-terminal executions |
 | G3 | Topics are not owner-scoped (known 001 item) | no impact: single local user; unchanged |

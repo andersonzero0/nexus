@@ -21,7 +21,7 @@ Frontend only (`apps/web`); no backend contract or behavior changes (FR-034).
   failed compensation is reported truthfully). No optimistic edges, and React Flow's built-in deletion is disabled: a line or block
   disappears only when server data no longer contains it.
 - **Gaps G1–G6** of `contracts/backend-usage.md` are closed client-side: no `agents`/`grants` WS topic ⇒ same-browser `BroadcastChannel`
-  invalidation plus a 2 s visible-only poll isolated in `use-workspace-data.ts`; `NexusWs` becomes multi-handler per topic. If the
+  invalidation plus a 1 s visible-only poll isolated in `use-workspace-data.ts`; `NexusWs` becomes multi-handler per topic. If the
   polling reading of Principle VII is rejected, the fix is a small backend feature adding the topics (the switch is local).
 - **Status strip vs 001 US7 dashboard**: the canvas status strip may supersede the 001 US7 dashboard; reconcile when 001 resumes.
 - **Agent conversations** (multi-message chat) need backend work and are **feature 003**; the agent card reserves the place.
