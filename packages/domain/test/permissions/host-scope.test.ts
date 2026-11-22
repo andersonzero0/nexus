@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PROJECT_CONFIG_PROGRAMS, authorize, writableOverlap, type AuthorizeInput, type AuthorizeResource } from "../../src/permissions/authorize.js";
+import { OPERANDS_ONLY_SAFE_PROGRAMS, PROJECT_CONFIG_PROGRAMS, authorize, writableOverlap, type AuthorizeInput, type AuthorizeResource } from "../../src/permissions/authorize.js";
 
 const RID = "00000000-0000-4000-8000-0000000000bb";
 const term = (over: Partial<AuthorizeResource> = {}): AuthorizeResource => ({
@@ -87,5 +87,9 @@ describe("writableOverlap (programs that read project config)", () => {
   it("covers git and the package managers", () => {
     for (const p of ["git", "npm", "pnpm", "cargo"]) expect(PROJECT_CONFIG_PROGRAMS.has(p)).toBe(true);
     expect(PROJECT_CONFIG_PROGRAMS.has("ls")).toBe(false);
+  });
+  it("only print-only programs are exempt from the writable-directory rule (deny by default)", () => {
+    for (const p of ["ls", "cat", "echo", "sleep"]) expect(OPERANDS_ONLY_SAFE_PROGRAMS.has(p)).toBe(true);
+    for (const p of ["git", "python3", "node", "bash", "make", "unknown-tool"]) expect(OPERANDS_ONLY_SAFE_PROGRAMS.has(p)).toBe(false);
   });
 });

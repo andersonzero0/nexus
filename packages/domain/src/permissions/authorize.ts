@@ -118,10 +118,16 @@ const ARGS_LIMIT = 4096;
 
 /**
  * Programs that read configuration or scripts FROM the project directory they run in (`.git/config` and `.gitattributes`,
- * `.npmrc` and lifecycle scripts, ...). An agent that can write that directory can make them run code, so they must not run
- * where the same agent can write (see {@link writableOverlap}).
+ * `.npmrc` and lifecycle scripts, ...). They need an argument pattern to be enabled at all.
  */
 export const PROJECT_CONFIG_PROGRAMS: ReadonlySet<string> = new Set(["git", "npm", "npx", "pnpm", "yarn", "pip", "pip3", "cargo", "go", "gradle", "mvn", "dotnet"]);
+
+/**
+ * The only programs that may run where an agent can write: they just read or print their operands. Everything else is
+ * assumed able to run project-defined code (a script, a config, a plugin the agent could have written), because a list of
+ * "dangerous" programs can never be complete.
+ */
+export const OPERANDS_ONLY_SAFE_PROGRAMS: ReadonlySet<string> = new Set(["ls", "cat", "echo", "pwd", "head", "tail", "wc", "date", "whoami", "id", "uname", "hostname", "sleep", "stat", "du", "df", "file", "basename", "dirname", "realpath", "sort", "uniq", "true", "false", "printf"]);
 
 /** The first writable root that contains `cwd` or lies inside it (git walks up for `.git` and applies attributes to files below), if any. */
 export function writableOverlap(cwd: string, writableRoots: readonly string[]): string | undefined {

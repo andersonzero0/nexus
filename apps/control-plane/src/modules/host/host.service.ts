@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, normalize } from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
 import { HostFolderConfigSchema, HostTerminalConfigSchema, type HostFolderCreate, type HostOverview, type HostResource, type HostRevokeResult, type HostTerminalCreate } from "@nexus/contracts";
-import { ConfinedRoot, ConfinementError, PROJECT_CONFIG_PROGRAMS, isInsideRoot, uuidv7 } from "@nexus/domain";
+import { ConfinedRoot, ConfinementError, OPERANDS_ONLY_SAFE_PROGRAMS, PROJECT_CONFIG_PROGRAMS, isInsideRoot, uuidv7 } from "@nexus/domain";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { notFound, validationFailed } from "../../common/errors.js";
 import { CONFIG, type NexusConfig } from "../../infra/config/config.js";
@@ -34,11 +34,6 @@ const WRAPPERS = new Set([
 ]);
 /** Names matched by prefix (`ld-linux-x86-64.so.2`, `ld-2.31.so`, `pwsh-preview`, ...). */
 const WRAPPER_PREFIXES = ["ld-linux", "ld-2.", "ld.so", "pwsh"];
-/**
- * Programs that only read or print and take plain operands: the ONLY ones that may be enabled without an argument pattern.
- * Everything else needs a pattern, because a deny-list can never list every program that launches another one.
- */
-const OPERANDS_ONLY_SAFE = new Set(["ls", "cat", "echo", "pwd", "head", "tail", "wc", "date", "whoami", "id", "uname", "hostname", "sleep", "stat", "du", "df", "file", "basename", "dirname", "realpath", "sort", "uniq", "true", "false", "printf"]);
 /** Programs whose own configuration or subcommands can execute code: only usable with an argument pattern that pins the subcommands. */
 const NEEDS_PATTERN = PROJECT_CONFIG_PROGRAMS;
 /** Interpreters can run inline code (`-c`, `-e`): they need an argument pattern that pins what they may be asked to run. */
@@ -137,7 +132,7 @@ export class HostService {
     }
     for (const name of new Set([basename(c.path), basename(real)])) {
       if (WRAPPERS.has(name) || WRAPPER_PREFIXES.some((p) => name.startsWith(p))) throw validationFailed([{ path, message: `${name} can run any other program, so it cannot be enabled in a restricted terminal` }]);
-      if (c.argsPattern === undefined && !OPERANDS_ONLY_SAFE.has(name)) throw validationFailed([{ path, message: `${name} can only be enabled with an argument pattern that pins what it may be asked to do (only plain read/print programs such as ls or cat may run without one)` }]);
+      if (c.argsPattern === undefined && !OPERANDS_ONLY_SAFE_PROGRAMS.has(name)) throw validationFailed([{ path, message: `${name} can only be enabled with an argument pattern that pins what it may be asked to do (only plain read/print programs such as ls or cat may run without one)` }]);
       if ((INTERPRETERS.test(name) || NEEDS_PATTERN.has(name)) && c.argsPattern === undefined) throw validationFailed([{ path, message: `${name} can run arbitrary code; enable it only with an argument pattern that pins the subcommands or scripts it may run` }]);
     }
     if (c.argsPattern !== undefined) {
