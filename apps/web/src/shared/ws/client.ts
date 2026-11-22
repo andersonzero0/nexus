@@ -28,6 +28,8 @@ export interface NexusWsOptions {
   readonly random?: () => number;
   /** REST gap fill: events of `executionId` with seq > afterSeq. Used when a gap in `seq` is detected. */
   readonly fetchEventsAfter?: (executionId: string, afterSeq: number) => Promise<Array<Record<string, unknown> & { seq: number }>>;
+  /** Spec 003: the same REST gap fill for `conversation:<id>` topics (`GET /conversations/:id/events`). */
+  readonly fetchConversationEventsAfter?: (conversationId: string, afterSeq: number) => Promise<Array<Record<string, unknown> & { seq: number }>>;
   readonly onUnauthenticated?: () => void;
 }
 
@@ -85,12 +87,13 @@ export class NexusWs {
    * Subscribes to a topic; any number of handlers may share it. Execution topics resume from the last seen `seq` after a
    * reconnect. A handler that joins late receives the cached snapshot of the topic. Returns an idempotent unsubscribe.
    */
-  subscribe(topic: Topic, handler: EventHandler, snapshotHandler?: SnapshotHandler): () => void {
+  subscribe(topic: Topic, handler: EventHandler, snapshotHandler?: SnapshotHandler, options: { readonly afterSeq?: number } = {}): () => void {
     const listener: Listener = { handler, snapshotHandler };
     let sub = this.subs.get(topic);
     const first = sub === undefined;
     if (!sub) {
-      sub = { listeners: new Set(), lastSeq: 0, snapshot: undefined };
+      // `afterSeq` seeds the topic: a conversation view starts from the `lastSeq` of the detail it already fetched (spec 003).
+      sub = { listeners: new Set(), lastSeq: options.afterSeq ?? 0, snapshot: undefined };
       this.subs.set(topic, sub);
     }
     sub.listeners.add(listener);
@@ -120,7 +123,8 @@ export class NexusWs {
   private sendSubscribe(topic: Topic): void {
     const sub = this.subs.get(topic);
     if (!sub) return;
-    this.send({ op: "subscribe", id: this.id(), topic, ...(topic.startsWith("execution:") && sub.lastSeq > 0 ? { afterSeq: sub.lastSeq } : {}) });
+    const replays = topic.startsWith("execution:") || topic.startsWith("conversation:");
+    this.send({ op: "subscribe", id: this.id(), topic, ...(replays && sub.lastSeq > 0 ? { afterSeq: sub.lastSeq } : {}) });
   }
 
   private setState(s: ConnectionState): void {
@@ -205,10 +209,11 @@ export class NexusWs {
 
   /** Gap detected: fetch the missing range over REST, then deliver in order, then the event that revealed it. */
   private async fillGap(topic: Topic, sub: Sub, trigger: Extract<ServerFrame, { op: "event" }>): Promise<void> {
-    const executionId = topic.slice("execution:".length);
     const triggerSeq = trigger.seq ?? 0;
     try {
-      const missing = (await this.opts.fetchEventsAfter?.(executionId, sub.lastSeq)) ?? [];
+      const missing = topic.startsWith("conversation:")
+        ? ((await this.opts.fetchConversationEventsAfter?.(topic.slice("conversation:".length), sub.lastSeq)) ?? [])
+        : ((await this.opts.fetchEventsAfter?.(topic.slice("execution:".length), sub.lastSeq)) ?? []);
       for (const e of missing.sort((a, b) => a.seq - b.seq)) {
         if (e.seq <= sub.lastSeq) continue;
         sub.lastSeq = e.seq;

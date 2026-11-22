@@ -1,4 +1,4 @@
-import { PRICE_SOURCES, PROVIDER_STATUSES } from "@nexus/contracts";
+import { CONTEXT_WINDOW_SOURCES, PRICE_SOURCES, PROVIDER_STATUSES } from "@nexus/contracts";
 import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, numeric, text, unique, uuid } from "drizzle-orm/pg-core";
 import { bytea, inList, nexus, tstz } from "./_shared.js";
@@ -43,6 +43,8 @@ export const modelCatalogEntries = nexus.table(
     displayName: text("display_name").notNull(),
     available: boolean("available").notNull().default(true),
     contextWindow: integer("context_window"),
+    /** Spec 003: where `context_window` came from; NULL when the window is unknown (R10). */
+    contextWindowSource: text("context_window_source"),
     maxOutputTokens: integer("max_output_tokens"),
     priceInputPerMtok: numeric("price_input_per_mtok", { precision: 10, scale: 4 }),
     priceOutputPerMtok: numeric("price_output_per_mtok", { precision: 10, scale: 4 }),
@@ -53,5 +55,7 @@ export const modelCatalogEntries = nexus.table(
   (t) => [
     unique("model_catalog_credential_model_uq").on(t.providerCredentialId, t.modelId),
     check("model_catalog_price_source_chk", inList(t.priceSource, PRICE_SOURCES)),
+    check("model_catalog_window_source_chk", sql`${t.contextWindowSource} IS NULL OR ${inList(t.contextWindowSource, CONTEXT_WINDOW_SOURCES)}`),
+    check("model_catalog_window_pair_chk", sql`${t.contextWindow} IS NOT NULL OR ${t.contextWindowSource} IS NULL`),
   ],
 );

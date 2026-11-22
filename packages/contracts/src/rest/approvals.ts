@@ -66,6 +66,8 @@ export const ApprovalRequestSchema = z.object({
   decidedAt: IsoDateTimeSchema.nullable(),
   decisionNote: z.string().nullable(),
   outcome: ApprovalOutcomeSchema.nullable(),
+  /** Spec 003: the conversation this request belongs to, so the tray can link to the chat (additive). */
+  conversation: z.object({ id: z.uuid(), title: z.string() }).nullable().optional(),
 });
 export type ApprovalRequest = z.infer<typeof ApprovalRequestSchema>;
 

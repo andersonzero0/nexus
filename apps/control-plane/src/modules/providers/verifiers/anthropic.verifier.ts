@@ -22,7 +22,7 @@ export class AnthropicVerifier implements ProviderVerifier {
       if (!parsed.success) return { ok: false, reason: "unexpected response from the models endpoint", models: [] };
       return {
         ok: true,
-        models: parsed.data.data.map((m) => ({ modelId: m.id, displayName: m.display_name ?? m.id, contextWindow: m.max_input_tokens ?? null, maxOutputTokens: m.max_tokens ?? null })),
+        models: parsed.data.data.map((m) => ({ modelId: m.id, displayName: m.display_name ?? m.id, contextWindow: m.max_input_tokens ?? null, contextWindowSource: m.max_input_tokens ? ("provider" as const) : null, maxOutputTokens: m.max_tokens ?? null })),
       };
     } catch (e) {
       return { ok: false, reason: describeNetworkError(e), models: [] };

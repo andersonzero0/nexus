@@ -1,4 +1,8 @@
-import { EngineAbortedError, EngineError, type EngineRequest, type EngineResult, type ReasoningEngine, ToolNameMap } from "../port.js";
+import {
+  CONTEXT_WINDOW_EXCEEDED, EngineAbortedError, EngineError, type EngineRequest, type EngineResult, isContextWindowError, providerErrorMessage,
+  type ReasoningEngine, ToolNameMap,
+} from "../port.js";
+import { mapTranscriptToOpenAI } from "./map-transcript.js";
 
 interface OpenAIResponse {
   choices?: Array<{ finish_reason?: string; message?: { content?: string | null; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> } }>;
@@ -14,7 +18,7 @@ export class OpenAICompatibleEngine implements ReasoningEngine {
     const names = new ToolNameMap(req.tools);
     const body = {
       model: req.modelId,
-      messages: [{ role: "system", content: req.system }, ...req.messages.map((message) => ({ role: message.role === "tool" ? "user" : message.role, content: message.content }))],
+      messages: [{ role: "system", content: req.system }, ...mapTranscriptToOpenAI(req.messages)],
       tools: req.tools.map((tool) => ({ type: "function", function: { name: ToolNameMap.encode(tool.key), description: tool.description, parameters: tool.inputSchema } })),
       tool_choice: "auto",
       max_tokens: req.settings.maxOutputTokens,
@@ -29,9 +33,14 @@ export class OpenAICompatibleEngine implements ReasoningEngine {
       throw new EngineError(error instanceof Error ? error.message : "OpenAI-compatible request failed", "PROVIDER_TRANSPORT", true);
     }
     const raw = await response.text();
+    if (!response.ok) {
+      const message = providerErrorMessage(raw, "OpenAI-compatible provider rejected the request");
+      // R16: a prompt that does not fit the window is final (never retried) and stops the turn with a stable code
+      if (isContextWindowError(response.status, message)) throw new EngineError(message, CONTEXT_WINDOW_EXCEEDED, false, response.status);
+      throw new EngineError(message, "PROVIDER_ERROR", response.status === 429 || response.status >= 500, response.status);
+    }
     let parsed: OpenAIResponse;
     try { parsed = JSON.parse(raw) as OpenAIResponse; } catch { throw new EngineError("Provider returned invalid JSON", "PROVIDER_RESPONSE", false, response.status); }
-    if (!response.ok) throw new EngineError("OpenAI-compatible provider rejected the request", "PROVIDER_ERROR", response.status === 429 || response.status >= 500, response.status);
     const choice = parsed.choices?.[0];
     const calls = choice?.message?.tool_calls ?? [];
     return {

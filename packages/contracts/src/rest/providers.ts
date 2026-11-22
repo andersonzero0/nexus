@@ -145,6 +145,8 @@ export const ModelCatalogEntrySchema = z.object({
   displayName: z.string(),
   available: z.boolean(),
   contextWindow: z.number().int().positive().nullable(),
+  /** Spec 003: where the window came from (`provider` | `runtime_probe` | `assumed_default`); null when unknown (additive). */
+  contextWindowSource: z.enum(["provider", "runtime_probe", "assumed_default"]).nullable().optional(),
   maxOutputTokens: z.number().int().positive().nullable(),
   priceInputPerMTok: Price.nullable(),
   priceOutputPerMTok: Price.nullable(),

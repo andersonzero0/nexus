@@ -3,6 +3,8 @@ import {
   ClaimBundleSchema,
   HeartbeatResponseSchema,
   INTERNAL_API_BASE,
+  InboxResponseSchema,
+  type InboxResponse,
   StepCompletionResponseSchema,
   StepStartResponseSchema,
   ToolCallResponseSchema,
@@ -150,6 +152,13 @@ export class ExecutionGateway {
     const r = await this.client.exec("POST", this.p("/transcript"), { expectedVersion, entries }, { token: this.token }, TranscriptAppendResponseSchema);
     if (!r) throw new GatewayError(0, "BAD_RESPONSE", "empty transcript response");
     return r.version;
+  }
+
+  /** Spec 003: takes the owner messages that arrived while this reply turn worked; they come back as `user` entries (exactly once). */
+  async deliverInbox(req: { expectedVersion: number; stepIndex: number }): Promise<InboxResponse> {
+    const r = await this.client.exec("POST", this.p("/inbox"), { ...req, runnerId: this.runnerId }, { token: this.token }, InboxResponseSchema);
+    if (!r) throw new GatewayError(0, "BAD_RESPONSE", "empty inbox response");
+    return r;
   }
 
   async sendEvents(events: RuntimeEvent[]): Promise<void> {

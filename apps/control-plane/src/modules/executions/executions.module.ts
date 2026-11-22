@@ -10,12 +10,13 @@ import { ExecutionsQueryService } from "./executions-query.service.js";
 import { ExecutionsService } from "./executions.service.js";
 import { DeleteExecutionService } from "./delete.service.js";
 import { RetentionService } from "./retention.service.js";
+import { SubmissionCore } from "./submission-core.js";
 
 @Module({
   imports: [ExecutionsCoreModule, AgentsCoreModule, LeasesModule, ApprovalsCoreModule],
   controllers: [ExecutionsController],
-  providers: [ExecutionsService, ExecutionsQueryService, DeleteExecutionService, RetentionService],
-  exports: [ExecutionsService, ExecutionsQueryService, RetentionService],
+  providers: [ExecutionsService, ExecutionsQueryService, DeleteExecutionService, RetentionService, SubmissionCore],
+  exports: [ExecutionsService, ExecutionsQueryService, RetentionService, SubmissionCore, DeleteExecutionService],
 })
 export class ExecutionsModule implements OnModuleInit {
   constructor(

@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte } from "drizzle-orm";
 import { uuidv7 } from "@nexus/domain";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
@@ -29,17 +29,21 @@ const TERMINAL = ["completed", "failed", "cancelled", "interrupted"] as const;
  * `ended_at + retention_execution_days` has passed (or their own `delete_after`). Active executions are never touched.
  * Pure over (db, store) so the CLI can run it without booting the HTTP server.
  */
+/** Extra retention work registered by feature modules (spec 003: whole-conversation retention); returns what it removed. */
+export type RetentionPass = (now: Date) => Promise<{ readonly conversations: number }>;
+
 export async function runRetention(db: Database, store: BlobStore, now: Date = new Date(), onExecutionRemoved?: (id: string) => void): Promise<RetentionResult> {
-  // 1. executions: per owner policy, then explicit deadlines
+  // 1. executions: per owner policy, then explicit deadlines. Conversation turns are skipped (spec 003): a conversation is removed
+  //    whole by its own retention pass (registered by the conversations module), never turn by turn.
   let removedExecutions = 0;
   const policies = await db.select({ owner: userSettings.ownerId, days: userSettings.retentionExecutionDays }).from(userSettings);
   const due = new Set<string>();
   for (const p of policies) {
     if (p.days === null) continue;
     const cutoff = new Date(now.getTime() - p.days * 86_400_000);
-    for (const r of await db.select({ id: executions.id }).from(executions).where(and(eq(executions.ownerId, p.owner), inArray(executions.state, [...TERMINAL]), lte(executions.endedAt, cutoff)))) due.add(r.id);
+    for (const r of await db.select({ id: executions.id }).from(executions).where(and(eq(executions.ownerId, p.owner), isNull(executions.conversationId), inArray(executions.state, [...TERMINAL]), lte(executions.endedAt, cutoff)))) due.add(r.id);
   }
-  for (const r of await db.select({ id: executions.id }).from(executions).where(and(inArray(executions.state, [...TERMINAL]), lte(executions.deleteAfter, now)))) due.add(r.id);
+  for (const r of await db.select({ id: executions.id }).from(executions).where(and(isNull(executions.conversationId), inArray(executions.state, [...TERMINAL]), lte(executions.deleteAfter, now)))) due.add(r.id);
   for (const id of due) {
     const gone = await deleteExecutionData(db, store, id, async (tx, row) => {
       await tx.insert(auditRecords).values({
@@ -82,6 +86,7 @@ export const RETENTION_INTERVAL_MS = 3_600_000;
 export class RetentionService implements OnApplicationBootstrap, OnApplicationShutdown {
   private timer: NodeJS.Timeout | undefined;
   private first: NodeJS.Timeout | undefined;
+  private readonly passes: RetentionPass[] = [];
 
   constructor(
     @Inject(DATABASE) private readonly db: Database,
@@ -106,7 +111,14 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
     if (this.timer) clearInterval(this.timer);
   }
 
-  run(now: Date = new Date()): Promise<RetentionResult> {
+  /** Spec 003: the conversations module registers whole-conversation retention here (executions never import it). */
+  registerPass(pass: RetentionPass): void {
+    this.passes.push(pass);
+  }
+
+  async run(now: Date = new Date()): Promise<RetentionResult> {
+    // conversation passes first: removing a conversation deletes its turns and their blobs before the generic sweeps run
+    for (const pass of this.passes) await pass(now);
     return runRetention(this.db, this.blobs, now, (executionId) => {
       this.realtime.publish("executions", { type: "execution.removed", executionId });
     });

@@ -130,7 +130,8 @@ export class EventWriterService {
   private async publishSummaries(ids: Set<string>): Promise<void> {
     for (const id of ids) {
       const row = (await this.db.select().from(executions).where(eq(executions.id, id)).limit(1))[0];
-      if (row) this.realtime.publish("executions", { type: "execution.summary_changed", summary: toSummary(row) });
+      // Spec 003: conversation turns are not published on the `executions` topic (tasks only, FR-022)
+      if (row && row.conversationId === null) this.realtime.publish("executions", { type: "execution.summary_changed", summary: toSummary(row) });
     }
   }
 }

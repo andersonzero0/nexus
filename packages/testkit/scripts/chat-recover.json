@@ -1,0 +1,15 @@
+{
+  "name": "chat-recover",
+  "turns": [
+    {
+      "text": "Checking the clock.",
+      "toolCalls": [{ "name": "clock.now", "input": { "timezone": "UTC" } }]
+    },
+    {
+      "text": "I can see that the clock call has an unknown outcome. You said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": ["OUTCOME_UNKNOWN"]
+    }
+  ]
+}

@@ -41,10 +41,29 @@ Settings → Preferences controls three periods (also `PATCH /settings`):
 Retention runs hourly inside the control plane (first run about a minute after start). Run it now with
 `pnpm nexus retention:run`. Deleting an execution in the UI removes its history and blobs immediately; **audit records are kept**.
 
+### Conversations
+
+A conversation is removed whole (messages, turns, tool entries, captures, files; audit records stay) when its last activity is older than
+`retention_execution_days`, or when you delete it. A conversation with a reply running or a handoff note being written is skipped and kept.
+`pnpm nexus retention:run` (the CLI) runs the execution passes only; the conversation pass runs inside the control plane's hourly retention.
+
+## Context windows (Ollama and other local models)
+
+The meter and the "too long" checks need the model's **effective** context window — what the server really uses, not what the model was trained
+for. For Ollama NEXUS asks the server you configured (`/api/ps` for a loaded model, `/api/show` for its `num_ctx`) when you verify the provider
+or refresh models, and again (at most once a minute) after a reply on an assumed window. If neither says, Ollama's default **4,096** is assumed
+and the meter shows "≈". For such windows NEXUS refuses a send and does not send a request once the conversation reaches **90 %** of the window
+(the rest is kept for the reply and for estimation error), instead of letting the server drop the oldest part silently. Raise the window in
+Ollama (`num_ctx`, or a Modelfile) and re-verify the provider. Other OpenAI-compatible servers have an unknown window: only the server's own
+"too long" error stops a send, and the meter shows tokens only.
+
+Opt-in live check against a local Ollama with `qwen2.5:3b` at `127.0.0.1:11434`:
+`RUN_OLLAMA_TESTS=1 pnpm --filter @nexus/agent-runtime test:integration -- ollama-live`. It is skipped by default and never needed by CI.
+
 ## Crash recovery
 
 On start (and every few seconds) the control plane sweeps expired runner leases: such executions become `interrupted`, tool
-calls that were executing become `outcome unknown` and are **never re-run automatically**. Pending approvals survive restarts.
+calls that were executing become `outcome unknown` and are **never re-run automatically**. A conversation turn that is interrupted this way is sealed (its open calls get `OUTCOME_UNKNOWN`), and messages the owner had sent meanwhile start the next reply, which is told the outcome is unknown. Pending approvals survive restarts.
 
 ## Observability
 
@@ -74,7 +93,7 @@ calls that were executing become `outcome unknown` and are **never re-run automa
 ## Host access and integrations
 
 Host folders/terminals (`/host`) and MCP servers (`/integrations`) are empty on a fresh install. Revoking a host capability
-takes effect at once and kills any command it is running. `git` and package managers are refused for an agent that can also write the folder they would run in: give such an agent read-only access to that folder. The bridge socket and token are recreated under `$NEXUS_DATA`.
+takes effect at once and kills any command it is running. Terminal commands other than print-only ones (`ls`, `cat`, `echo`, ...) are refused in, or pointed at, any folder that some agent can write: use read-only folders for those commands. The bridge socket and token are recreated under `$NEXUS_DATA`.
 
 ## Reset
 

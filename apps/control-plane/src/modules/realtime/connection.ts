@@ -2,7 +2,9 @@ import {
   ClientFrameSchema,
   MAX_SUBSCRIPTIONS,
   WS_CLOSE,
+  conversationIdOf,
   executionIdOf,
+  isConversationTopic,
   isExecutionTopic,
   type ServerFrame,
   type Topic,
@@ -121,7 +123,7 @@ export class Connection implements BusSubscriber {
       this.close(WS_CLOSE.TOO_MANY_SUBSCRIPTIONS, "too many subscriptions");
       return;
     }
-    if (!isExecutionTopic(topic)) {
+    if (!isExecutionTopic(topic) && !isConversationTopic(topic)) {
       this.subs.set(topic, { mode: "live", buffer: [], lastSeq: 0 });
       this.deps.bus.subscribe(topic, this);
       const provider = this.deps.snapshots.get(topic);
@@ -136,13 +138,20 @@ export class Connection implements BusSubscriber {
       return;
     }
 
-    // Execution topic: register for live events first (buffered), then backfill, then flush.
+    // Spec 003: a conversation that does not exist (or is not the owner's) answers NOT_FOUND, like any other missing object.
+    if (isConversationTopic(topic) && !(await this.deps.backfill.conversationExists(conversationIdOf(topic)).catch(() => false))) {
+      this.send({ op: "error", id, code: "NOT_FOUND", message: "Conversation not found" });
+      return;
+    }
+    // Execution / conversation topic: register for live events first (buffered), then backfill, then flush.
     const state: SubState = { mode: "buffering", buffer: [], lastSeq: afterSeq ?? 0 };
     this.subs.set(topic, state);
     this.deps.bus.subscribe(topic, this);
     this.send({ op: "subscribed", id, topic });
     try {
-      const { events, lastSeq } = await this.deps.backfill.backfill(executionIdOf(topic), afterSeq ?? 0);
+      const { events, lastSeq } = isConversationTopic(topic)
+        ? await this.deps.backfill.backfillConversation(conversationIdOf(topic), afterSeq ?? 0)
+        : await this.deps.backfill.backfill(executionIdOf(topic), afterSeq ?? 0);
       if (!this.subs.has(topic)) return; // unsubscribed meanwhile
       for (const e of events) {
         state.lastSeq = e.seq;

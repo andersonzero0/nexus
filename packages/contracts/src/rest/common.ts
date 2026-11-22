@@ -37,6 +37,11 @@ export const ERROR_CODES = [
   "SETUP_ALREADY_COMPLETE",
   "RATE_LIMITED",
   "INTERNAL_ERROR",
+  // Spec 003 (agent conversations)
+  "AGENT_DELETED",
+  "PENDING_QUEUE_FULL",
+  "CONTEXT_WINDOW_EXCEEDED",
+  "PART_OF_CONVERSATION",
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);

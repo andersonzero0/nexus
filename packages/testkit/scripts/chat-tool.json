@@ -1,0 +1,62 @@
+{
+  "name": "chat-tool",
+  "turns": [
+    {
+      "text": "Let me check the clock.",
+      "toolCalls": [
+        {
+          "name": "clock.now",
+          "input": {
+            "timezone": "UTC"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Done: the clock tool answered above ({{userCount}} message(s) so far).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "clock.now"
+      ]
+    },
+    {
+      "text": "Let me calculate.",
+      "toolCalls": [
+        {
+          "name": "calculator.evaluate",
+          "input": {
+            "expression": "0.17 * 2340"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Done: the clock tool answered above ({{userCount}} message(s) so far).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "calculator.evaluate"
+      ]
+    },
+    {
+      "text": "Let me check the clock.",
+      "toolCalls": [
+        {
+          "name": "clock.now",
+          "input": {
+            "timezone": "UTC"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Done: the clock tool answered above ({{userCount}} message(s) so far).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "clock.now"
+      ]
+    }
+  ]
+}

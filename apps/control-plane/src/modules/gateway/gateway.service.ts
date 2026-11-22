@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
-import { isHostSecurityRejection, type CapabilityKey, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
+import { HANDOFF_NO_TOOLS, isHostSecurityRejection, type CapabilityKey, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
 import { evaluateLimits, uuidv7 } from "@nexus/domain";
 import { withSpan } from "@nexus/telemetry";
 import { and, eq, isNull } from "drizzle-orm";
@@ -9,7 +9,7 @@ import { NexusError } from "../../common/errors.js";
 import { isUniqueViolation } from "../../common/pg-errors.js";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
-import { agentToolAssignments, agents, executionSteps, executions, permissionGrants, resources, toolInvocations, tools, userSettings, visualCaptures } from "../../infra/db/schema/index.js";
+import { agentToolAssignments, agents, executionSteps, executions, permissionGrants, resourceLeases, resources, toolInvocations, tools, userSettings, visualCaptures } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { AuditService } from "../audit/audit.service.js";
 import { MemoryService } from "../memory/memory.service.js";
@@ -18,6 +18,7 @@ import { EnvironmentsService } from "../environments/environments.service.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import { InFlightOperations } from "../executions/in-flight.registry.js";
 import { HostBridgeService } from "../host/host-bridge.service.js";
+import { LeasesService } from "../leases/leases.service.js";
 import { McpSessions } from "../integrations/mcp-sessions.service.js";
 import type { ExecutionRow } from "../executions/execution-mapper.js";
 import { ApprovalFlow } from "./approval-flow.js";
@@ -74,6 +75,7 @@ export class GatewayService {
     @Inject(InFlightOperations) private readonly inFlight: InFlightOperations,
     @Inject(HostBridgeService) private readonly hostBridge: HostBridgeService,
     @Inject(McpSessions) private readonly mcp: McpSessions,
+    @Inject(LeasesService) private readonly leases: LeasesService,
   ) {
     addFormats.default(this.ajv);
   }
@@ -139,7 +141,7 @@ export class GatewayService {
       case "cancelled":
         return { status: "cancelled", invocationId: inv.id };
       case "held":
-        return { status: "held", invocationId: inv.id, reason: "resource_unavailable", retryAfterMs: 1000 };
+        return { status: "held", invocationId: inv.id, reason: inv.decisionReason === "resource_in_use" ? "resource_in_use" : "resource_unavailable", retryAfterMs: 1000 };
       case "awaiting_approval":
         return inv.approvalRequestId
           ? { status: "pending_approval", invocationId: inv.id, approvalRequestId: inv.approvalRequestId }
@@ -161,7 +163,7 @@ export class GatewayService {
 
   private async prepare(execRow: ExecutionRow, req: ToolCallRequest): Promise<Prepared> {
     return this.events.run(async (ctx): Promise<Prepared> => {
-      const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, execRow.id)).for("update").limit(1))[0];
+      const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, execRow.id)).for("no key update").limit(1))[0];
       if (!exec) throw new NexusError("NOT_FOUND", "Execution not found");
       const invocationId = uuidv7();
       const base = { id: invocationId, executionId: exec.id, stepId: req.stepId, toolCallId: req.toolCallId, idempotencyKey: req.idempotencyKey, toolKey: req.toolKey };
@@ -237,6 +239,9 @@ export class GatewayService {
         return { response: { status: "failed", invocationId, error: { code, message } } };
       };
 
+      // Spec 003 (R17): a turn that writes a handoff note acts on nothing. Every call is denied, recorded and audited like any denial.
+      if (exec.turnKind === "handoff") return deny("tools are not available while writing a handoff note", HANDOFF_NO_TOOLS);
+
       // 4. tool resolution: exists, enabled, assigned to the agent
       if (!tool) return deny(`unknown tool ${req.toolKey}`, "TOOL_UNKNOWN");
       if (!tool.enabled) return deny(`tool ${tool.key} is disabled`, "TOOL_DISABLED");
@@ -261,6 +266,14 @@ export class GatewayService {
         resourceId = resolved.resourceId;
         targetResourceId = resourceId;
         await ctx.tx.update(toolInvocations).set({ resourceId }).where(eq(toolInvocations.id, invocationId));
+      }
+
+      // 6b. Spec 003 (R7): a turn leases its exclusive resources lazily, all-or-nothing, at its first exclusive call
+      // (a plain "hi" holds nothing). Busy → `held` / `resource_in_use`; the scheduler resumes it when a lease is freed.
+      if (resourceId && (await this.mustWaitForLease(ctx, exec, resourceId))) {
+        await ctx.tx.update(toolInvocations).set({ status: "held", decision: "held", decisionReason: "resource_in_use" }).where(eq(toolInvocations.id, invocationId));
+        await ctx.emit(exec.id, { type: "tool.held", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, resourceId, payload: { reason: "resource_in_use" } });
+        return { response: { status: "held", invocationId, reason: "resource_in_use", retryAfterMs: 1000 } };
       }
 
       // 7. authorize with CURRENT grants/policies (default deny)
@@ -288,6 +301,21 @@ export class GatewayService {
       await this.setActivity(ctx, exec, "executing");
       return { run: { invocationId, tool, input, resourceId, grantId: decision.grantId ?? null } };
     });
+  }
+
+  /**
+   * Deferred leases (spec 003, R7). True when `exec` is a deferred-lease execution that needs an exclusive resource it does not
+   * hold yet and could not get it. Otherwise it holds (or just acquired) every exclusive resource of its scope: acquisition is
+   * all-or-nothing in id order, so two turns needing desktops A+B can never deadlock. Tasks (`upfront`) hold theirs from admission.
+   */
+  private async mustWaitForLease(ctx: TxContext, exec: ExecutionRow, resourceId: string): Promise<boolean> {
+    if (exec.leaseMode !== "deferred") return false;
+    const resource = (await ctx.tx.select({ exclusive: resources.exclusive }).from(resources).where(eq(resources.id, resourceId)).limit(1))[0];
+    if (!resource?.exclusive) return false;
+    const mine = (await ctx.tx.select({ id: resourceLeases.id }).from(resourceLeases).where(and(eq(resourceLeases.executionId, exec.id), eq(resourceLeases.resourceId, resourceId), isNull(resourceLeases.releasedAt))).limit(1))[0];
+    if (mine) return false;
+    const got = await this.leases.tryAcquire(ctx, exec.id, exec.resourceScope);
+    return !got.ok;
   }
 
   /** FR-038: every authorized operation on a resource leaves a persisted, redacted audit record (same transaction). */
@@ -358,7 +386,7 @@ export class GatewayService {
 
   private async resumeHeld(execRow: ExecutionRow, inv: InvocationRow, req: ToolCallRequest): Promise<ToolCallResponse> {
     const step = await this.events.run(async (ctx): Promise<{ response?: ToolCallResponse; run?: NonNullable<Prepared["run"]> }> => {
-      const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, execRow.id)).for("update").limit(1))[0];
+      const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, execRow.id)).for("no key update").limit(1))[0];
       const tool = (await ctx.tx.select().from(tools).where(eq(tools.key, inv.toolKey)).limit(1))[0];
       const current = (await ctx.tx.select().from(toolInvocations).where(eq(toolInvocations.id, inv.id)).for("update").limit(1))[0];
       if (!exec || !tool || current?.status !== "held") return { response: current ? await this.respond(current) : { status: "failed", invocationId: inv.id, error: { code: "NOT_FOUND", message: "Tool call not found" } } };
@@ -383,6 +411,9 @@ export class GatewayService {
       if (!validate(input)) return stop("failed", "INVALID_INPUT", "input does not match the tool schema");
       // A held call may only resume with the input it was first requested with (what was authorized is what runs).
       if (!(await this.sameInput(current, tool, input))) return stop("denied", "INPUT_CHANGED", "the replayed call does not match the original request");
+      if (current.resourceId && (await this.mustWaitForLease(ctx, exec, current.resourceId))) {
+        return { response: { status: "held", invocationId: inv.id, reason: "resource_in_use", retryAfterMs: 1000 } };
+      }
       const decision = await this.authorizer.authorize({ execution: exec, tool, assigned: true, resourceId: current.resourceId, input, db: ctx.tx });
       if (decision.kind === "hold") return { response: { status: "held", invocationId: inv.id, reason: decision.reason, retryAfterMs: 1000 } };
       if (decision.kind === "deny") {

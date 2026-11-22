@@ -50,6 +50,8 @@ export class DeleteExecutionService {
   async deleteByUser(ownerId: string, id: string): Promise<void> {
     const row = (await this.db.select().from(executions).where(eq(executions.id, id)).limit(1))[0];
     if (!row || row.ownerId !== ownerId) throw notFound("Execution");
+    // Spec 003: a turn belongs to its conversation; it goes with the conversation (`DELETE /conversations/:id`), never alone.
+    if (row.conversationId !== null) throw new NexusError("PART_OF_CONVERSATION", "This execution is a turn of a conversation; delete the conversation instead", { context: { conversationId: row.conversationId } });
     if (!isTerminal(row.state as ExecutionState)) throw new NexusError("INVALID_TRANSITION", "Only a finished execution can be deleted; cancel it first", { context: { state: row.state } });
     const gone = await deleteExecutionData(this.db, this.blobs, id, (tx, r) =>
       this.audit.record({ actorKind: "user", actorId: ownerId, action: "execution.deleted", targetKind: "execution", targetId: id, executionId: id, outcome: "success", details: { agentId: r.agentId, state: r.state, reason: "user" } }, tx).then(() => undefined),

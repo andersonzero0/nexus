@@ -75,10 +75,12 @@ export const ExecutionEventSchema = z.discriminatedUnion("type", [
   }),
   ev("model.refused", { modelId: z.string(), category: z.string().optional(), fallbackModelId: z.string().optional() }),
   ev("agent.message", { text: z.string() }),
+  /** Spec 003: an owner message entered this turn's transcript (turn start or inbox delivery, FR-013). */
+  ev("conversation.message_delivered", { messageId: z.uuid(), ordinal: z.number().int().positive(), text: z.string(), stepIndex: z.number().int().nonnegative().nullable() }),
   ev("tool.requested", { toolKey: z.string(), resourceId: z.uuid().optional(), capabilityKey: z.string().optional(), paramsMasked: z.unknown() }),
   ev("tool.authorized", { grantId: z.uuid().optional(), decision: z.literal("allowed") }),
   ev("tool.denied", { reason: z.string(), code: z.string() }),
-  ev("tool.held", { reason: z.enum(["user_control", "resource_unavailable"]) }),
+  ev("tool.held", { reason: z.enum(["user_control", "resource_unavailable", "resource_in_use"]) }),
   ev("tool.executing", {}),
   ev("tool.succeeded", { durationMs: z.number().int().nonnegative(), resultSummary: z.string(), truncated: z.boolean() }),
   ev("tool.failed", { durationMs: z.number().int().nonnegative(), error: z.object({ code: z.string(), message: z.string() }) }),

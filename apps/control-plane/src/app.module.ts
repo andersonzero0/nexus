@@ -16,6 +16,8 @@ import { RealtimeModule } from "./modules/realtime/realtime.module.js";
 import { SettingsModule } from "./modules/settings/settings.module.js";
 import { AgentsModule } from "./modules/agents/agents.module.js";
 import { ExecutionsModule } from "./modules/executions/executions.module.js";
+import { ConversationsModule } from "./modules/conversations/conversations.module.js";
+import { HistoryModule } from "./modules/history/history.module.js";
 import { GatewayModule } from "./modules/gateway/gateway.module.js";
 import { InternalApiModule } from "./modules/internal-api/internal-api.module.js";
 import { OpenApiModule } from "./modules/openapi/openapi.module.js";
@@ -96,6 +98,8 @@ export class AppModule {
         HostModule,
         IntegrationsModule,
         ExecutionsModule,
+        ConversationsModule,
+        HistoryModule,
         DashboardModule,
         GatewayModule,
         InternalApiModule,

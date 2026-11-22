@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { HostFolderConfigSchema, HostTerminalConfigSchema, type ResourceType } from "@nexus/contracts";
-import { PROJECT_CONFIG_PROGRAMS, authorize, writableOverlap, type ApprovalPolicy, type AuthorizeGrant, type AuthorizeResource } from "@nexus/domain";
+import { OPERANDS_ONLY_SAFE_PROGRAMS, authorize, writableOverlap, type ApprovalPolicy, type AuthorizeGrant, type AuthorizeResource } from "@nexus/domain";
 import { realpath } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, resolve } from "node:path";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
 import { approvalPolicies, permissionGrants, resourceLeases, resources } from "../../infra/db/schema/index.js";
@@ -36,10 +36,10 @@ export class DomainAuthorizer implements Authorizer {
       input: (i.input ?? {}) as Record<string, unknown>,
     });
 
-    // Not decidable from the grant/resource alone: a program that runs project-defined code must not run where this same
-    // agent can write (it could plant that code first). Checked on every call, with current grants.
+    // Not decidable from the grant/resource alone: a program that can run project-defined code must not run where an agent
+    // can write (it could plant that code first). Checked on every call, with current grants of every agent of the owner.
     if ((decision.kind === "allow" || decision.kind === "require_approval") && tool.key === "host_terminal.exec") {
-      const planted = await this.writableProjectDir(db, execution.agentId, execution.ownerId, (i.input ?? {}) as Record<string, unknown>);
+      const planted = await this.writableProjectDir(db, execution.ownerId, (i.input ?? {}) as Record<string, unknown>);
       if (planted) return { kind: "deny", code: "HOST_COMMAND_NOT_ALLOWED", reason: planted };
     }
 
@@ -61,16 +61,23 @@ export class DomainAuthorizer implements Authorizer {
     }
   }
 
-  /** A denial reason when the command reads project config and the agent can write the directory it would run in. */
-  private async writableProjectDir(db: DbOrTx, agentId: string, ownerId: string, input: Record<string, unknown>): Promise<string | undefined> {
+  /**
+   * A denial reason when the command may run code defined in a directory ANY agent of the owner can write. Deny by default:
+   * only programs that merely print their operands are exempt (the allowlist of "dangerous" programs can never be complete).
+   * The directories checked are the working directory AND every argument resolved against it (`git -C dir`, `--prefix`,
+   * `--manifest-path`, ...), each also after resolving links, and the program is identified by its real name too.
+   */
+  private async writableProjectDir(db: DbOrTx, ownerId: string, input: Record<string, unknown>): Promise<string | undefined> {
     const command = typeof input["command"] === "string" ? input["command"] : "";
     const cwd = typeof input["cwd"] === "string" ? input["cwd"] : "";
-    if (!PROJECT_CONFIG_PROGRAMS.has(basename(command)) || cwd === "") return undefined;
+    if (command === "" || cwd === "") return undefined;
+    const names = new Set([basename(command), basename(await realpath(command).catch(() => command))]);
+    if ([...names].every((n) => OPERANDS_ONLY_SAFE_PROGRAMS.has(n))) return undefined;
     const rows = await db
       .select({ config: resources.config, capabilities: resources.capabilities, grantCaps: permissionGrants.capabilities })
       .from(permissionGrants)
       .innerJoin(resources, eq(resources.id, permissionGrants.resourceId))
-      .where(and(eq(permissionGrants.agentId, agentId), isNull(permissionGrants.revokedAt), eq(resources.type, "host_filesystem"), eq(resources.ownerId, ownerId), isNull(resources.deletedAt)));
+      .where(and(isNull(permissionGrants.revokedAt), eq(resources.type, "host_filesystem"), eq(resources.ownerId, ownerId), isNull(resources.deletedAt)));
     const writable: string[] = [];
     for (const r of rows) {
       const writes = (c: readonly string[]): boolean => c.includes("host_fs.write") || c.includes("host_fs.delete");
@@ -78,12 +85,14 @@ export class DomainAuthorizer implements Authorizer {
       if (cfg.success && writes(r.grantCaps) && writes(r.capabilities)) writable.push(cfg.data.root);
     }
     if (writable.length === 0) return undefined;
-    // the lexical path and where it really leads (a link inside a read-only folder can point into a writable one)
-    const real = await realpath(cwd).catch(() => cwd);
-    const hit = writableOverlap(cwd, writable) ?? writableOverlap(real, writable);
-    return hit === undefined
-      ? undefined
-      : `${basename(command)} reads configuration from the directory it runs in, and this agent can write to ${hit}, so it could plant code for it to run. Give the agent read-only access to that folder, or remove its write grant.`;
+    const args = Array.isArray(input["args"]) ? input["args"].filter((a): a is string => typeof a === "string") : [];
+    const targets = [cwd, ...args.map((a) => resolve(cwd, a.includes("=") && a.startsWith("-") ? a.slice(a.indexOf("=") + 1) : a))];
+    for (const t of targets) {
+      // the lexical path and where it really leads (a link inside a read-only folder can point into a writable one)
+      const hit = writableOverlap(t, writable) ?? writableOverlap(await realpath(t).catch(() => t), writable);
+      if (hit !== undefined) return `${[...names][0] ?? command} can run code defined in the directory it works with, and an agent can write to ${hit}, so code could be planted for it to run. Give agents read-only access to that folder, or use a program that only prints its operands (such as ls or cat).`;
+    }
+    return undefined;
   }
 
   private async loadResource(db: DbOrTx, id: string, ownerId: string): Promise<AuthorizeResource | null> {

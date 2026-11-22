@@ -1,10 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { ExecutionDetail, ExecutionListQuery, ExecutionStep, ExecutionSummary, ModelCapture, Page, ToolInvocation, ToolOutput } from "@nexus/contracts";
-import { and, asc, desc, eq, gte, lte, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, lt, or, type SQL } from "drizzle-orm";
 import { NexusError, notFound } from "../../common/errors.js";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
-import { blobs, executionSteps, executions, toolInvocations, userSettings } from "../../infra/db/schema/index.js";
+import { blobs, conversations, executionSteps, executions, toolInvocations, userSettings } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { ApprovalViewService } from "../approvals/approval-view.service.js";
 import { EXECUTION_EVENT_SOURCE, type ExecutionEventSource, type WireEvent } from "../realtime/event-source.js";
@@ -33,6 +33,8 @@ export class ExecutionsQueryService {
 
   async list(ownerId: string, q: ExecutionListQuery): Promise<Page<ExecutionSummary>> {
     const conds: Array<SQL | undefined> = [eq(executions.ownerId, ownerId)];
+    // Spec 003: conversation turns are not tasks; `kind=all` includes them (default `task`, FR-022, FR-034).
+    if (q.kind !== "all") conds.push(isNull(executions.conversationId));
     if (q.agentId) conds.push(eq(executions.agentId, q.agentId));
     if (q.state) conds.push(eq(executions.state, q.state));
     if (q.from) conds.push(gte(executions.createdAt, new Date(q.from)));
@@ -54,7 +56,7 @@ export class ExecutionsQueryService {
 
   /** Recent executions for the `executions` topic snapshot. */
   async recent(limit = 50): Promise<ExecutionSummary[]> {
-    const rows = await this.db.select().from(executions).orderBy(desc(executions.createdAt), desc(executions.id)).limit(limit);
+    const rows = await this.db.select().from(executions).where(isNull(executions.conversationId)).orderBy(desc(executions.createdAt), desc(executions.id)).limit(limit);
     return rows.map(toSummary);
   }
 
@@ -66,7 +68,11 @@ export class ExecutionsQueryService {
 
   async detail(ownerId: string, id: string): Promise<ExecutionDetail> {
     const row = await this.owned(ownerId, id);
-    return toDetail(row, await this.approvals.pendingIds(id));
+    const conversation =
+      row.conversationId !== null && row.turnNumber !== null && row.turnKind !== null
+        ? ((await this.db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(eq(conversations.id, row.conversationId)).limit(1))[0] ?? null)
+        : null;
+    return toDetail(row, await this.approvals.pendingIds(id), conversation && row.turnNumber !== null && row.turnKind !== null ? { id: conversation.id, title: conversation.title, turnNumber: row.turnNumber, kind: row.turnKind as "reply" | "handoff" } : null);
   }
 
   async events(ownerId: string, id: string, afterSeq: number, limit: number): Promise<WireEvent[]> {

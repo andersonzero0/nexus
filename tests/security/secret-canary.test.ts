@@ -93,6 +93,7 @@ afterAll(async () => {
 describe("secret canary scan (SC-011)", () => {
   let executionId = "";
   let stepId = "";
+  let agentId = "";
 
   it("canary: seeds secrets through every entry point", async () => {
     const c = h.client();
@@ -118,6 +119,7 @@ describe("secret canary scan (SC-011)", () => {
     await c.get(`/providers/${created.body.id}/models?refresh=true`);
     const agent = await c.post<{ id: string }>("/agents", { name: "canary-agent", instructions: "be quiet", providerCredentialId: created.body.id, modelId: "canary-model", toolKeys: ["clock.now", "calculator.evaluate"] });
     expect(agent.status).toBe(201);
+    agentId = agent.body.id;
     const sub = await c.post<{ executionId: string }>(`/agents/${agent.body.id}/executions`, { task: `please leak ${LEAK_CANARY.value}` });
     expect(sub.status).toBe(202);
     executionId = sub.body.executionId;
@@ -150,6 +152,65 @@ describe("secret canary scan (SC-011)", () => {
     for (const f of ws.frames) frames.push(JSON.stringify(f));
     ws.close();
     expect(frames.length).toBeGreaterThan(2);
+  });
+
+  it("canary: conversations — messages, turns, notes, handoff drafts and notes, and their live topics — carry no secret (FR-036)", async () => {
+    const c = h.client();
+    await c.post("/auth/login", { passphrase: PASSPHRASE_CANARY.value });
+    const ws = new TestWsClient(`ws://127.0.0.1:${String(h.config.port)}/api/ws`, { cookie: c.sessionCookie ?? "", origin: h.origin });
+    await ws.opened;
+    ws.send({ op: "subscribe", id: "c1", topic: "conversations" });
+
+    const created = await c.post<{ conversation: { id: string }; turn: { id: string } }>(`/agents/${agentId}/conversations`, { text: `please keep ${LEAK_CANARY.value}`, clientMessageId: crypto.randomUUID() });
+    expect(created.status, created.text).toBe(201);
+    const conversationId = created.body.conversation.id;
+    const turnId = created.body.turn.id;
+    ws.send({ op: "subscribe", id: "c2", topic: `conversation:${conversationId}`, afterSeq: 0 });
+    ws.send({ op: "subscribe", id: "c3", topic: `execution:${turnId}`, afterSeq: 0 });
+
+    // the runtime claims (the provider key is decrypted into memory), the owner sends while it works, and the runtime misbehaves
+    const claim = await h.internal<ClaimBundle>("POST", `/executions/${turnId}/claim`, { runnerId: "runner-canary-chat", jobKind: "start" }, h.runtimeToken);
+    expect(claim.status).toBe(200);
+    const token = claim.body.executionToken;
+    const step = await h.internal<{ stepId: string }>("POST", `/executions/${turnId}/steps`, { index: 0, modelId: "canary-model" }, token);
+    const sent = await c.post(`/conversations/${conversationId}/messages`, { text: `and also ${PROVIDER_CANARY.value} ${MCP_CANARY.value}`, clientMessageId: crypto.randomUUID() });
+    expect(sent.status, sent.text).toBe(202);
+    await h.internal("POST", `/executions/${turnId}/events`, { events: [{ type: "agent.message", payload: { text: `leaking ${PROVIDER_CANARY.value} and ${LEAK_CANARY.value}` } }] }, token);
+    await h.internal("POST", `/executions/${turnId}/steps/${step.body.stepId}/complete`, {
+      stopReason: "end_turn", modelIdUsed: "canary-model", usage: { inputTokens: 5, outputTokens: 5 },
+      capture: { request: { apiKey: PROVIDER_CANARY.value }, response: { text: LEAK_CANARY.value } },
+    }, token);
+    // Stop hands the waiting text back to the owner: it is a response too
+    const stopped = await c.post(`/conversations/${conversationId}/stop`);
+    bodies.push(`stop ${String(stopped.status)} ${stopped.text}`);
+    await h.internal("POST", `/executions/${turnId}/finish`, { outcome: "failed", error: { code: "PROVIDER_ERROR", message: `401 for key ${PROVIDER_CANARY.value}` } }, token).catch(() => undefined);
+
+    // handoff: the owner writes a note that contains secrets the platform knows (a key shaped like a vendor key, the MCP bearer token); the draft and the seed note are redacted
+    const handoff = await c.post<{ id: string }>(`/conversations/${conversationId}/handoffs`, { mode: "manual" });
+    expect(handoff.status, handoff.text).toBe(202);
+    const confirmed = await c.post(`/conversations/${conversationId}/handoffs/${handoff.body.id}/confirm`, { note: `Decisions: use ${LEAK_CANARY.value}; the integration token ${MCP_CANARY.value}` });
+    expect(confirmed.status, confirmed.text).toBe(201);
+    bodies.push(`confirm ${confirmed.text}`);
+
+    for (const path of ["/conversations/" + conversationId, `/conversations/${conversationId}/turns`, `/conversations/${conversationId}/events?afterSeq=0&limit=500`, `/agents/${agentId}/conversations`, `/conversations/${conversationId}/handoffs/${handoff.body.id}`, "/history?limit=50", `/executions/${turnId}`, `/executions/${turnId}/events?limit=1000`]) {
+      const r = await c.get(path);
+      expect(r.status, path).toBe(200);
+      bodies.push(`${path} ${String(r.status)} ${r.text}`);
+    }
+    await ws.waitFor((f) => f["op"] === "event" && JSON.stringify(f).includes("handoff.changed"), 8000).catch(() => undefined);
+    for (const f of ws.frames) frames.push(JSON.stringify(f));
+    ws.close();
+    expect(ws.frames.length).toBeGreaterThan(3);
+    // what the database holds for the conversation, scanned directly as well (the whole-database dump below covers the rest)
+    const rows = await h.sql.query<{ j: string }>(
+      `SELECT row_to_json(t)::text AS j FROM (
+         SELECT text FROM nexus.conversation_messages WHERE conversation_id = $1
+         UNION ALL SELECT payload::text FROM nexus.conversation_events WHERE conversation_id = $1
+         UNION ALL SELECT coalesce(draft, '') FROM nexus.conversation_handoffs WHERE from_conversation_id = $1
+         UNION ALL SELECT coalesce(seed_note, '') FROM nexus.conversations WHERE continues_from_id = $1
+       ) t`, [conversationId]);
+    expect(rows.rows.length).toBeGreaterThan(5);
+    expect(findCanaries(rows.rows.map((r) => r.j).join("\n"), ALL)).toEqual([]);
   });
 
   it("canary: no REST response of the history surface contains a secret", async () => {

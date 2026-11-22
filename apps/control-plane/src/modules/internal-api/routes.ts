@@ -3,6 +3,9 @@ import {
   ClaimRequestSchema,
   FinishRequestSchema,
   HeartbeatRequestSchema,
+  InboxRequestSchema,
+  type InboxRequest,
+  type InboxResponse,
   RetryReportSchema,
   RuntimeEventsRequestSchema,
   StepCompletionSchema,
@@ -55,7 +58,12 @@ const must = <T>(v: T | null | undefined): T => {
  * approval policies, agent configuration, credentials, environments or resources (FR-037); `tests/security` asserts
  * this table equals `INTERNAL_ROUTE_ALLOWLIST`.
  */
-export function buildInternalRoutes(lifecycle: LifecycleService, gateway: GatewayService): InternalRouteDef[] {
+/** What the conversations module offers the runtime (spec 003): the only conversation-aware internal operation. */
+export interface InboxPort {
+  deliver(execution: ExecutionRow, req: InboxRequest): Promise<InboxResponse>;
+}
+
+export function buildInternalRoutes(lifecycle: LifecycleService, gateway: GatewayService, inbox: InboxPort): InternalRouteDef[] {
   const id = (ctx: RouteContext): string => ctx.params["id"] ?? "";
   return [
     {
@@ -129,6 +137,15 @@ export function buildInternalRoutes(lifecycle: LifecycleService, gateway: Gatewa
       path: "/executions/:id/tool-calls/:idempotencyKey",
       auth: "execution",
       handle: async (ctx) => ({ status: 200, body: await gateway.poll(id(ctx), decodeURIComponent(ctx.params["idempotencyKey"] ?? "")) }),
+    },
+    {
+      // Spec 003: delivers the pending owner messages of the caller's OWN reply turn into its transcript. It reads or changes no
+      // authority: only owner text moves into the transcript the runtime already holds.
+      id: "POST /executions/:id/inbox",
+      method: "POST",
+      path: "/executions/:id/inbox",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: await inbox.deliver(must(ctx.execution), parse(InboxRequestSchema, ctx.body)) }),
     },
     {
       id: "POST /executions/:id/finish",

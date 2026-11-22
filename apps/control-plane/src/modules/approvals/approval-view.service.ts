@@ -3,7 +3,7 @@ import type { ApprovalListQuery, ApprovalRequest, ApprovalTopicEvent, ResourceTy
 import { and, asc, desc, eq, inArray, type SQL } from "drizzle-orm";
 import { notFound } from "../../common/errors.js";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
-import { agents, approvalRequests, resources } from "../../infra/db/schema/index.js";
+import { agents, approvalRequests, conversations, executions, resources } from "../../infra/db/schema/index.js";
 import { RealtimeService } from "../realtime/realtime.service.js";
 
 export type ApprovalRow = typeof approvalRequests.$inferSelect;
@@ -25,6 +25,14 @@ export class ApprovalViewService {
     const agentRows = await db.select({ id: agents.id, name: agents.name }).from(agents).where(inArray(agents.id, agentIds));
     const resourceRows = resourceIds.length > 0 ? await db.select({ id: resources.id, name: resources.name, type: resources.type }).from(resources).where(inArray(resources.id, resourceIds)) : [];
     const agentName = new Map(agentRows.map((a) => [a.id, a.name]));
+    // Spec 003: a request raised during a conversation turn links back to its chat (tasks: null)
+    const executionIds = [...new Set(rows.map((r) => r.executionId))];
+    const chatRows = await db
+      .select({ executionId: executions.id, conversationId: conversations.id, title: conversations.title })
+      .from(executions)
+      .innerJoin(conversations, eq(conversations.id, executions.conversationId))
+      .where(inArray(executions.id, executionIds));
+    const chatOf = new Map(chatRows.map((c) => [c.executionId, { id: c.conversationId, title: c.title }]));
     const resourceById = new Map(resourceRows.map((r) => [r.id, r]));
     return rows.map((r) => {
       const res = r.resourceId ? resourceById.get(r.resourceId) : undefined;
@@ -42,6 +50,7 @@ export class ApprovalViewService {
         decidedAt: iso(r.decidedAt),
         decisionNote: r.decisionNote,
         outcome: (r.outcome ?? null) as ApprovalRequest["outcome"],
+        conversation: chatOf.get(r.executionId) ?? null,
       };
     });
   }

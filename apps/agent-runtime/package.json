@@ -16,6 +16,7 @@
     "@anthropic-ai/sdk": "^1.0.0",
     "@mastra/core": "^1.0.0",
     "@nexus/contracts": "workspace:*",
+    "@nexus/domain": "workspace:*",
     "@nexus/redaction": "workspace:*",
     "@nexus/telemetry": "workspace:*",
     "@nexus/testkit": "workspace:*",

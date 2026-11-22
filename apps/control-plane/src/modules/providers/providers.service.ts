@@ -194,6 +194,25 @@ export class ProvidersService {
     return this.get(ownerId, id);
   }
 
+  /**
+   * Spec 003 (R10): re-reads the models' effective context windows (Ollama's `num_ctx` changes when a model is reloaded) without
+   * touching the credential's status, its audit trail or any price. Best effort: a failed probe leaves the catalog as it was.
+   */
+  async refreshWindows(credentialId: string): Promise<void> {
+    const row = (await this.db.select().from(providerCredentials).where(eq(providerCredentials.id, credentialId)).limit(1))[0];
+    if (!row || row.kind !== "openai_compatible") return;
+    const verifier = this.verifiers.find((v) => v.kind === row.kind);
+    if (!verifier) return;
+    const secret = row.secretCiphertext && row.keyVersion !== null ? this.crypto.decrypt({ ciphertext: row.secretCiphertext, keyVersion: row.keyVersion }) : null;
+    const release = secret ? this.redaction.registerSecret(secret) : undefined;
+    try {
+      const result = await verifier.verify({ baseUrl: row.baseUrl, secret });
+      if (result.ok) await this.catalog.applyDiscovery(credentialId, row.kind, result.models);
+    } finally {
+      release?.();
+    }
+  }
+
   async models(ownerId: string, id: string, refresh: boolean): Promise<ModelCatalogEntry[]> {
     await this.getRow(ownerId, id);
     if (refresh) await this.verify(ownerId, id);

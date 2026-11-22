@@ -1,4 +1,4 @@
-import { AuditRecordSchema, ExecutionStepSchema, ModelCaptureSchema, ToolInvocationSchema, ToolOutputSchema, ExecutionSummarySchema, pageOf, type AuditQuery, type ExecutionState } from "@nexus/contracts";
+import { AuditRecordSchema, ExecutionStepSchema, HistoryPageSchema, pageOf, ModelCaptureSchema, ToolInvocationSchema, ToolOutputSchema, type AuditQuery, type ExecutionState } from "@nexus/contracts";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
@@ -22,13 +22,13 @@ export const historyKeys = {
 
 const PAGE = 25;
 
-/** Filtered history, newest first, loaded page by page (`nextCursor`). */
+/** Filtered history, newest first, loaded page by page (`nextCursor`): tasks and tool-using conversations (spec 003, `GET /history`). */
 export function useHistory(filter: HistoryFilter) {
   const api = useApi();
   return useInfiniteQuery({
     queryKey: historyKeys.list(filter),
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => api.get("/executions", { query: { limit: PAGE, ...filter, ...(pageParam ? { cursor: pageParam } : {}) }, schema: pageOf(ExecutionSummarySchema) }),
+    queryFn: ({ pageParam }) => api.get("/history", { query: { limit: PAGE, ...filter, ...(pageParam ? { cursor: pageParam } : {}) }, schema: HistoryPageSchema }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }

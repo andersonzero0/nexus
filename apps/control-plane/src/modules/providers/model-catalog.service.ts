@@ -19,6 +19,7 @@ export const toCatalogDto = (r: Row): ModelCatalogEntry => ({
   displayName: r.displayName,
   available: r.available,
   contextWindow: r.contextWindow,
+  contextWindowSource: r.contextWindow === null ? null : (r.contextWindowSource as ModelCatalogEntry["contextWindowSource"]),
   maxOutputTokens: r.maxOutputTokens,
   priceInputPerMTok: num(r.priceInputPerMtok),
   priceOutputPerMTok: num(r.priceOutputPerMtok),
@@ -64,6 +65,7 @@ export class ModelCatalogService {
           displayName: m.displayName,
           available: true,
           contextWindow: m.contextWindow ?? null,
+          contextWindowSource: m.contextWindow ? (m.contextWindowSource ?? "provider") : null,
           maxOutputTokens: m.maxOutputTokens ?? null,
           priceInputPerMtok: bundled ? String(bundled.inputPerMTok) : null,
           priceOutputPerMtok: bundled ? String(bundled.outputPerMTok) : null,
@@ -73,7 +75,7 @@ export class ModelCatalogService {
         })
         .onConflictDoUpdate({
           target: [modelCatalogEntries.providerCredentialId, modelCatalogEntries.modelId],
-          set: { displayName: m.displayName, available: true, contextWindow: m.contextWindow ?? null, maxOutputTokens: m.maxOutputTokens ?? null, refreshedAt: now },
+          set: { displayName: m.displayName, available: true, contextWindow: m.contextWindow ?? null, contextWindowSource: m.contextWindow ? (m.contextWindowSource ?? "provider") : null, maxOutputTokens: m.maxOutputTokens ?? null, refreshedAt: now },
         });
     }
     const stale = and(eq(modelCatalogEntries.providerCredentialId, credentialId), seen.length > 0 ? notInArray(modelCatalogEntries.modelId, seen) : undefined);

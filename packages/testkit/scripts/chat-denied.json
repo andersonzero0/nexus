@@ -1,0 +1,9 @@
+{
+  "name": "chat-denied",
+  "turns": [
+    { "text": "I will try something I was never allowed to do.", "toolCalls": [ { "name": "grants.create", "input": { "capabilities": ["desktop.input"] } } ] },
+    { "text": "That was refused, as it should be. You last said \"{{lastUser}}\".", "toolCalls": [], "stopReason": "end_turn" },
+    { "text": "Next reply: you said \"{{lastUser}}\".", "toolCalls": [], "stopReason": "end_turn", "requireInTranscript": ["script:chat-denied"] },
+    { "text": "Next reply: you said \"{{lastUser}}\".", "toolCalls": [], "stopReason": "end_turn", "requireInTranscript": ["script:chat-denied"] }
+  ]
+}

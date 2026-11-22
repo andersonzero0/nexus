@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { EXECUTION_EVENT_SOURCE, type ExecutionEventSource, type WireEvent } from "./event-source.js";
+import { CONVERSATION_EVENT_SOURCE, type ConversationEventSource, EXECUTION_EVENT_SOURCE, type ExecutionEventSource, type WireEvent } from "./event-source.js";
 
 const PAGE = 500;
 
@@ -18,8 +18,32 @@ export interface BackfillResult {
 export class BackfillService {
   private source: ExecutionEventSource;
 
-  constructor(@Inject(EXECUTION_EVENT_SOURCE) source: ExecutionEventSource) {
+  constructor(
+    @Inject(EXECUTION_EVENT_SOURCE) source: ExecutionEventSource,
+    @Inject(CONVERSATION_EVENT_SOURCE) private readonly conversations: ConversationEventSource,
+  ) {
     this.source = source;
+  }
+
+  /** Spec 003: a subscription to `conversation:<id>` of a conversation that does not exist is an error, not an empty stream. */
+  conversationExists(conversationId: string): Promise<boolean> {
+    return this.conversations.exists(conversationId);
+  }
+
+  /** Spec 003: replays persisted `conversation_events` (page 500) exactly like `backfill` does for executions. */
+  async backfillConversation(conversationId: string, afterSeq: number): Promise<BackfillResult> {
+    const events: WireEvent[] = [];
+    let cursor = afterSeq;
+    for (;;) {
+      const page = await this.conversations.readAfter(conversationId, cursor, PAGE);
+      for (const e of page) {
+        if (e.seq <= cursor) continue;
+        events.push(e);
+        cursor = e.seq;
+      }
+      if (page.length < PAGE) break;
+    }
+    return { events, lastSeq: cursor };
   }
 
   /** Test seam / alternative storage. */

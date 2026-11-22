@@ -33,3 +33,13 @@ export function fromTarget(target: OpenTarget): string {
 
 /** The block (`env:<id>` …) that a panel belongs to, where focus returns when it closes. */
 export const blockKeyOf = (target: OpenTarget): string | null => (target.kind === "models" || target.kind === "overview" ? null : fromTarget(target));
+
+/**
+ * The `conversation` search param (spec 003): which conversation the agent card shows, `?open=agent:<id>&conversation=<id>`.
+ * Valid only next to an `agent:` panel; anything else is "no conversation" (never thrown).
+ */
+export function parseConversationParam(value: unknown, open: string | undefined): string | undefined {
+  if (!open?.startsWith("agent:")) return undefined;
+  const parsed = z.uuid().safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}

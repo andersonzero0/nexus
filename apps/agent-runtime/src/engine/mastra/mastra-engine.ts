@@ -1,7 +1,8 @@
 import { Agent } from "@mastra/core/agent";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
-import { EngineAbortedError, EngineError, type EngineRequest, type EngineResult, type ReasoningEngine, ToolNameMap } from "../port.js";
+import { CONTEXT_WINDOW_EXCEEDED, EngineAbortedError, EngineError, type EngineRequest, type EngineResult, isContextWindowError, type ReasoningEngine, ToolNameMap } from "../port.js";
+import { mapTranscriptToMastra } from "./map-transcript.js";
 
 /** Narrow Mastra integration: no storage, memory, workflow, or server tools; calls are returned to NEXUS. */
 export class MastraEngine implements ReasoningEngine {
@@ -14,10 +15,13 @@ export class MastraEngine implements ReasoningEngine {
     const agent = new Agent({ id: "nexus-step", name: "nexus-step", instructions: req.system, model: { providerId: this.config.providerId, modelId: req.modelId, ...(this.config.baseUrl ? { url: this.config.baseUrl } : {}), ...(this.config.apiKey ? { apiKey: this.config.apiKey } : {}) } });
     let response: { text?: string; toolCalls?: Array<{ payload?: { toolCallId?: string; toolName?: string; args?: unknown } }>; finishReason?: string; usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number }; steps?: unknown[] };
     try {
-      response = await agent.generate(req.messages as never, { clientTools, maxSteps: 1, abortSignal: req.signal }) as typeof response;
+      response = await agent.generate(mapTranscriptToMastra(req.messages), { clientTools, maxSteps: 1, abortSignal: req.signal }) as typeof response;
     } catch (error: unknown) {
       if (req.signal.aborted) throw new EngineAbortedError();
-      throw new EngineError(error instanceof Error ? error.message : "Mastra request failed", "PROVIDER_ERROR", true);
+      const message = error instanceof Error ? error.message : "Mastra request failed";
+      const status = typeof error === "object" && error !== null && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : undefined;
+      if (isContextWindowError(status, message)) throw new EngineError(message, CONTEXT_WINDOW_EXCEEDED, false, status);
+      throw new EngineError(message, "PROVIDER_ERROR", true, status);
     }
     const calls = response.toolCalls ?? [];
     return {

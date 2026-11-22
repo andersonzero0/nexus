@@ -89,7 +89,7 @@ export class ControlService {
         // The lease the user displaced was closed at the instant this one was acquired.
         const displaced = (await ctx.tx.select().from(resourceLeases).where(and(eq(resourceLeases.resourceId, lease.resourceId), eq(resourceLeases.holderKind, "execution"), eq(resourceLeases.releasedAt, lease.acquiredAt))).limit(1))[0];
         if (!displaced?.executionId) continue;
-        const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, displaced.executionId)).for("update").limit(1))[0];
+        const exec = (await ctx.tx.select().from(executions).where(eq(executions.id, displaced.executionId)).for("no key update").limit(1))[0];
         if (!exec || TERMINAL.includes(exec.state)) continue;
         await ctx.tx.insert(resourceLeases).values({ id: uuidv7(), resourceId: lease.resourceId, holderKind: "execution", executionId: exec.id });
         await ctx.emit(exec.id, { type: "resource.control_returned", actor: "user", resourceId: lease.resourceId, payload: { resourceId: lease.resourceId } });

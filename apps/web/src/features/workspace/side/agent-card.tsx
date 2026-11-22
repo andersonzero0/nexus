@@ -1,11 +1,13 @@
 import { Button } from "@heroui/react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { ErrorState } from "../../../shared/ui/states";
 import { StatusMark } from "../../../shared/ui/status-mark";
 import { DisableDialog, EditDialog } from "../../agents/dialogs";
 import { useAgent, useAgentAccess, useEnableAgent } from "../../agents/api";
 import { MemoryPanel } from "../../agents/memory/memory-panel";
+import { ConversationList } from "../../conversations/conversation-list";
+import { ConversationView } from "../../conversations/conversation-view";
 import { RunTaskDialog } from "../../executions/run-task-dialog";
 import { useWorkspaceActions } from "../actions";
 import type { AgentBlock } from "../model/types";
@@ -13,17 +15,27 @@ import { AgentTasks } from "./agent-tasks";
 import { Tabs } from "./tabs";
 import type { AgentSummary } from "@nexus/contracts";
 
-/** The agent card: facts, edit, enable / disable, delete, memory and "Give a task". A multi-message chat is reserved for feature 003. */
-export function AgentCard({ block, summary }: { block: AgentBlock; summary: AgentSummary | undefined }) {
+/**
+ * The agent card: facts, edit, enable / disable, delete, memory, "Give a task" and the conversations of this agent (spec 003).
+ * The open conversation lives in the URL (`?open=agent:<id>&conversation=<id>`), so a link from an approval lands in the chat.
+ */
+export function AgentCard({ block, summary, onWiden }: { block: AgentBlock; summary: AgentSummary | undefined; onWiden?: (() => void) | undefined }) {
   const agent = useAgent(block.id);
   const access = useAgentAccess(block.id);
   const enable = useEnableAgent();
   const { requestDelete } = useWorkspaceActions();
-  const [tab, setTab] = useState("details");
+  const navigate = useNavigate();
+  const { conversation: conversationId } = useSearch({ from: "/" });
+  const [tab, setTab] = useState(conversationId ? "conversation" : "details");
   const [editing, setEditing] = useState(false);
   const [running, setRunning] = useState(false);
   const [disabling, setDisabling] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
+  const openConversation = (id: string | undefined): void => {
+    void navigate({ to: "/", search: id ? { open: `agent:${block.id}`, conversation: id } : { open: `agent:${block.id}` } });
+    setTab(id ? "conversation" : "details");
+    if (id) onWiden?.();
+  };
   const persistent = agent.data?.memoryMode === "persistent";
 
   const details = (
@@ -74,8 +86,12 @@ export function AgentCard({ block, summary }: { block: AgentBlock; summary: Agen
       {enable.isError ? <ErrorState error={enable.error} title="Could not enable the agent" /> : null}
       <AgentTasks agentId={block.id} />
       <section aria-label="Conversation" className="nx-card p-3" data-testid="agent-conversation">
-        <h3 className="text-sm font-medium">Conversation — coming soon</h3>
-        <p className="text-xs text-[var(--nx-ink-2)]">Talking with an agent in several messages will live here. For now, give it a task.</p>
+        <ConversationList
+          agentId={block.id}
+          canStart={block.status === "enabled"}
+          startBlockedReason={block.status === "enabled" ? null : "Enable this agent to talk with it."}
+          onOpen={(id) => { openConversation(id); }}
+        />
       </section>
     </>
   );
@@ -89,6 +105,7 @@ export function AgentCard({ block, summary }: { block: AgentBlock; summary: Agen
         onChange={setTab}
         tabs={[
           { id: "details", label: "Details", content: details },
+          ...(conversationId ? [{ id: "conversation", label: "Conversation", content: <ConversationView conversationId={conversationId} onClose={() => { openConversation(undefined); }} onOpenConversation={(id) => { openConversation(id); }} /> }] : []),
           ...(persistent ? [{ id: "memory", label: "Memory", content: <MemoryPanel agentId={block.id} /> }] : []),
         ]}
       />

@@ -18,11 +18,11 @@ import type {
 import { ModelSettingsSchema } from "@nexus/contracts";
 import { estimateCostUsd, evaluateLimits, isTerminal, remainingLimits, transition, uuidv7 } from "@nexus/domain";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, lt } from "drizzle-orm";
 import { NexusError, fromDomain, notFound } from "../../common/errors.js";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
 import { DATABASE, type Database, type Tx } from "../../infra/db/client.js";
-import { agents, approvalRequests, executionSteps, executions, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
+import { agents, approvalRequests, conversationMessages, conversations, executionSteps, executions, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { ToolResolutionService } from "../agents/tool-resolution.service.js";
 import { loadMemoryContents } from "../memory/memory.service.js";
@@ -35,7 +35,27 @@ import { mintExecutionToken, tokenMatches } from "./execution-token.js";
 import type { ExecutionRow } from "./execution-mapper.js";
 
 export const LEASE_TTL_S = 15;
+
+/** The seed entry of a conversation started from a handoff note (spec 003, FR-027): written by the agent, reviewed by the owner. */
+export const HANDOFF_SEED_PREFIX = "Handoff note from the previous conversation (written by you, reviewed by the owner):";
 type Actor = "user" | "platform" | "runtime" | "agent";
+
+/**
+ * Registered by feature modules that must react to an execution ending, in the SAME transaction as the terminal state
+ * (spec 003: the conversation hook seals the transcript, updates the meter and hands pending messages to the next turn). The
+ * execution row is already locked by the caller. A hook that throws rolls the whole terminal transition back. Executions
+ * never import those modules: they fill this registry (dependency-cruiser `agents-executions-no-conversations`).
+ */
+export type TerminalHook = (ctx: TxContext, row: ExecutionRow) => Promise<void>;
+
+export interface StepCompletedInfo {
+  readonly usage: StepCompletion["usage"];
+  readonly modelIdUsed: string;
+  readonly promptChars: number | undefined;
+  readonly costUsd: number | null;
+}
+/** Same idea, run inside `completeStep` after the step's usage is stored (spec 003: the context meter). */
+export type StepCompletedHook = (ctx: TxContext, row: ExecutionRow, info: StepCompletedInfo) => Promise<void>;
 
 const DEFAULT_ACTIVITY: Record<ExecutionState, Activity> = {
   queued: "idle",
@@ -78,6 +98,18 @@ export class LifecycleService {
   ) {}
 
   private readonly releasedListeners = new Set<() => void>();
+  private readonly terminalHooks: TerminalHook[] = [];
+  private readonly stepCompletedHooks: StepCompletedHook[] = [];
+
+  /** Runs `hook` inside the terminal-state transaction of every execution (after the existing end-of-run cleanup). */
+  registerTerminalHook(hook: TerminalHook): void {
+    this.terminalHooks.push(hook);
+  }
+
+  /** Runs `hook` inside `completeStep` after the step's usage and cost are stored. */
+  registerStepCompletedHook(hook: StepCompletedHook): void {
+    this.stepCompletedHooks.push(hook);
+  }
   /** Set by the approvals module so a request cancelled by an ending execution reaches the `approvals` topic. */
   approvalDecided: ((approvalId: string) => void) | undefined;
 
@@ -89,7 +121,9 @@ export class LifecycleService {
   // ---- primitives -------------------------------------------------------------------------------------------
 
   async lock(tx: Tx, id: string): Promise<ExecutionRow> {
-    const row = (await tx.select().from(executions).where(eq(executions.id, id)).for("update").limit(1))[0];
+    // NO KEY UPDATE, not UPDATE: a transaction that holds the conversation row and updates it twice makes Postgres take FOR KEY SHARE on the
+    // active turn's execution row (foreign-key check on `active_turn_id`); FOR UPDATE here would deadlock with it (spec 003, R6).
+    const row = (await tx.select().from(executions).where(eq(executions.id, id)).for("no key update").limit(1))[0];
     if (!row) throw notFound("Execution");
     return row;
   }
@@ -157,6 +191,7 @@ export class LifecycleService {
         for (const l of this.releasedListeners) l();
       });
     }
+    for (const hook of this.terminalHooks) await hook(ctx, row);
   }
 
   async setActivity(ctx: TxContext, row: ExecutionRow, activity: Activity, actor: Actor): Promise<ExecutionRow> {
@@ -203,7 +238,8 @@ export class LifecycleService {
       if (req.jobKind === "start" ? row.state !== "queued" : row.state !== "running" || leaseLive) {
         throw new NexusError("NOT_CLAIMABLE", `Execution is ${row.state} and cannot be claimed as ${req.jobKind}`);
       }
-      if (req.jobKind === "start" && !(await this.leases.holdsAll(ctx.tx, executionId, row.resourceScope))) {
+      // a conversation turn (`lease_mode = deferred`) leases lazily at its first exclusive call (spec 003, R7)
+      if (req.jobKind === "start" && row.leaseMode !== "deferred" && !(await this.leases.holdsAll(ctx.tx, executionId, row.resourceScope))) {
         throw new NexusError("NOT_CLAIMABLE", "The execution is still waiting for an exclusive resource");
       }
       const { token, hash } = mintExecutionToken();
@@ -230,22 +266,40 @@ export class LifecycleService {
         return { failed: "PROVIDER_CREDENTIAL_MISSING" as const };
       }
       const resolved = await this.toolResolution.resolveForAgent(agent.id, agent.memoryMode as "none" | "persistent", row.resourceScope, ctx.tx);
-      const transcript = await ctx.tx.select().from(transcriptEntries).where(eq(transcriptEntries.executionId, executionId)).orderBy(asc(transcriptEntries.version));
+      const own = await ctx.tx.select().from(transcriptEntries).where(eq(transcriptEntries.executionId, executionId)).orderBy(asc(transcriptEntries.version));
+      // Spec 003: a conversation turn starts from the conversation so far (R1) and from the configuration frozen at its creation (R13).
+      const turn = row.conversationId !== null && row.turnNumber !== null && row.turnKind !== null ? { conversationId: row.conversationId, number: row.turnNumber, kind: row.turnKind as "reply" | "handoff" } : null;
+      const turnConfig = turn ? row.agentSnapshot.turnConfig : undefined;
+      const prefix = turn ? await this.conversationContext(ctx.tx, turn.conversationId, turn.number) : { entries: [], tokensPerChar: null };
+      const transcript = [...prefix.entries, ...own.map((t) => ({ role: t.role as TranscriptEntry["role"], content: t.content }))];
+      const catalogEntry = turn ? await this.catalog.find(credentialId, modelId, ctx.tx) : undefined;
+      const frozenKeys = turnConfig ? new Set(turnConfig.toolKeys) : undefined;
       const settings = (await ctx.tx.select().from(userSettings).where(eq(userSettings.ownerId, row.ownerId)).limit(1))[0];
       const lastStep = (await ctx.tx.select({ id: executionSteps.id, index: executionSteps.index }).from(executionSteps).where(eq(executionSteps.executionId, executionId)).orderBy(desc(executionSteps.index)).limit(1))[0];
       const bundle: ClaimBundle = {
-        execution: { id: row.id, task: row.task, limits: row.limits, transcriptVersion: row.transcriptVersion, nextStepIndex: lastStep ? lastStep.index + 1 : 0, ...(lastStep ? { lastStepId: lastStep.id } : {}) },
-        agent: { id: agent.id, name: agent.name, instructions: agent.instructions, memoryItems: await loadMemoryContents(ctx.tx, agent.id, agent.memoryMode) },
+        execution: {
+          id: row.id, task: row.task, limits: row.limits, transcriptVersion: row.transcriptVersion, nextStepIndex: lastStep ? lastStep.index + 1 : 0, ...(lastStep ? { lastStepId: lastStep.id } : {}),
+          ...(turn ? { conversation: { id: turn.conversationId, turnNumber: turn.number, kind: turn.kind } } : {}),
+        },
+        agent: { id: agent.id, name: agent.name, instructions: turnConfig?.instructions ?? agent.instructions, memoryItems: await loadMemoryContents(ctx.tx, agent.id, agent.memoryMode) },
         model: {
           providerKind: decrypted.kind,
           ...(decrypted.baseUrl ? { baseUrl: decrypted.baseUrl } : {}),
           ...(decrypted.apiKey ? { apiKey: decrypted.apiKey } : {}),
           modelId,
-          settings: ModelSettingsSchema.parse(agent.modelSettings),
+          settings: ModelSettingsSchema.parse(turnConfig?.modelSettings ?? agent.modelSettings),
           captureEnabled: settings?.modelCaptureEnabled ?? true,
+          ...(turn
+            ? {
+                contextWindow: catalogEntry?.contextWindow ?? null,
+                contextWindowSource: catalogEntry?.contextWindow ? ((catalogEntry.contextWindowSource as "provider" | "runtime_probe" | "assumed_default" | null) ?? "provider") : null,
+                tokensPerChar: prefix.tokensPerChar,
+              }
+            : {}),
         },
-        tools: resolved.filter((r) => r.usable).map((r) => ({ key: r.tool.key, description: r.tool.description, inputSchema: r.tool.inputSchema, kind: r.tool.kind as "global" | "resource" | "mcp" })),
-        transcript: transcript.map((t) => ({ role: t.role as TranscriptEntry["role"], content: t.content })),
+        // a handoff turn acts on nothing; a turn's manifest can only shrink from what was frozen (the gateway still checks every call)
+        tools: turn?.kind === "handoff" ? [] : resolved.filter((r) => r.usable && (frozenKeys === undefined || frozenKeys.has(r.tool.key))).map((r) => ({ key: r.tool.key, description: r.tool.description, inputSchema: r.tool.inputSchema, kind: r.tool.kind as "global" | "resource" | "mcp" })),
+        transcript,
         executionToken: token,
         leaseTtlS: LEASE_TTL_S,
       };
@@ -255,6 +309,25 @@ export class LifecycleService {
     return outcome.bundle;
   }
 
+  /**
+   * The model context of a conversation (spec 003, data-model): the seed note (if any) + the sealed transcripts of the earlier
+   * `reply` turns in `turn_number` order, skipping turns the provider rejected as too long. Read inside the claim transaction;
+   * earlier turns are terminal and sealed, so it cannot change underneath. Nothing is summarised or dropped (FR-028).
+   */
+  private async conversationContext(tx: Tx, conversationId: string, beforeTurn: number): Promise<{ entries: TranscriptEntry[]; tokensPerChar: number | null }> {
+    const conv = (await tx.select({ seedNote: conversations.seedNote, tokensPerChar: conversations.tokensPerChar }).from(conversations).where(eq(conversations.id, conversationId)).limit(1))[0];
+    const earlier = await tx
+      .select({ role: transcriptEntries.role, content: transcriptEntries.content })
+      .from(transcriptEntries)
+      .innerJoin(executions, eq(executions.id, transcriptEntries.executionId))
+      .where(and(eq(executions.conversationId, conversationId), eq(executions.turnKind, "reply"), eq(executions.excludedFromContext, false), lt(executions.turnNumber, beforeTurn)))
+      .orderBy(asc(executions.turnNumber), asc(transcriptEntries.version));
+    const entries: TranscriptEntry[] = [];
+    if (conv?.seedNote) entries.push({ role: "user", content: [{ type: "text", text: `${HANDOFF_SEED_PREFIX}\n\n${conv.seedNote}` }] });
+    entries.push(...earlier.map((t) => ({ role: t.role as TranscriptEntry["role"], content: t.content })));
+    return { entries, tokensPerChar: conv?.tokensPerChar != null ? Number(conv.tokensPerChar) : null };
+  }
+
   // ---- heartbeat --------------------------------------------------------------------------------------------
 
   async heartbeat(row: ExecutionRow, runnerId: string): Promise<HeartbeatResponse> {
@@ -262,10 +335,19 @@ export class LifecycleService {
     const expires = new Date(Date.now() + LEASE_TTL_S * 1000);
     const fresh = (await this.db.update(executions).set({ runnerLeaseExpiresAt: expires }).where(eq(executions.id, row.id)).returning())[0] ?? row;
     const rem = remainingLimits({ limits: fresh.limits, stepsCompleted: fresh.stepCount, startedAt: fresh.startedAt ?? fresh.createdAt, now: new Date(), spendUsd: fresh.usage.estCostUsd ?? 0 });
+    // Spec 003: owner messages waiting for this turn (only a reply turn takes them; tasks omit the field)
+    let inbox: HeartbeatResponse["inbox"];
+    if (fresh.conversationId !== null) {
+      const [pending] = fresh.turnKind === "reply"
+        ? await this.db.select({ n: count() }).from(conversationMessages).where(and(eq(conversationMessages.conversationId, fresh.conversationId), eq(conversationMessages.status, "pending")))
+        : [undefined];
+      inbox = { pending: pending?.n ?? 0 };
+    }
     return {
       leaseExpiresAt: expires.toISOString(),
       controls: { cancel: fresh.cancelRequestedAt !== null, pause: fresh.pauseRequestedAt !== null },
       limits: { stepsLeft: rem.stepsLeft, secondsLeft: rem.secondsLeft, spendLeftUsd: rem.spendLeftUsd },
+      ...(inbox ? { inbox } : {}),
     };
   }
 
@@ -361,6 +443,7 @@ export class LifecycleService {
       };
       const [updated] = await ctx.tx.update(executions).set({ usage, stepCount: row.stepCount + 1 }).where(eq(executions.id, executionId)).returning();
       let fresh = updated as ExecutionRow;
+      for (const hook of this.stepCompletedHooks) await hook(ctx, fresh, { usage: c.usage, modelIdUsed: c.modelIdUsed, promptChars: c.promptChars, costUsd: cost });
 
       await ctx.emit(executionId, {
         type: "model.call_completed",

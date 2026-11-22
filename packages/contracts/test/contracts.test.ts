@@ -78,7 +78,7 @@ describe("execution events", () => {
     seq: 1, at: "2026-11-16T12:00:00Z", actor: "platform" as const,
   };
   it("covers every event type from the protocol", () => {
-    expect(EXECUTION_EVENT_TYPES).toHaveLength(32);
+    expect(EXECUTION_EVENT_TYPES).toHaveLength(33);
     expect(EXECUTION_EVENT_TYPES).toContain("tool.outcome_unknown");
   });
   it("validates a state change and rejects a wrong payload", () => {

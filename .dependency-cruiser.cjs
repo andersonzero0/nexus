@@ -59,6 +59,29 @@ module.exports = {
       to: { path: "(^|/)node_modules/lucide-react(/|$)" },
     },
     {
+      name: "conversations-no-adapters-or-permissions",
+      comment: "Spec 003: conversations orchestrate executions; they never reach adapters or permission logic.",
+      severity: "error",
+      from: { path: "^apps/control-plane/src/modules/conversations/" },
+      to: {
+        path: ["^apps/control-plane/src/modules/adapters/", "^apps/control-plane/src/modules/permissions/"],
+      },
+    },
+    {
+      name: "agents-executions-no-conversations",
+      comment: "Spec 003: agents and executions expose registries; they never import the conversations module.",
+      severity: "error",
+      from: { path: ["^apps/control-plane/src/modules/agents/", "^apps/control-plane/src/modules/executions/"] },
+      to: { path: "^apps/control-plane/src/modules/conversations/" },
+    },
+    {
+      name: "web-conversations-no-permissions",
+      comment: "Spec 003: the conversations UI shows what the server computed; it never imports permission logic.",
+      severity: "error",
+      from: { path: "^apps/web/src/features/conversations/" },
+      to: { path: "^packages/domain/src/permissions" },
+    },
+    {
       name: "no-circular",
       severity: "error",
       from: {},

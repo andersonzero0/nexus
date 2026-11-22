@@ -1,5 +1,5 @@
 import { Inject, Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { DATABASE, type Database } from "../../infra/db/client.js";
 import { executions, resourceLeases, resources, toolInvocations, userSettings } from "../../infra/db/schema/index.js";
@@ -42,6 +42,7 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
     this.timer.unref();
     this.lifecycle.onLeasesReleased(() => {
       void this.tick().catch(() => undefined);
+      void this.resumeDeferredHolds().catch(() => undefined);
     });
     // An environment that comes back lets held calls resume; one that goes away ends any user control on it.
     this.offEnvironment = this.environments.onChange((c) => {
@@ -67,7 +68,8 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
     const step = await this.events.run(async (ctx) => {
       const row = await this.lifecycle.lock(ctx.tx, executionId);
       if (row.state !== "queued") return { outcome: "skipped" as const, transcriptVersion: row.transcriptVersion };
-      const got = await this.leases.tryAcquire(ctx, executionId, row.resourceScope);
+      // Spec 003 (R7): a conversation turn leases lazily at its first exclusive call (gateway), so a plain reply never waits here
+      const got = row.leaseMode === "deferred" ? ({ ok: true } as const) : await this.leases.tryAcquire(ctx, executionId, row.resourceScope);
       if (got.ok) {
         if (row.activity === "waiting_for_resource") await this.lifecycle.setActivity(ctx, row, "idle", "platform");
         await ctx.tx.update(executions).set({ stateReason: null }).where(eq(executions.id, executionId));
@@ -108,6 +110,52 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
     return n;
   }
 
+  /**
+   * Spec 003 (R7): a turn whose call on an exclusive resource was held (`resource_in_use`) is suspended without a runner. When any
+   * lease is freed, queue a `continue` for each of them, oldest request first; the replayed call re-tries the all-or-nothing
+   * acquisition, so whoever the queue serves first wins and the others are held again.
+   */
+  async resumeDeferredHolds(): Promise<number> {
+    const rows = await this.db
+      .select({ id: executions.id, transcriptVersion: executions.transcriptVersion, requestedAt: toolInvocations.requestedAt })
+      .from(toolInvocations)
+      .innerJoin(executions, eq(executions.id, toolInvocations.executionId))
+      .where(and(eq(toolInvocations.status, "held"), eq(toolInvocations.decisionReason, "resource_in_use"), eq(executions.state, "running"), isNull(executions.runnerLeaseExpiresAt)))
+      .orderBy(asc(toolInvocations.requestedAt), asc(toolInvocations.id));
+    const seen = new Set<string>();
+    let n = 0;
+    for (const r of rows) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      try {
+        await this.dispatcher.enqueue("continue", r.id, r.transcriptVersion, randomBytes(4).toString("hex"));
+        n++;
+      } catch {
+        // no queue: stays suspended until the next release
+      }
+    }
+    return n;
+  }
+
+  /** Fails deferred holds that waited past the owner's wait limit (the same user setting that bounds a task's wait). */
+  private async failExpiredDeferredHolds(): Promise<void> {
+    const rows = await this.db
+      .select({ id: executions.id, ownerId: executions.ownerId, requestedAt: toolInvocations.requestedAt })
+      .from(toolInvocations)
+      .innerJoin(executions, eq(executions.id, toolInvocations.executionId))
+      .where(and(eq(toolInvocations.status, "held"), eq(toolInvocations.decisionReason, "resource_in_use"), eq(executions.state, "running"), isNotNull(executions.conversationId)));
+    for (const r of rows) {
+      const limit = (await this.db.select({ limit: userSettings.resourceWaitLimitS }).from(userSettings).where(eq(userSettings.ownerId, r.ownerId)).limit(1))[0]?.limit ?? null;
+      if (limit === null || Date.now() - r.requestedAt.getTime() <= limit * 1000) continue;
+      await this.events
+        .run(async (ctx) => {
+          const row = await this.lifecycle.lock(ctx.tx, r.id);
+          if (row.state === "running") await this.lifecycle.failExecution(ctx, row, { code: "RESOURCE_UNAVAILABLE", message: `Waited longer than ${String(limit)} s for a resource another run was using` });
+        })
+        .catch(() => undefined);
+    }
+  }
+
   /** Fails waiters past their wait limit, then offers freed resources to the oldest waiters first. */
   tick(): Promise<void> {
     this.ticking ??= this.run().finally(() => {
@@ -117,6 +165,7 @@ export class LeaseSchedulerService implements OnApplicationBootstrap, OnApplicat
   }
 
   private async run(): Promise<void> {
+    await this.failExpiredDeferredHolds();
     const waiting = await this.db
       .select({ id: executions.id, ownerId: executions.ownerId, createdAt: executions.createdAt, reason: executions.stateReason })
       .from(executions)

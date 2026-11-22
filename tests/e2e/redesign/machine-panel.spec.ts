@@ -65,7 +65,7 @@ test("block facts, then a task given from the agent card is followed live; the m
   await expect(card.getByTestId("agent-task").first()).toBeVisible({ timeout: 15_000 });
   await expect(agent.getByTestId("agent-activity")).toBeVisible({ timeout: 15_000 });
   await expect.poll(async () => (await pendingApprovals(page)).length, { timeout: 90_000 }).toBeGreaterThan(0);
-  await expect(card.getByTestId("agent-conversation")).toContainText("coming soon");
+  await expect(card.getByTestId("agent-conversation")).toContainText("New conversation");
 
   // opening the machine is ONE action and lands on the live view (or its screenshot fallback)
   const before = await viewport(page);

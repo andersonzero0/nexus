@@ -1,5 +1,5 @@
 import { ACTIVITIES, ACTORS, EXECUTION_STATES, STEP_STATUSES, TOOL_DECISIONS, TOOL_INVOCATION_STATUSES, TRANSCRIPT_ROLES } from "@nexus/contracts";
-import type { ExecutionError, ExecutionUsage, Limits, TranscriptBlock, Usage } from "@nexus/contracts";
+import type { ExecutionError, ExecutionUsage, Limits, ModelSettings, TranscriptBlock, Usage } from "@nexus/contracts";
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, integer, jsonb, numeric, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
 import { inList, nexus, tstz } from "./_shared.js";
@@ -16,6 +16,11 @@ export interface AgentSnapshot {
   readonly instructionsSha256: string;
   readonly toolKeys: string[];
   readonly limits: Limits;
+  /** Spec 003 (optional; older rows compare as "unknown"): agent version and a digest of its live grants (R13). */
+  readonly agentVersion?: number;
+  readonly grantsDigest?: string;
+  /** Spec 003, turns only: the configuration frozen at turn creation; every claim of the turn uses it. Never returned by any API. */
+  readonly turnConfig?: { readonly instructions: string; readonly modelSettings: ModelSettings; readonly toolKeys: string[] };
 }
 
 export const executions = nexus.table(
@@ -50,9 +55,26 @@ export const executions = nexus.table(
     startedAt: tstz("started_at"),
     endedAt: tstz("ended_at"),
     deleteAfter: tstz("delete_after"),
+    /**
+     * Spec 003: NULL for tasks. The FK to `conversations` (ON DELETE RESTRICT) is added by the migration with ALTER TABLE, because
+     * `conversations.ts` already imports this file (an import cycle would violate dependency-cruiser `no-circular`).
+     */
+    conversationId: uuid("conversation_id"),
+    turnNumber: integer("turn_number"),
+    turnKind: text("turn_kind"),
+    /** `upfront` (tasks, unchanged) | `deferred` (turns lease lazily, R7). */
+    leaseMode: text("lease_mode").notNull().default("upfront"),
+    /** A reply rejected by the provider as too long before any model output (R9). */
+    excludedFromContext: boolean("excluded_from_context").notNull().default(false),
   },
   (t) => [
     index("executions_owner_created_idx").on(t.ownerId, t.createdAt),
+    index("executions_conversation_turn_idx").on(t.conversationId, t.turnNumber),
+    unique("executions_conversation_turn_uq").on(t.conversationId, t.turnNumber),
+    check("executions_turn_kind_chk", sql`${t.turnKind} IS NULL OR ${inList(t.turnKind, ["reply", "handoff"])}`),
+    check("executions_lease_mode_chk", inList(t.leaseMode, ["upfront", "deferred"])),
+    check("executions_turn_columns_chk", sql`(${t.conversationId} IS NULL) = (${t.turnNumber} IS NULL) AND (${t.conversationId} IS NULL) = (${t.turnKind} IS NULL)`),
+    check("executions_turn_lease_chk", sql`${t.turnKind} IS NULL OR ${t.leaseMode} = 'deferred'`),
     index("executions_agent_idx").on(t.agentId),
     index("executions_state_idx").on(t.state),
     check("executions_state_chk", inList(t.state, EXECUTION_STATES)),

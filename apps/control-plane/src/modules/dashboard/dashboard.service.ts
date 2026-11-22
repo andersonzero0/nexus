@@ -85,15 +85,17 @@ export class DashboardService implements OnModuleInit, OnApplicationShutdown {
   async metrics(ownerId?: string): Promise<DashboardMetrics> {
     const since = new Date(Date.now() - DAY_MS);
     const own = (col: Parameters<typeof eq>[0]): SQL | undefined => (ownerId ? eq(col, ownerId) : undefined);
+    // Spec 003 (R11): the dashboard counts tasks only; conversation turns are chat, not executions of work.
+    const task = isNull(executions.conversationId);
     const [[started], [active], [envs], [pending], ended] = await Promise.all([
-      this.db.select({ n: count() }).from(executions).where(and(own(executions.ownerId), gte(executions.createdAt, since))),
-      this.db.select({ n: count() }).from(executions).where(and(own(executions.ownerId), inArray(executions.state, [...ACTIVE]))),
+      this.db.select({ n: count() }).from(executions).where(and(own(executions.ownerId), task, gte(executions.createdAt, since))),
+      this.db.select({ n: count() }).from(executions).where(and(own(executions.ownerId), task, inArray(executions.state, [...ACTIVE]))),
       this.db.select({ n: count() }).from(environments).where(and(own(environments.ownerId), eq(environments.status, "running"))),
       this.db.select({ n: count() }).from(approvalRequests).where(and(own(approvalRequests.ownerId), eq(approvalRequests.status, "pending"))),
       this.db
         .select({ state: executions.state, n: count() })
         .from(executions)
-        .where(and(own(executions.ownerId), inArray(executions.state, ["completed", "failed", "interrupted"]), gte(executions.endedAt, since)))
+        .where(and(own(executions.ownerId), task, inArray(executions.state, ["completed", "failed", "interrupted"]), gte(executions.endedAt, since)))
         .groupBy(executions.state),
     ]);
     const done = ended.find((e) => e.state === "completed")?.n ?? 0;
@@ -111,8 +113,8 @@ export class DashboardService implements OnModuleInit, OnApplicationShutdown {
     const metrics = await this.metrics(ownerId);
     const [agentRows, activeRows, recentRows, envRows, resourceRows, pendingApprovals, eventRows] = await Promise.all([
       this.db.select({ status: agents.status, n: count() }).from(agents).where(and(eq(agents.ownerId, ownerId), isNull(agents.deletedAt))).groupBy(agents.status),
-      this.db.select().from(executions).where(and(eq(executions.ownerId, ownerId), inArray(executions.state, [...ACTIVE]))).orderBy(desc(executions.createdAt), desc(executions.id)).limit(LIST_LIMIT),
-      this.db.select().from(executions).where(and(eq(executions.ownerId, ownerId), inArray(executions.state, [...FINISHED]))).orderBy(desc(executions.createdAt), desc(executions.id)).limit(LIST_LIMIT),
+      this.db.select().from(executions).where(and(eq(executions.ownerId, ownerId), isNull(executions.conversationId), inArray(executions.state, [...ACTIVE]))).orderBy(desc(executions.createdAt), desc(executions.id)).limit(LIST_LIMIT),
+      this.db.select().from(executions).where(and(eq(executions.ownerId, ownerId), isNull(executions.conversationId), inArray(executions.state, [...FINISHED]))).orderBy(desc(executions.createdAt), desc(executions.id)).limit(LIST_LIMIT),
       this.db.select({ id: environments.id, name: environments.name, status: environments.status }).from(environments).where(eq(environments.ownerId, ownerId)).orderBy(environments.name),
       this.db.select({ status: resources.status, n: count() }).from(resources).where(and(eq(resources.ownerId, ownerId), isNull(resources.deletedAt))).groupBy(resources.status),
       this.approvals.list(ownerId, { status: "pending" }),
@@ -124,6 +126,8 @@ export class DashboardService implements OnModuleInit, OnApplicationShutdown {
           and(
             eq(executions.ownerId, ownerId),
             inArray(executionEvents.type, [...NOTABLE]),
+            // reply turns contribute only what the owner must notice about actions: tool.* and approval.* events (research R11)
+            sql`(${executions.conversationId} IS NULL OR ${executionEvents.type} LIKE 'tool.%' OR ${executionEvents.type} LIKE 'approval.%')`,
             sql`(${executionEvents.type} <> 'execution.state_changed' OR ${executionEvents.payload}->>'to' IN (${sql.join(NOTABLE_STATES.map((s) => sql`${s}`), sql`, `)}))`,
           ),
         )

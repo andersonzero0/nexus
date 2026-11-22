@@ -13,6 +13,7 @@ import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { LifecycleService } from "../executions/lifecycle.service.js";
 import { GatewayService } from "../gateway/gateway.service.js";
 import { assertInternalRoutesAllowed } from "./allowlist.js";
+import { InboxService } from "../conversations/inbox.service.js";
 import { buildInternalRoutes, type InternalRouteDef } from "./routes.js";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -51,8 +52,9 @@ export class InternalApiServer implements OnApplicationBootstrap, OnApplicationS
     @Inject(LifecycleService) private readonly lifecycle: LifecycleService,
     @Inject(GatewayService) gateway: GatewayService,
     @Inject(RedactionService) private readonly redaction: RedactionService,
+    @Inject(InboxService) inbox: InboxService,
   ) {
-    const defs = buildInternalRoutes(lifecycle, gateway);
+    const defs = buildInternalRoutes(lifecycle, gateway, inbox);
     assertInternalRoutesAllowed(defs);
     this.routes = defs.map(compile);
     this.socketPath = join(config.dataDir, INTERNAL_SOCKET_RELATIVE);

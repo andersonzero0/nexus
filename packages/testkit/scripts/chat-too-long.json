@@ -1,0 +1,16 @@
+{
+  "name": "chat-too-long",
+  "turns": [
+    {
+      "text": "",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "error": {
+        "status": 400,
+        "code": "CONTEXT_WINDOW_EXCEEDED",
+        "message": "the prompt is too long for this model",
+        "retryable": false
+      }
+    }
+  ]
+}

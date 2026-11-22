@@ -23,7 +23,7 @@ export function toSummary(r: ExecutionRow): ExecutionSummary {
 
 export const emptyUsage = (): ExecutionUsage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, estCostUsd: null });
 
-export function toDetail(r: ExecutionRow, pendingApprovals: string[] = []): ExecutionDetail {
+export function toDetail(r: ExecutionRow, pendingApprovals: string[] = [], conversation: ExecutionDetail["conversation"] = null): ExecutionDetail {
   const pause = pauseSupport(r.agentSnapshot.providerKind);
   return {
     ...toSummary(r),
@@ -41,5 +41,6 @@ export function toDetail(r: ExecutionRow, pendingApprovals: string[] = []): Exec
     pauseRequestedAt: iso(r.pauseRequestedAt),
     pauseSupported: pause.supported,
     pauseUnsupportedReason: pause.reason,
+    ...(conversation ? { conversation } : {}),
   };
 }

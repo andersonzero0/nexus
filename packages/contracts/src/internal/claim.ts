@@ -51,6 +51,8 @@ export const ClaimBundleSchema = z.object({
     nextStepIndex: z.number().int().nonnegative().default(0),
     /** The most recent step: tool calls still unresolved at a `continue` claim are replayed under it. */
     lastStepId: z.uuid().optional(),
+    /** Spec 003: present for conversation turns only. */
+    conversation: z.object({ id: z.uuid(), turnNumber: z.number().int().positive(), kind: z.enum(["reply", "handoff"]) }).optional(),
   }),
   agent: z.object({ id: z.uuid(), name: z.string(), instructions: z.string(), memoryItems: z.array(z.string()) }),
   model: z.object({
@@ -62,6 +64,10 @@ export const ClaimBundleSchema = z.object({
     settings: ModelSettingsSchema,
     /** Whether request/response captures are kept (FR-054). */
     captureEnabled: z.boolean(),
+    /** Spec 003, turns only: the model's context window, where it came from, and the conversation's tokens-per-char calibration. */
+    contextWindow: z.number().int().positive().nullable().optional(),
+    contextWindowSource: z.enum(["provider", "runtime_probe", "assumed_default"]).nullable().optional(),
+    tokensPerChar: z.number().positive().nullable().optional(),
   }),
   tools: z.array(ToolManifestEntrySchema),
   transcript: z.array(TranscriptEntrySchema),
@@ -79,6 +85,8 @@ export const HeartbeatResponseSchema = z.object({
     secondsLeft: z.number(),
     spendLeftUsd: z.number().nullable().optional(),
   }),
+  /** Spec 003: owner messages waiting for this turn (absent = 0; always 0 for tasks and handoff turns). */
+  inbox: z.object({ pending: z.number().int().nonnegative() }).optional(),
 });
 export type HeartbeatResponse = z.infer<typeof HeartbeatResponseSchema>;
 
@@ -104,6 +112,8 @@ export const StepCompletionSchema = z.object({
   modelIdUsed: z.string(),
   usage: UsageSchema.pick({ inputTokens: true, outputTokens: true, cacheReadTokens: true }),
   refusal: z.object({ category: z.string().optional() }).optional(),
+  /** Spec 003, turns only: chars of system + tools + transcript sent; calibrates tokens per char. */
+  promptChars: z.number().int().nonnegative().optional(),
   /** Runtime-redacted; the control plane re-redacts; dropped if capture is disabled. */
   capture: z.object({ request: z.unknown(), response: z.unknown() }).optional(),
 });
@@ -134,7 +144,16 @@ export const RuntimeEventsRequestSchema = z.object({ events: z.array(RuntimeEven
 
 export const FinishRequestSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("completed"), result: z.string() }),
-  z.object({ outcome: z.literal("failed"), error: z.object({ code: z.string(), message: z.string(), provider: z.string().optional() }) }),
+  z.object({
+    outcome: z.literal("failed"),
+    error: z.object({
+      code: z.string(),
+      message: z.string(),
+      provider: z.string().optional(),
+      /** Spec 003: used by the window guard. */
+      details: z.object({ estimateTokens: z.number().int().nonnegative() }).optional(),
+    }),
+  }),
   z.object({ outcome: z.literal("suspended"), reason: z.enum(["approval_pending", "paused", "held"]) }),
   z.object({ outcome: z.literal("cancelled") }),
 ]);

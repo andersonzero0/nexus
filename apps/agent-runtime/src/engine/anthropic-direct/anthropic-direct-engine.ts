@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { EngineAbortedError, EngineError, type EngineRequest, type EngineResult, type ReasoningEngine, ToolNameMap } from "../port.js";
+import { CONTEXT_WINDOW_EXCEEDED, EngineAbortedError, EngineError, type EngineRequest, type EngineResult, isContextWindowError, type ReasoningEngine, ToolNameMap } from "../port.js";
+import { mapTranscriptToAnthropic } from "./map-transcript.js";
 
 /** Direct SDK fallback (ADR-0002). SDK retries are disabled; StepLoop owns all retry accounting. */
 export class AnthropicDirectEngine implements ReasoningEngine {
@@ -12,7 +13,7 @@ export class AnthropicDirectEngine implements ReasoningEngine {
     // The SDK's content types include server-only blocks. The boundary is still narrowed below before it reaches NEXUS.
     const params = {
       model: req.modelId, max_tokens: req.settings.maxOutputTokens, system: req.system,
-      messages: req.messages.map((entry) => ({ role: entry.role === "tool" ? "user" : entry.role, content: entry.content })) as never,
+      messages: mapTranscriptToAnthropic(req.messages) as never,
       tools: req.tools.map((tool) => ({ name: ToolNameMap.encode(tool.key), description: tool.description, input_schema: tool.inputSchema })) as never,
       tool_choice: { type: "auto" as const },
     };
@@ -22,7 +23,9 @@ export class AnthropicDirectEngine implements ReasoningEngine {
     } catch (error: unknown) {
       if (req.signal.aborted) throw new EngineAbortedError();
       const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : undefined;
-      throw new EngineError(error instanceof Error ? error.message : "Anthropic request failed", "PROVIDER_ERROR", status === 429 || (status !== undefined && status >= 500), status);
+      const message = error instanceof Error ? error.message : "Anthropic request failed";
+      if (isContextWindowError(status, message)) throw new EngineError(message, CONTEXT_WINDOW_EXCEEDED, false, status);
+      throw new EngineError(message, "PROVIDER_ERROR", status === 429 || (status !== undefined && status >= 500), status);
     }
     const toolCalls = message.content.filter((block) => block.type === "tool_use").map((block, index) => ({ id: block.id ?? `call_${String(index)}`, name: map.decode(block.name ?? ""), input: block.input ?? {} }));
     const text = message.content.filter((block) => block.type === "text").map((block) => block.text ?? "").join("");

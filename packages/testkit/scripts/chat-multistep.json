@@ -1,0 +1,111 @@
+{
+  "name": "chat-multistep",
+  "turns": [
+    {
+      "text": "Step 1: checking the clock.",
+      "delayMs": 500,
+      "toolCalls": [
+        {
+          "name": "clock.now",
+          "input": {
+            "timezone": "UTC"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Step 2: you last said \"{{lastUser}}\".",
+      "delayMs": 500,
+      "toolCalls": [
+        {
+          "name": "calculator.evaluate",
+          "input": {
+            "expression": "1+1"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Step 3: one more look at the clock.",
+      "delayMs": 500,
+      "toolCalls": [
+        {
+          "name": "clock.now",
+          "input": {
+            "timezone": "UTC"
+          }
+        }
+      ]
+    },
+    {
+      "text": "All done. The last thing you said was \"{{lastUser}}\".",
+      "delayMs": 900,
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    },
+    {
+      "text": "Next reply: you said \"{{lastUser}}\" ({{userCount}} messages).",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-multistep"
+      ]
+    }
+  ]
+}

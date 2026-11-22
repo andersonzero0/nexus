@@ -11,17 +11,25 @@ import {
   getCapability,
 } from "@nexus/contracts";
 import { uuidv7 } from "@nexus/domain";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { NexusError, notFound } from "../../common/errors.js";
 import { isUniqueViolation } from "../../common/pg-errors.js";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
 import { agents, agentToolAssignments, executions, permissionGrants, providerCredentials, resources, tools } from "../../infra/db/schema/index.js";
 import { AuditService } from "../audit/audit.service.js";
 import { CancelService } from "../executions/cancel.service.js";
+import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import { AgentStatusService } from "./agent-status.service.js";
 import { ToolResolutionService } from "./tool-resolution.service.js";
 
 type Row = typeof agents.$inferSelect;
+
+/**
+ * Spec 003: what other modules do inside the soft-delete transaction of an agent (the conversations module discards the agent's
+ * pending messages and closes its conversations). A registry instead of an import: agents never import conversations
+ * (dependency-cruiser `agents-executions-no-conversations`).
+ */
+export type AgentDeletedHandler = (ctx: TxContext, agentId: string, options: { readonly deleteHistory: boolean }) => Promise<void>;
 
 const ACTIVE_STATES = ["queued", "initializing", "running", "waiting_for_approval", "paused"] as const;
 
@@ -36,7 +44,15 @@ export class AgentsService {
     @Inject(AgentStatusService) private readonly status: AgentStatusService,
     @Inject(ToolResolutionService) private readonly toolResolution: ToolResolutionService,
     @Inject(CancelService) private readonly cancel: CancelService,
+    @Inject(EventWriterService) private readonly events: EventWriterService,
   ) {}
+
+  private readonly deletedHandlers: AgentDeletedHandler[] = [];
+
+  /** Runs `handler` in the transaction that soft-deletes an agent, after the agent row itself is updated. */
+  onAgentDeleted(handler: AgentDeletedHandler): void {
+    this.deletedHandlers.push(handler);
+  }
 
   private async toolKeysOf(agentId: string, db: DbOrTx = this.db): Promise<string[]> {
     const rows = await db
@@ -221,10 +237,38 @@ export class AgentsService {
     return agent;
   }
 
+  /** Agents whose deletion is in progress: their conversations must not start new turns from waiting messages (those are discarded). */
+  private readonly deleting = new Set<string>();
+  isDeleting(agentId: string): boolean {
+    return this.deleting.has(agentId);
+  }
+
   async delete(ownerId: string, id: string, deleteHistory: boolean): Promise<void> {
-    await this.db.transaction(async (tx) => {
+    this.deleting.add(id);
+    try {
+      await this.doDelete(ownerId, id, deleteHistory);
+    } finally {
+      this.deleting.delete(id);
+    }
+  }
+
+  private async doDelete(ownerId: string, id: string, deleteHistory: boolean): Promise<void> {
+    // Spec 003: deleting an agent stops its conversation turns (a conversation is not "work in progress" the owner must cancel by hand);
+    // tasks keep today's rule: cancel them first.
+    const turns = await this.db
+      .select({ id: executions.id })
+      .from(executions)
+      .where(and(eq(executions.agentId, id), eq(executions.ownerId, ownerId), isNotNull(executions.conversationId), inArray(executions.state, [...ACTIVE_STATES])));
+    for (const t of turns) await this.cancel.cancel(ownerId, t.id);
+
+    await this.events.run(async (ctx) => {
+      const tx = ctx.tx;
       const current = await this.liveRow(ownerId, id, tx);
-      const active = await tx.select({ id: executions.id }).from(executions).where(and(eq(executions.agentId, id), inArray(executions.state, [...ACTIVE_STATES])));
+      const active = await tx
+        .select({ id: executions.id })
+        .from(executions)
+        // a turn whose stop is still in flight does not block the deletion, unless its rows are about to be deleted too
+        .where(and(eq(executions.agentId, id), inArray(executions.state, [...ACTIVE_STATES]), deleteHistory ? undefined : isNull(executions.conversationId)));
       if (active.length > 0) {
         throw new NexusError("AGENT_HAS_ACTIVE_EXECUTIONS", "The agent has executions that are not finished", { context: { executionIds: active.map((e) => e.id) } });
       }
@@ -233,6 +277,7 @@ export class AgentsService {
       await tx.update(agents).set({ deletedAt: new Date(), enabled: false, status: "disabled", statusReasons: [], updatedAt: new Date() }).where(eq(agents.id, id));
       await tx.delete(permissionGrants).where(and(eq(permissionGrants.agentId, id), isNull(permissionGrants.revokedAt)));
       await this.audit.record({ actorKind: "user", actorId: ownerId, action: "agent.deleted", targetKind: "agent", targetId: id, outcome: "success", details: { name: current.name, deleteHistory } }, tx);
+      for (const handler of this.deletedHandlers) await handler(ctx, id, { deleteHistory });
     });
   }
 

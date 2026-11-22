@@ -35,6 +35,7 @@ import { ConnectCombobox, type ConnectSource } from "./panels/connect-combobox";
 import { ConnectPanel, type ConnectDraft } from "./panels/connect-panel";
 import { ConnectionPanel } from "./panels/connection-panel";
 import { PendingConnectPanel } from "./panels/pending-connect-panel";
+import { ConversationView } from "../conversations/conversation-view";
 import { AgentCard } from "./side/agent-card";
 import { MachinePanel } from "./side/machine-panel";
 import { OverviewPanel } from "../dashboard/overview-panel";
@@ -87,7 +88,7 @@ export function WorkspacePage() {
   const templates = useEnvironmentTemplates();
   const arrangement = useArrangement();
   const navigate = useNavigate();
-  const { open } = useSearch({ from: "/" });
+  const { open, conversation: conversationParam } = useSearch({ from: "/" });
   const [menu, setMenu] = useState<CreateSpot | null>(null);
   const [quick, setQuick] = useState<QuickDraft | null>(null);
   const [deleting, setDeleting] = useState<Block | null>(null);
@@ -296,6 +297,14 @@ export function WorkspacePage() {
       );
     }
     const block = data.blocks.find((b) => b.key === fromTarget(target));
+    // Spec 003 (FR-021): the conversations of a deleted agent stay readable, so a link to one still opens it, read-only
+    if (!block && target.kind === "agent" && conversationParam && data.allFetched) {
+      return (
+        <SidePanel label="Conversation with a deleted agent" testId="deleted-agent-conversation" width={width} onWidth={resize} onClose={closePanel}>
+          <ConversationView conversationId={conversationParam} onClose={closePanel} />
+        </SidePanel>
+      );
+    }
     if (!block) {
       return (
         <SidePanel label="Not available" testId="side-missing" width={width} onWidth={resize} onClose={closePanel}>
@@ -316,7 +325,7 @@ export function WorkspacePage() {
     if (block.kind === "agent") {
       return (
         <SidePanel label={`Agent: ${block.name}`} testId="agent-card" dataId={block.id} width={width} onWidth={resize} onClose={closePanel}>
-          <AgentCard block={block} summary={data.agents.find((a) => a.id === block.id)} />
+          <AgentCard block={block} summary={data.agents.find((a) => a.id === block.id)} onWiden={() => { resize(Math.max(width, 720)); }} />
         </SidePanel>
       );
     }

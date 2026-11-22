@@ -57,7 +57,7 @@ export class RealtimeService implements OnApplicationBootstrap, OnApplicationShu
   }
 
   /** Non-execution topics deliver `snapshot` on subscribe. */
-  registerSnapshotProvider(topic: Exclude<Topic, `execution:${string}`>, provider: SnapshotProvider): void {
+  registerSnapshotProvider(topic: Exclude<Topic, `execution:${string}` | `conversation:${string}`>, provider: SnapshotProvider): void {
     this.snapshots.set(topic, provider);
   }
 

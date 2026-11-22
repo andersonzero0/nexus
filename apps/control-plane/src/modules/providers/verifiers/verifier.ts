@@ -2,6 +2,8 @@ export interface DiscoveredModel {
   readonly modelId: string;
   readonly displayName: string;
   readonly contextWindow?: number | null;
+  /** Spec 003 (R10): where `contextWindow` came from; ignored when the window is unknown. */
+  readonly contextWindowSource?: "provider" | "runtime_probe" | "assumed_default" | null;
   readonly maxOutputTokens?: number | null;
 }
 
@@ -40,3 +42,14 @@ export const describeNetworkError = (e: unknown): string => {
   const msg = e instanceof Error ? (e.cause instanceof Error ? `${e.message}: ${e.cause.message}` : e.message) : String(e);
   return `endpoint unreachable (${msg})`;
 };
+
+export async function postJson(url: string, headers: Record<string, string>, payload: unknown): Promise<{ status: number; body: unknown }> {
+  const res = await fetch(url, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(VERIFY_TIMEOUT_MS), redirect: "error" });
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  return { status: res.status, body };
+}

@@ -1,0 +1,98 @@
+{
+  "name": "chat-basic",
+  "turns": [
+    {
+      "text": "Hello! I am a scripted agent. Messages so far: {{userCount}}.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    },
+    {
+      "text": "Reply {{userCount}}: you said \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "script:chat-basic"
+      ]
+    }
+  ]
+}

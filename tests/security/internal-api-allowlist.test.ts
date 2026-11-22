@@ -108,3 +108,47 @@ describe("execution token (bound to one execution + runner, revoked at terminal 
     expect((await h.internal("POST", `/executions/${id}/tool-calls`, { idempotencyKey: `${id}:x`, stepId: id, toolCallId: "x", toolKey: "clock.now", input: {} }, bundle.executionToken)).status).toBe(401);
   });
 });
+
+describe("the conversation inbox route (spec 003) is the only addition and adds no authority", () => {
+  const BASELINE = [
+    "POST /executions/:id/claim", "POST /executions/:id/heartbeat", "POST /executions/:id/steps", "POST /executions/:id/steps/:stepId/retry",
+    "POST /executions/:id/steps/:stepId/complete", "POST /executions/:id/transcript", "POST /executions/:id/events", "POST /executions/:id/tool-calls",
+    "GET /executions/:id/tool-calls/:idempotencyKey", "POST /executions/:id/finish",
+  ];
+  it("`/executions/:id/inbox` is the only new internal route", () => {
+    const added = h.app.get(InternalApiServer).routeIds().filter((r) => !BASELINE.includes(r));
+    expect(added).toEqual(["POST /executions/:id/inbox"]);
+    expect(INTERNAL_ROUTE_ALLOWLIST).toContain("POST /executions/:id/inbox");
+  });
+
+  it("is bound to the execution token and the runner, and changes no grant, policy, agent, credential, environment or resource", async () => {
+    const c = h.client();
+    await c.post("/auth/login", { passphrase: "correct horse battery staple" });
+    const p = await scriptedProvider(c, "sec-provider-inbox");
+    const agent = await createAgent(c, p, { toolKeys: ["clock.now"] });
+    const other = await createAgent(c, p, { toolKeys: ["clock.now"] });
+    const made = await c.post<{ conversation: { id: string }; turn: { id: string } }>(`/agents/${agent.id}/conversations`, { text: "script:chat-multistep go", clientMessageId: crypto.randomUUID() });
+    const otherTurn = await c.post<{ turn: { id: string } }>(`/agents/${other.id}/conversations`, { text: "script:chat-multistep go", clientMessageId: crypto.randomUUID() });
+    const turnId = made.body.turn.id;
+    const mine = await claimAndStartStep(h, turnId, "runner-inbox");
+    const theirs = await claimAndStartStep(h, otherTurn.body.turn.id, "runner-other");
+    await c.post(`/conversations/${made.body.conversation.id}/messages`, { text: "while you work", clientMessageId: crypto.randomUUID() });
+    const body = { expectedVersion: 1, stepIndex: 1, runnerId: "runner-inbox" };
+    const call = (id: string, token?: string, b: unknown = body) => h.internal<Record<string, unknown>>("POST", `/executions/${id}/inbox`, b, token);
+
+    expect((await call(turnId)).status).toBe(401); // no token
+    expect((await call(turnId, h.runtimeToken)).status).toBe(401); // the service token is not an execution token
+    expect((await call(turnId, theirs.bundle.executionToken)).status).toBe(401); // another execution's token
+    expect((await call(turnId, mine.bundle.executionToken, { ...body, runnerId: "someone-else" })).status).toBe(409); // not this runner's lease
+
+    const tables = ["permission_grants", "approval_policies", "agents", "provider_credentials", "environments", "resources", "tools", "agent_tool_assignments", "user_settings"];
+    const snapshot = async (): Promise<string> => JSON.stringify(await Promise.all(tables.map(async (t) => (await h.sql.query(`SELECT md5(string_agg(x::text, '|' ORDER BY x::text)) AS m FROM nexus.${t} x`)).rows[0])));
+    const before = await snapshot();
+    const res = await call(turnId, mine.bundle.executionToken);
+    expect(res.status).toBe(200);
+    // the answer carries only what the owner typed, as transcript entries: no configuration, grant or secret
+    expect(Object.keys(res.body).sort()).toEqual(["delivered", "entries", "version"]);
+    expect(JSON.stringify(res.body)).not.toMatch(/apiKey|instructions|grant|capabilit/i);
+    expect(await snapshot()).toBe(before);
+  });
+});

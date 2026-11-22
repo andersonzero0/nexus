@@ -1,6 +1,6 @@
 import { Button } from "@heroui/react";
 import type { ExecutionState } from "@nexus/contracts";
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { BackToWorkspace } from "../../shared/ui/back-to-workspace";
 import { ErrorState, LoadingState, PageLayout } from "../../shared/ui/states";
 import { useCancelExecution, useExecution, useExecutionEvents } from "./api";
@@ -44,6 +44,12 @@ export function ExecutionPage() {
             <span role="status" aria-live="polite" data-testid="activity">{ACTIVITY_LABEL[d.activity]}</span>
             <span className="text-sm text-[var(--nx-ink-2)]">{String(d.stepCount)} steps · {fmtDuration(d.durationMs)} · started {d.startedAt ? new Date(d.startedAt).toLocaleTimeString() : "—"}</span>
           </div>
+          {d.conversation ? (
+            <p className="text-sm" data-testid="part-of-conversation">
+              Part of conversation <Link to="/" search={{ open: `agent:${d.agent.id}`, conversation: d.conversation.id }} className="underline">{d.conversation.title}</Link>
+              <span className="text-[var(--nx-ink-2)]"> · reply {String(d.conversation.turnNumber)}</span>
+            </p>
+          ) : null}
           {active ? <ExecutionControls detail={d} /> : null}
           {cancel.isError ? <ErrorState error={cancel.error} title="Could not cancel" /> : null}
           {d.result ? <section aria-label="Result" className="rounded-[var(--nx-radius-md)] border border-[var(--nx-status-success)] p-4"><h2 className="font-semibold">Result</h2><p className="whitespace-pre-wrap" data-testid="result">{d.result}</p></section> : null}

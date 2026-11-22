@@ -28,6 +28,12 @@ export function useApprovals(q: ApprovalListQuery = {}) {
   });
 }
 
+/** One request by id (the inline approval card of a conversation); refreshed with the rest of the approval views. */
+export function useApproval(id: string) {
+  const api = useApi();
+  return useQuery({ queryKey: [...approvalKeys.all, "detail", id] as const, queryFn: () => api.get(`/approvals/${id}`, { schema: ApprovalRequestSchema }) });
+}
+
 /**
  * Keeps every approval view fresh from the `approvals` topic (pushed, so a new request appears within the 2 s target).
  * Subscribe ONCE (the app layout does): the socket keeps one handler per topic.

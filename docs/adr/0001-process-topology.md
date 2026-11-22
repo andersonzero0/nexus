@@ -79,16 +79,19 @@ if it breaks.
 
 ### Residual risks (accepted, documented)
 
-1. **Combining capabilities can widen what a terminal reaches (closed for git and package managers).** An agent that may
-   *write* a shared folder and may run `git` in it could plant a `.gitattributes` filter or a `filter.*`/`diff.*`/`merge.*`
-   driver in `.git/config` that `git status` then runs; environment settings cannot disable such named drivers. **Enforced
-   rule:** programs that read project configuration from the directory they run in (`git`, `npm`, `pnpm`, `yarn`, `pip`,
-   `cargo`, `go`, `gradle`, `mvn`, `dotnet`) are refused when the calling agent holds a *current* write or delete grant on a
-   host folder that contains, or lies inside, the working directory (checked on every call, lexically and after resolving
-   links; denial code `HOST_COMMAND_NOT_ALLOWED`, audited, before any approval). Revoking the write grant lifts it on the next
-   call. Remaining gap: the same effect through **two different agents** (one writes, another runs `git`) is not blocked, and
-   neither are interpreters that run a script the agent itself can edit; the default approval before every terminal command is
-   the control there.
+1. **Combining capabilities can widen what a terminal reaches (closed, deny by default).** An agent that may *write* a shared
+   folder and may run a program there that executes project-defined code (a `git` filter or `.git/config` driver, an npm
+   script, a Python script it can edit, ...) can run code as your user. Environment settings cannot disable such named
+   drivers, and a list of "dangerous" programs can never be complete. **Enforced rule:** a host terminal command is refused
+   unless it is on the short list of print-only programs (`ls`, `cat`, `echo`, `pwd`, `head`, `tail`, `wc`, `sleep`, ...) when
+   **any agent of the owner** holds a *current* write or delete grant on a host folder that contains, or lies inside, the
+   working directory **or any argument resolved against it** (`git -C dir`, `--prefix`, `--manifest-path`, ...). Links are
+   resolved, the program is also identified by its real name (a renamed or symlinked `git` is still `git`), the check runs on
+   every call before any approval, and the denial (`HOST_COMMAND_NOT_ALLOWED`) is audited. Revoking the write grants lifts
+   it on the next call. Consequence for users: a folder that some agent can write is a folder where terminal commands other
+   than the print-only ones do not run; use a read-only folder for those. Remaining gaps: a `.git` *file* that the user
+   created pointing to a git directory elsewhere that an agent can write is not followed; and write access that does not go
+   through NEXUS (another program on your machine) is out of scope.
 2. Realtime topics other than `execution:<id>` are not owner-scoped: acceptable while there is exactly one local user.
 3. Environment containers keep `CAP_SETUID/SETGID/DAC_OVERRIDE/...` inside their own network namespace (needed by the desktop
    stack); isolation relies on the container boundary, the per-environment network and `no-new-privileges`, not on a

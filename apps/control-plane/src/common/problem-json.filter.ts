@@ -20,7 +20,10 @@ export class ProblemJsonFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     const { problem, headers } = this.toProblem(exception);
-    if (problem.status >= 500) this.logger.error(this.redaction.redact(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception)));
+    if (problem.status >= 500) {
+      const cause = exception instanceof Error && exception.cause instanceof Error ? `\nCaused by: ${exception.cause.message}` : "";
+      this.logger.error(this.redaction.redact(`${exception instanceof Error ? (exception.stack ?? exception.message) : String(exception)}${cause}`));
+    }
     if (res.headersSent) return;
     for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
     res.status(problem.status).type(PROBLEM_CONTENT_TYPE).send(JSON.stringify(this.redaction.redactJson(problem)));

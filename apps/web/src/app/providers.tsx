@@ -62,6 +62,11 @@ export function Providers({ children }: { children: ReactNode }) {
         if (!res.ok) return [];
         return (await res.json()) as Array<Record<string, unknown> & { seq: number }>;
       },
+      fetchConversationEventsAfter: async (conversationId, afterSeq) => {
+        const res = await fetch(`/api/conversations/${conversationId}/events?afterSeq=${String(afterSeq)}`, { credentials: "same-origin" });
+        if (!res.ok) return [];
+        return (await res.json()) as Array<Record<string, unknown> & { seq: number }>;
+      },
       onUnauthenticated: () => {
         void queryClient.invalidateQueries({ queryKey: AUTH_STATE_KEY });
       },

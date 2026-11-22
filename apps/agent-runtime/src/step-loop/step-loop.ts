@@ -1,4 +1,5 @@
 import { idempotencyKeyOf, type ClaimBundle, type ToolResultContent, type TranscriptEntry } from "@nexus/contracts";
+import { promptGuard } from "@nexus/domain/conversations/context";
 import type { ExecutionGateway, GatewayError } from "../gateway-client/client.js";
 import { EngineAbortedError, EngineError, type EngineResult, type ReasoningEngine } from "../engine/port.js";
 import { redactCapture } from "./capture.js";
@@ -32,6 +33,8 @@ const toolContent = (response: Awaited<ReturnType<ExecutionGateway["callTool"]>>
 export class StepLoop {
   private transcript: TranscriptEntry[];
   private version: number;
+  /** Spec 003 (R9): tokens-per-char observed on the previous step of this run; calibrates the next window guard. */
+  private observedTokensPerChar: number | undefined;
   private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(private readonly options: StepLoopOptions) {
@@ -54,13 +57,23 @@ export class StepLoop {
           await this.fail("LIMIT_REACHED", "The execution limit was reached"); return;
         }
 
+        // Spec 003 (runtime-gateway §5): owner messages that arrived while this reply worked are taken at the step boundary, after the
+        // previous step's tool results are in the transcript, so the order is assistant(tool_calls) → tool(results) → user(injected).
+        if (bundle.execution.conversation?.kind === "reply" && (heartbeat.inbox?.pending ?? 0) > 0 && (await this.takeInbox(index))) return;
+
+        // Spec 003 (R9): never send a request that would not fit a window the platform only probed or assumed (Ollama truncates silently).
+        const promptChars = bundle.execution.conversation ? this.promptChars() : undefined;
+        if (promptChars !== undefined && (await this.windowBlocked(promptChars))) return;
+
         const stepId = await gateway.startStep(index, bundle.model.modelId);
         const result = await this.requestWithRetries(stepId);
         if (!result) return; // requestWithRetries finished terminally
+        if (promptChars !== undefined && promptChars > 0 && result.usage.inputTokens > 0) this.observedTokensPerChar = result.usage.inputTokens / promptChars;
         await gateway.completeStep(stepId, {
           stopReason: result.stopReason,
           modelIdUsed: result.modelIdUsed,
           usage: result.usage,
+          ...(promptChars !== undefined ? { promptChars } : {}),
           ...(result.refusal ? { refusal: result.refusal } : {}),
           ...(bundle.model.captureEnabled ? { capture: redactCapture(result, bundle.model.apiKey) } : {}),
         });
@@ -111,6 +124,46 @@ export class StepLoop {
       ...toolContent(response),
     })) }]);
     return false;
+  }
+
+  /** Size of what the next request carries: system + tool manifest + transcript. */
+  private promptChars(): number {
+    const { bundle } = this.options;
+    return bundle.agent.instructions.length + JSON.stringify(bundle.tools).length + JSON.stringify(this.transcript).length;
+  }
+
+  /** Returns true (after finishing the turn failed) when the guard blocks the request. */
+  private async windowBlocked(promptChars: number): Promise<boolean> {
+    const { model } = this.options.bundle;
+    const guard = promptGuard({
+      promptChars,
+      tokensPerChar: this.observedTokensPerChar ?? model.tokensPerChar ?? null,
+      windowTokens: model.contextWindow ?? null,
+      windowSource: model.contextWindowSource ?? null,
+    });
+    if (!guard.blocked) return false;
+    await this.options.gateway.finish({
+      outcome: "failed",
+      error: { code: "CONTEXT_WINDOW_EXCEEDED", message: "The conversation no longer fits the model's context window", details: { estimateTokens: guard.estimateTokens } },
+    });
+    return true;
+  }
+
+  /** Returns true when the loop must stop (the turn was stopped, or the transcript diverged). */
+  private async takeInbox(stepIndex: number): Promise<boolean> {
+    try {
+      const delivered = await this.options.gateway.deliverInbox({ expectedVersion: this.version, stepIndex });
+      this.version = delivered.version;
+      this.transcript.push(...delivered.entries);
+      return false;
+    } catch (error: unknown) {
+      const e = error as Partial<GatewayError>;
+      // two writers on one transcript cannot happen under the runner lease: fail loudly instead of guessing
+      if (e.code === "VERSION_CONFLICT") { await this.fail("RUNTIME_ERROR", "The transcript changed underneath the runtime"); return true; }
+      // the turn is being stopped between the heartbeat and now: end as cancelled, like any cancel
+      if (e.code === "INVALID_TRANSITION") { await this.cancel(); return true; }
+      throw error;
+    }
   }
 
   private async resolveUnansweredToolCalls(): Promise<boolean> {

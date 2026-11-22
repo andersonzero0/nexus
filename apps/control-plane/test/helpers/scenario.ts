@@ -49,3 +49,14 @@ export async function claimAndStartStep(h: Harness, executionId: string, runnerI
   if (step.status !== 200) throw new Error(`step failed: ${String(step.status)} ${JSON.stringify(step.body)}`);
   return { bundle: claim.body, stepId: step.body.stepId };
 }
+
+/**
+ * A queued conversation turn turned into a `handoff` turn (spec 003, R17) without going through the handoff service, for tests of the
+ * rules that hold for every handoff turn: no tool manifest, every gateway call denied. Returns the execution id.
+ */
+export async function seedHandoffTurn(h: Harness, c: TestApiClient, agentId: string): Promise<string> {
+  const r = await c.post<{ turn: { id: string } }>(`/agents/${agentId}/conversations`, { text: "script:chat-basic seed", clientMessageId: crypto.randomUUID() });
+  if (r.status !== 201) throw new Error(`conversation failed: ${String(r.status)} ${r.text}`);
+  await h.sql.query("UPDATE nexus.executions SET turn_kind = 'handoff' WHERE id = $1", [r.body.turn.id]);
+  return r.body.turn.id;
+}

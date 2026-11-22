@@ -28,6 +28,13 @@ import {
   ProviderPatchSchema,
 } from "./rest/providers.js";
 import { ExecutionEventSchema } from "./ws/events.js";
+import { ConversationEventSchema } from "./ws/conversation-events.js";
+import {
+  ConversationDetailSchema, ConversationListSchema, ConversationPatchSchema, ConversationSummarySchema, CreateConversationBodySchema, CreateConversationResponseSchema,
+  HandoffConfirmBodySchema, HandoffConfirmResponseSchema, HandoffCreateBodySchema, HandoffSchema, ResumeConversationResponseSchema, SendMessageBodySchema,
+  SendMessageResponseSchema, StopConversationResponseSchema, TurnsPageSchema,
+} from "./rest/conversations.js";
+import { HistoryPageSchema } from "./rest/history.js";
 
 export interface RestOperation {
   readonly method: "get" | "post" | "patch" | "delete";
@@ -41,8 +48,28 @@ export interface RestOperation {
 
 const noContent = (status = 204): { readonly status: number; readonly schema: z.ZodType } => ({ status, schema: z.never() });
 
+/** Spec 003 (agent conversations, contracts/rest-api.md). */
+const CONVERSATION_OPERATIONS: readonly RestOperation[] = [
+  { method: "get", path: "/agents/{agentId}/conversations", tag: "conversations", summary: "List an agent's conversations, newest activity first (archived=false|true)", response: { status: 200, schema: ConversationListSchema } },
+  { method: "post", path: "/agents/{agentId}/conversations", tag: "conversations", summary: "Start a conversation with its first message (same refusals as a send)", body: CreateConversationBodySchema, response: { status: 201, schema: CreateConversationResponseSchema } },
+  { method: "get", path: "/conversations/{id}", tag: "conversations", summary: "Conversation detail: status, meter, pending messages, canSend", response: { status: 200, schema: ConversationDetailSchema } },
+  { method: "patch", path: "/conversations/{id}", tag: "conversations", summary: "Rename and/or archive a conversation", body: ConversationPatchSchema, response: { status: 200, schema: ConversationSummarySchema } },
+  { method: "delete", path: "/conversations/{id}", tag: "conversations", summary: "Delete a conversation and its turns (409 while a turn is active or a handoff generates)", response: noContent() },
+  { method: "post", path: "/conversations/{id}/messages", tag: "conversations", summary: "Send a message (pending while a turn works; idempotent by clientMessageId)", body: SendMessageBodySchema, response: { status: 202, schema: SendMessageResponseSchema } },
+  { method: "post", path: "/conversations/{id}/stop", tag: "conversations", summary: "Stop: discard pending messages and cancel the active turn (idempotent)", response: { status: 200, schema: StopConversationResponseSchema } },
+  { method: "post", path: "/conversations/{id}/resume", tag: "conversations", summary: "Start a turn with the pending messages after a blocked hand-over", response: { status: 202, schema: ResumeConversationResponseSchema } },
+  { method: "get", path: "/conversations/{id}/turns", tag: "conversations", summary: "Turns, newest first (before=<turnNumber>&limit=10)", response: { status: 200, schema: TurnsPageSchema } },
+  { method: "get", path: "/conversations/{id}/events", tag: "conversations", summary: "Conversation events after a sequence number (backfill)", response: { status: 200, schema: z.array(ConversationEventSchema) } },
+  { method: "post", path: "/conversations/{id}/handoffs", tag: "conversations", summary: "Start a handoff note (agent writes it, or manual)", body: HandoffCreateBodySchema, response: { status: 202, schema: HandoffSchema } },
+  { method: "get", path: "/conversations/{id}/handoffs/{handoffId}", tag: "conversations", summary: "Get a handoff", response: { status: 200, schema: HandoffSchema } },
+  { method: "post", path: "/conversations/{id}/handoffs/{handoffId}/confirm", tag: "conversations", summary: "Confirm the (edited) note: starts a linked new conversation seeded with it", body: HandoffConfirmBodySchema, response: { status: 201, schema: HandoffConfirmResponseSchema } },
+  { method: "post", path: "/conversations/{id}/handoffs/{handoffId}/cancel", tag: "conversations", summary: "Cancel a handoff (cancels its turn while generating)", response: { status: 200, schema: HandoffSchema } },
+  { method: "get", path: "/history", tag: "history", summary: "Tasks and tool-using conversations, newest first", response: { status: 200, schema: HistoryPageSchema } },
+];
+
 /** The US1 REST surface (contracts/rest-api.md). Later stories append their operations here. */
 export const REST_OPERATIONS: readonly RestOperation[] = [
+  ...CONVERSATION_OPERATIONS,
   { method: "get", path: "/providers", tag: "providers", summary: "List provider credentials", response: { status: 200, schema: z.array(ProviderCredentialSchema) } },
   { method: "post", path: "/providers", tag: "providers", summary: "Add a provider credential (write-only secret)", body: ProviderCreateSchema, response: { status: 201, schema: ProviderCredentialSchema } },
   { method: "patch", path: "/providers/{id}", tag: "providers", summary: "Update a provider credential", body: ProviderPatchSchema, response: { status: 200, schema: ProviderCredentialSchema } },

@@ -22,15 +22,27 @@ export class ScriptedEngine implements ReasoningEngine {
   readonly kind = "scripted";
   private readonly provider: ScriptedProvider;
 
-  constructor(script: Script | ScriptedProvider) {
+  /**
+   * `context` comes from the claim bundle for conversation turns (spec 003): `window` makes the engine emulate a provider that
+   * rejects too-long prompts; `kind: "handoff"` returns the script's handoff text. Tasks pass nothing.
+   */
+  constructor(
+    script: Script | ScriptedProvider,
+    private readonly context: { readonly window?: number | null; readonly kind?: "reply" | "handoff" } = {},
+  ) {
     this.provider = script instanceof ScriptedProvider ? script : new ScriptedProvider(script);
   }
 
   async step(req: EngineRequest): Promise<EngineResult> {
     if (req.signal.aborted) throw new EngineAbortedError();
-    const turn = this.provider.nextTurn();
+    const turn = this.provider.nextTurn({
+      transcript: req.messages,
+      system: req.system,
+      ...(this.context.window !== undefined ? { window: this.context.window } : {}),
+      ...(this.context.kind ? { kind: this.context.kind } : {}),
+    });
     if (turn.delayMs) await wait(turn.delayMs, req.signal);
-    if (turn.error) throw new EngineError(turn.error.message, turn.error.code, true, turn.error.status);
+    if (turn.error) throw new EngineError(turn.error.message, turn.error.code, turn.error.retryable, turn.error.status);
     return {
       text: turn.text ?? "",
       toolCalls: turn.toolCalls.map((call) => ({ id: call.id ?? crypto.randomUUID(), name: call.name, input: call.input })),

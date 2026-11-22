@@ -13,16 +13,20 @@ export const WS_CLOSE = {
   SERVER_RESTARTING: 1012,
 } as const;
 
-const STATIC_TOPICS = ["executions", "approvals", "environments", "resources", "dashboard"] as const;
+const STATIC_TOPICS = ["executions", "approvals", "environments", "resources", "dashboard", "conversations"] as const;
 
 export const TopicSchema = z.union([
   z.enum(STATIC_TOPICS),
   z.templateLiteral(["execution:", z.uuid()]),
+  z.templateLiteral(["conversation:", z.uuid()]),
 ]);
 export type Topic = z.infer<typeof TopicSchema>;
 
 export const isExecutionTopic = (t: string): t is `execution:${string}` => t.startsWith("execution:");
 export const executionIdOf = (t: `execution:${string}`): string => t.slice("execution:".length);
+
+export const isConversationTopic = (t: string): t is `conversation:${string}` => t.startsWith("conversation:");
+export const conversationIdOf = (t: `conversation:${string}`): string => t.slice("conversation:".length);
 
 export const ClientFrameSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("subscribe"), id: z.string().min(1).max(128), topic: TopicSchema, afterSeq: z.number().int().nonnegative().optional() }),

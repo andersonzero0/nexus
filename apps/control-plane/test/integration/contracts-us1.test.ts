@@ -88,6 +88,8 @@ describe("WebSocket event catalog", () => {
         "tool.failed", "tool.outcome_unknown", "approval.requested", "approval.decided", "resource.acquired", "resource.released", "resource.in_use",
         "resource.unavailable", "resource.control_taken", "resource.control_returned", "visual.captured", "input.activity", "grant.revoked", "limit.reached",
         "execution.result", "execution.error", "warning",
+        // spec 003: an owner message entered a conversation turn (additive; contracts/websocket-protocol.md)
+        "conversation.message_delivered",
       ].sort(),
     );
   });

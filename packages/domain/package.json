@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./conversations/context": {
+      "types": "./dist/conversations/context.d.ts",
+      "default": "./dist/conversations/context.js"
     }
   },
   "scripts": {

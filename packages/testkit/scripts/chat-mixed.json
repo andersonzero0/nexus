@@ -1,0 +1,163 @@
+{
+  "name": "chat-mixed",
+  "turns": [
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Let me use a tool.",
+      "toolCalls": [
+        {
+          "name": "clock.now",
+          "input": {
+            "timezone": "UTC"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Used the tool for \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "clock.now"
+      ]
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Let me use a tool.",
+      "toolCalls": [
+        {
+          "name": "calculator.evaluate",
+          "input": {
+            "expression": "2+2"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Used the tool for \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn",
+      "requireInTranscript": [
+        "calculator.evaluate"
+      ]
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "Plain reply to \"{{lastUser}}\".",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    }
+  ]
+}

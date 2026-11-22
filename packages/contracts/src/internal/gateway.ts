@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ToolResultContentSchema } from "./claim.js";
+import { ToolResultContentSchema, TranscriptEntrySchema } from "./claim.js";
 
 /** Postgres `text` and `jsonb` cannot hold U+0000: such a request is malformed, never a denial to record. */
 const noNul = (s: string): boolean => !s.includes("\u0000");
@@ -31,12 +31,31 @@ export const ToolCallResponseSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("held"),
     invocationId: z.uuid(),
-    reason: z.enum(["user_control", "resource_unavailable"]),
+    reason: z.enum(["user_control", "resource_unavailable", "resource_in_use"]),
     retryAfterMs: z.number().int().nonnegative(),
   }),
   z.object({ status: z.literal("cancelled"), invocationId: z.uuid() }),
 ]);
 export type ToolCallResponse = z.infer<typeof ToolCallResponseSchema>;
+
+/** Denial code of any tool call made by a handoff turn (spec 003, R17). */
+export const HANDOFF_NO_TOOLS = "HANDOFF_NO_TOOLS";
+
+/** `POST /internal/v1/executions/:id/inbox` (spec 003, runtime-gateway §4). */
+export const InboxRequestSchema = z.object({
+  expectedVersion: z.number().int().nonnegative(),
+  stepIndex: z.number().int().nonnegative(),
+  /** The caller's runner id: a request from a runner that does not hold the execution is refused (additive, optional). */
+  runnerId: z.string().min(1).max(200).optional(),
+});
+export type InboxRequest = z.infer<typeof InboxRequestSchema>;
+export const InboxResponseSchema = z.object({
+  version: z.number().int().nonnegative(),
+  /** One `user` entry per message, oldest first. */
+  entries: z.array(TranscriptEntrySchema),
+  delivered: z.number().int().nonnegative(),
+});
+export type InboxResponse = z.infer<typeof InboxResponseSchema>;
 
 export const idempotencyKeyOf = (executionId: string, toolCallId: string): string => `${executionId}:${toolCallId}`;
 
@@ -52,5 +71,7 @@ export const INTERNAL_ROUTE_ALLOWLIST = [
   "POST /executions/:id/tool-calls",
   "GET /executions/:id/tool-calls/:idempotencyKey",
   "POST /executions/:id/finish",
+  // Spec 003: delivers pending owner messages of the caller's own reply turn; reads or changes no authority.
+  "POST /executions/:id/inbox",
 ] as const;
 export type InternalRoute = (typeof INTERNAL_ROUTE_ALLOWLIST)[number];

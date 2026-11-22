@@ -13,7 +13,7 @@ test.use({ actionTimeout: 30_000 });
 const VIEWS: ReadonlyArray<{ path: string; label: string; api: string | undefined }> = [
   { path: "/", label: "Canvas", api: undefined },
   { path: "/agents", label: "Agents", api: "/api/agents" },
-  { path: "/executions", label: "Executions", api: "/api/executions" },
+  { path: "/executions", label: "Executions", api: "/api/history" }, // spec 003: tasks and conversations share one history list
   { path: "/environments", label: "Environments", api: "/api/environments" },
   { path: "/resources", label: "Resources", api: "/api/resources" },
   { path: "/approvals", label: "Approvals", api: "/api/approvals" },

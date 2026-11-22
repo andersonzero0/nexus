@@ -60,6 +60,8 @@ export const ExecutionDetailSchema = ExecutionSummarySchema.extend({
   /** FR-017: pause needs a durable-suspension mechanism; otherwise the control is unavailable, with this explanation. */
   pauseSupported: z.boolean(),
   pauseUnsupportedReason: z.string().nullable(),
+  /** Spec 003: set when this execution is a conversation turn (additive). */
+  conversation: z.object({ id: z.uuid(), title: z.string(), turnNumber: z.number().int().positive(), kind: z.enum(["reply", "handoff"]) }).nullable().optional(),
 });
 export type ExecutionDetail = z.infer<typeof ExecutionDetailSchema>;
 
@@ -68,6 +70,8 @@ export const ExecutionListQuerySchema = PaginationQuerySchema.extend({
   state: ExecutionStateSchema.optional(),
   from: IsoDateTimeSchema.optional(),
   to: IsoDateTimeSchema.optional(),
+  /** Spec 003: `task` (default) excludes conversation turns, `all` includes them. */
+  kind: z.enum(["task", "all"]).default("task"),
 });
 export type ExecutionListQuery = z.infer<typeof ExecutionListQuerySchema>;
 

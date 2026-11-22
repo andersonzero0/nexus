@@ -58,9 +58,22 @@ An agent can never change permissions, policies or configuration: no tool exists
 - **Secrets**: encrypted at rest with a master key in `$NEXUS_DATA/secrets`; registered with a redactor for as long as they
   are in memory; scanned for in tests across the database, blobs, logs, REST, WebSocket and OTLP exports (`pnpm test:secrets`).
 
+## Conversations (spec 003)
+
+An agent has many **conversations**; each is a chain of **turns** and each turn is an `executions` row created through the same
+`SubmissionCore` as a task, so limits, approvals, the tool gateway, audit and redaction apply unchanged (ADR-0009).
+
+- `modules/conversations` (REST: `/agents/:id/conversations`, `/conversations/:id/{messages,stop,resume,turns,events,handoffs}`) orchestrates the
+  executions module; it imports no adapters or permissions, and `executions`/`agents` never import it (they expose hook registries).
+- Messages sent while a reply works wait as `pending` and are taken by the runtime at the next step boundary (`/inbox`); what is left when
+  the turn ends starts the next turn in the same transaction (the terminal hook, also used by crash recovery).
+- The model context of a turn is the seed note + the sealed transcripts of the earlier reply turns; the meter is the provider's own token count
+  against the model's window (probed for Ollama). A long conversation continues in a new one from an owner-reviewed **handoff note**.
+- History (`GET /history`) shows a conversation as ONE entry however many turns it has; the Executions page and task list are unchanged.
+
 ## Data and realtime
 
 - Postgres is the source of truth: the append-only event store (`execution_events`) is the authoritative history.
 - Large payloads (captures, tool outputs) go to a file blob store under `$NEXUS_DATA/blobs`, with deletion times.
 - Redis carries job queues and realtime fan-out. The UI subscribes over one WebSocket to topics
-  (`executions`, `execution:<id>`, `environments`, `resources`, `approvals`, `dashboard`) and resumes by sequence number.
+  (`executions`, `execution:<id>`, `conversations`, `conversation:<id>`, `environments`, `resources`, `approvals`, `dashboard`) and resumes by sequence number.

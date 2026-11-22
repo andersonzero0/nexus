@@ -57,6 +57,28 @@ export class EngineError extends Error {
   }
 }
 
+/** Stable code of a provider rejection because the prompt does not fit the model's context window (spec 003, R16). */
+export const CONTEXT_WINDOW_EXCEEDED = "CONTEXT_WINDOW_EXCEEDED";
+
+const CONTEXT_TOO_LONG = /context[ _-]?(length|window)|too long|exceeds? the (available )?context|maximum context|prompt is too long|input is too long|too many tokens/i;
+
+/** Whether a provider error message says the prompt is too long (Ollama, OpenAI-compatible servers, Anthropic). */
+export const isContextWindowError = (status: number | undefined, message: string): boolean =>
+  (status === undefined || status === 400 || status === 413 || status === 422) && CONTEXT_TOO_LONG.test(message);
+
+/** The provider's own error text, bounded; the control plane redacts it before it is stored. */
+export function providerErrorMessage(raw: string, fallback: string): string {
+  try {
+    const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown };
+    const e = parsed.error;
+    const text = typeof e === "string" ? e : typeof e === "object" && e !== null && "message" in e && typeof e.message === "string" ? e.message : typeof parsed.message === "string" ? parsed.message : "";
+    if (text) return text.slice(0, 500);
+  } catch {
+    // not JSON
+  }
+  return raw.trim() ? raw.trim().slice(0, 500) : fallback;
+}
+
 export class EngineAbortedError extends Error {
   constructor() {
     super("model request aborted");

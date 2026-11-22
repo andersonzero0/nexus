@@ -27,3 +27,6 @@ export * from "./internal/claim.js";
 export * from "./internal/gateway.js";
 export * from "./internal/host-bridge.js";
 export * from "./openapi.js";
+export * from "./rest/conversations.js";
+export * from "./rest/history.js";
+export * from "./ws/conversation-events.js";

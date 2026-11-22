@@ -2,7 +2,7 @@ import { createRootRoute, createRoute, createRouter } from "@tanstack/react-rout
 import { AppLayout } from "./layout";
 import { ApprovalsPage } from "../features/approvals/approvals-page";
 import { WorkspacePage } from "../features/workspace/workspace-page";
-import { parseOpen } from "../features/workspace/side/open-param";
+import { parseConversationParam, parseOpen } from "../features/workspace/side/open-param";
 import { AgentsPage } from "../features/agents/agents-page";
 import { ExecutionPage } from "../features/executions/execution-page";
 import { HistoryPage } from "../features/history/history-page";
@@ -21,9 +21,11 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   component: WorkspacePage,
-  validateSearch: (search: Record<string, unknown>): { open?: string } => {
+  validateSearch: (search: Record<string, unknown>): { open?: string; conversation?: string } => {
     const open = parseOpen(search["open"]);
-    return open ? { open } : {};
+    if (!open) return {};
+    const conversation = parseConversationParam(search["conversation"], open);
+    return conversation ? { open, conversation } : { open };
   },
 });
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
