@@ -127,7 +127,7 @@ export const PROJECT_CONFIG_PROGRAMS: ReadonlySet<string> = new Set(["git", "npm
  * assumed able to run project-defined code (a script, a config, a plugin the agent could have written), because a list of
  * "dangerous" programs can never be complete.
  */
-export const OPERANDS_ONLY_SAFE_PROGRAMS: ReadonlySet<string> = new Set(["ls", "cat", "echo", "pwd", "head", "tail", "wc", "date", "whoami", "id", "uname", "hostname", "sleep", "stat", "du", "df", "file", "basename", "dirname", "realpath", "uniq", "true", "false", "printf"]);
+export const OPERANDS_ONLY_SAFE_PROGRAMS: ReadonlySet<string> = new Set(["ls", "cat", "echo", "pwd", "head", "tail", "wc", "date", "whoami", "id", "uname", "hostname", "sleep", "stat", "du", "df", "basename", "dirname", "realpath", "true", "false", "printf"]);
 
 /** The first writable root that contains `cwd` or lies inside it (git walks up for `.git` and applies attributes to files below), if any. */
 export function writableOverlap(cwd: string, writableRoots: readonly string[]): string | undefined {
