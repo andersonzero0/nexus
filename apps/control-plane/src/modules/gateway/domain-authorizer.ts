@@ -2,7 +2,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import { HostFolderConfigSchema, HostTerminalConfigSchema, type ResourceType } from "@nexus/contracts";
 import { OPERANDS_ONLY_SAFE_PROGRAMS, authorize, writableOverlap, type ApprovalPolicy, type AuthorizeGrant, type AuthorizeResource } from "@nexus/domain";
 import { realpath } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
 import { approvalPolicies, permissionGrants, resourceLeases, resources } from "../../infra/db/schema/index.js";
@@ -86,7 +87,16 @@ export class DomainAuthorizer implements Authorizer {
     }
     if (writable.length === 0) return undefined;
     const args = Array.isArray(input["args"]) ? input["args"].filter((a): a is string => typeof a === "string") : [];
-    const targets = [cwd, ...args.map((a) => resolve(cwd, a.includes("=") && a.startsWith("-") ? a.slice(a.indexOf("=") + 1) : a))];
+    // The per-user configuration these programs read (`~/.gitconfig`, `~/.config/…`, `~/.npmrc`, `~/.cargo`): when a writable folder holds it,
+    // the agent can plant what they will run no matter where they are started.
+    const home = process.env["HOME"] ?? homedir();
+    const settings = [join(home, ".gitconfig"), process.env["XDG_CONFIG_HOME"] ?? join(home, ".config"), join(home, ".npmrc"), join(home, ".cargo"), process.env["GIT_CONFIG_GLOBAL"]].filter((p): p is string => p !== undefined && p !== "");
+    for (const file of settings) {
+      // both directions (a writable folder holding the file, or lying inside a settings directory) and where a link really leads
+      const root = writableOverlap(file, writable) ?? writableOverlap(await realpath(file).catch(() => file), writable);
+      if (root !== undefined) return `${[...names][0] ?? command} reads its settings from ${file}, and an agent can write to ${root}, so code could be planted for it to run. Give agents read-only access to that folder, or do not enable ${[...names][0] ?? command}.`;
+    }
+    const targets = [cwd, ...args.flatMap((a) => argumentTargets(cwd, a))];
     for (const t of targets) {
       // the lexical path and where it really leads (a link inside a read-only folder can point into a writable one)
       const hit = writableOverlap(t, writable) ?? writableOverlap(await realpath(t).catch(() => t), writable);
@@ -130,4 +140,17 @@ export class DomainAuthorizer implements Authorizer {
     const rows = await db.select().from(approvalPolicies).where(eq(approvalPolicies.ownerId, ownerId));
     return rows.map((p) => ({ id: p.id, resourceType: p.resourceType as ResourceType | null, resourceId: p.resourceId, toolId: p.toolId, capabilityKey: p.capabilityKey, requiresApproval: p.requiresApproval, expiryS: p.expiryS }));
   }
+}
+
+/**
+ * Every path an argument could name. A plain argument is one path; `--option=value` names `value`; and a short option may have its value
+ * attached (`-Cdir`, `-C/abs`), so every tail of a `-x…` argument is a candidate too. Taking more candidates only makes the check stricter.
+ */
+function argumentTargets(cwd: string, arg: string): string[] {
+  if (!arg.startsWith("-")) return [resolve(cwd, arg)];
+  const out = [resolve(cwd, arg)];
+  const eq = arg.indexOf("=");
+  if (eq >= 0) out.push(resolve(cwd, arg.slice(eq + 1)));
+  if (!arg.startsWith("--")) for (let i = 2; i < arg.length; i++) out.push(resolve(cwd, arg.slice(i)));
+  return out;
 }

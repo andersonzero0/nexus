@@ -297,6 +297,28 @@ describe("programs that read project config (git) where the agent can write", ()
     expect(rel.status).toBe("denied");
   });
 
+  it("an option with its value attached names a path too (git -C<dir>, --work-tree=<dir>)", async () => {
+    const attached = await gitReadOnly.call("h1", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: [`-C${work}`, "status"], cwd: share });
+    expect(attached.status).toBe("denied");
+    const long = await gitReadOnly.call("h2", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: [`--work-tree=${work}`, "status"], cwd: share });
+    expect(long.status).toBe("denied");
+  });
+
+  it("settings in the user's home that an agent can write count as a writable location", async () => {
+    const home = process.env["HOME"];
+    process.env["HOME"] = join(work, "fakehome"); // a home INSIDE the writable folder: ~/.gitconfig is plantable
+    try {
+      const r = await gitReadOnly.call("h3", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: ["status"], cwd: share });
+      expect(r.status).toBe("denied");
+      expect(JSON.stringify(r)).toMatch(/reads its settings from/);
+    } finally {
+      if (home === undefined) delete process.env["HOME"];
+      else process.env["HOME"] = home;
+    }
+    const again = await gitReadOnly.call("h4", "host_terminal.exec", { resourceId: gitTermId, command: "/usr/bin/git", args: ["status"], cwd: share });
+    expect(again.status).toBe("pending_approval");
+  });
+
   it("a program that merely prints its operands is not affected", async () => {
     const r = await shell.call("g8", "host_terminal.exec", { resourceId: termId, command: "/usr/bin/ls", args: ["docs"], cwd: share });
     expect(r.status).toBe("pending_approval");
