@@ -30,3 +30,7 @@ export * from "./openapi.js";
 export * from "./rest/conversations.js";
 export * from "./rest/history.js";
 export * from "./ws/conversation-events.js";
+export * from "./rest/prompt.js";
+export * from "./rest/quality.js";
+export * from "./internal/prompt-test.js";
+export * from "./catalog/resource-descriptions.js";

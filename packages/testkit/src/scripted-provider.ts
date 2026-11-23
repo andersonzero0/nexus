@@ -26,6 +26,14 @@ export const ScriptTurnSchema = z.object({
   delayMs: z.number().int().nonnegative().optional(),
   /** Spec 003: strings that must appear in the sent transcript text, else the step fails with `SCRIPT_CONTEXT_MISSING` (proves context delivery). */
   requireInTranscript: z.array(z.string().min(1)).optional(),
+  /** Spec 004: each string must appear in the received system text; a miss fails the step with `SCRIPT_CONTEXT_MISSING`. */
+  requireInSystem: z.array(z.string().min(1)).optional(),
+  /** Spec 004: no string may appear in the received system text. */
+  forbidInSystem: z.array(z.string().min(1)).optional(),
+  /** Spec 004: each key must be in the received tool list. */
+  requireTools: z.array(z.string().min(1)).optional(),
+  /** Spec 004: no key may be in the received tool list. */
+  forbidTools: z.array(z.string().min(1)).optional(),
 });
 
 export const ScriptSchema = z.object({
@@ -49,6 +57,8 @@ export interface ResolvedTurn extends Omit<ScriptTurn, "usage" | "error"> {
 export interface TurnInput {
   readonly transcript: readonly TranscriptEntry[];
   readonly system?: string;
+  /** Spec 004: keys of the tools offered with this step, in order (the CURRENT list, including tools found earlier in the run). */
+  readonly tools?: readonly string[];
   /** When present, emulates a provider that rejects prompts that do not fit this window. */
   readonly window?: number | null;
   readonly kind?: "reply" | "handoff";
@@ -89,9 +99,45 @@ const userTexts = (transcript: readonly TranscriptEntry[]): string[] =>
   transcript.filter((e) => e.role === "user").flatMap((e) => e.content.flatMap((b) => (b.type === "text" ? [b.text] : [])));
 
 const clip = (s: string): string => s.slice(0, 200);
-const substitute = (text: string, transcript: readonly TranscriptEntry[]): string => {
+
+/** True when the last entry of the transcript is the platform's reminder note (`Platform note: …`, spec 004 FR-048). */
+const endsWithPlatformNote = (transcript: readonly TranscriptEntry[]): boolean => {
+  const last = transcript[transcript.length - 1];
+  return last?.role === "user" && last.content.some((b) => b.type === "text" && b.text.startsWith("Platform note:"));
+};
+
+/** `YYYY-MM-DD` of the `Today:` context line of the received system text; empty when absent (spec 004). */
+const todayOf = (system: string): string => /(?:^|\n)Today: [A-Za-z]+, (\d{4}-\d{2}-\d{2}) /.exec(system)?.[1] ?? "";
+
+/** The last `ref "o…"` found in a tool result text of the sent transcript; empty when none (spec 004). */
+const lastOutputRef = (transcript: readonly TranscriptEntry[]): string => {
+  let found = "";
+  for (const e of transcript) {
+    for (const b of e.content) {
+      if (b.type !== "tool_result") continue;
+      for (const c of b.content) {
+        if (c.type !== "text") continue;
+        for (const m of c.text.matchAll(/ref "(o[0-9A-Za-z]+)"/g)) found = m[1] ?? found;
+      }
+    }
+  }
+  return found;
+};
+
+const substitute = (text: string, transcript: readonly TranscriptEntry[], system = ""): string => {
   const users = userTexts(transcript);
-  return text.replaceAll("{{lastUser}}", clip(users[users.length - 1] ?? "")).replaceAll("{{userCount}}", String(users.length));
+  return text
+    .replaceAll("{{lastUser}}", clip(users[users.length - 1] ?? ""))
+    .replaceAll("{{userCount}}", String(users.length))
+    .replaceAll("{{today}}", todayOf(system))
+    .replaceAll("{{lastOutputRef}}", lastOutputRef(transcript));
+};
+
+const substituteDeep = (v: unknown, transcript: readonly TranscriptEntry[], system: string): unknown => {
+  if (typeof v === "string") return substitute(v, transcript, system);
+  if (Array.isArray(v)) return v.map((x) => substituteDeep(x, transcript, system));
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, substituteDeep(x, transcript, system)]));
+  return v;
 };
 
 export class ScriptExhaustedError extends Error {
@@ -135,12 +181,22 @@ export class ScriptedProvider {
       }
     }
     const turn = this.script.turns[this.index];
+    if (!turn && input && endsWithPlatformNote(input.transcript)) {
+      // spec 004: a run that ends right after a failed or denied action earns one platform note and so one more model step. Scripts written
+      // before reminders end with their last turn; the note is answered with this fixed closing reply instead of failing the run.
+      const text = "Understood: that action did not succeed, so the work is not done.";
+      return { text, toolCalls: [], stopReason: "end_turn", usage: { inputTokens: Math.ceil(transcriptChars(input.transcript, input.system ?? "") / 4), outputTokens: Math.ceil(text.length / 4) } };
+    }
     if (!turn) throw new ScriptExhaustedError(this.script.name);
     this.index++;
-    const calls = turn.toolCalls.map((c, i) => ({ ...c, id: c.id ?? `call_${String(this.index)}_${String(i)}` }));
+    const calls = turn.toolCalls.map((c, i) => ({
+      ...c,
+      id: c.id ?? `call_${String(this.index)}_${String(i)}`,
+      ...(input ? { input: substituteDeep(c.input, input.transcript, input.system ?? "") as Record<string, unknown> } : {}),
+    }));
     const stopReason = turn.stopReason ?? (calls.length > 0 ? "tool_use" : "end_turn");
-    const { usage: scriptedUsage, error: scriptedError, requireInTranscript: required, ...rest } = turn;
-    const text = turn.text !== undefined && input ? substitute(turn.text, input.transcript) : turn.text;
+    const { usage: scriptedUsage, error: scriptedError, requireInTranscript: required, requireInSystem, forbidInSystem, requireTools, forbidTools, ...rest } = turn;
+    const text = turn.text !== undefined && input ? substitute(turn.text, input.transcript, input.system ?? "") : turn.text;
     const usage = scriptedUsage === "transcript"
       ? { inputTokens: Math.ceil(transcriptChars(input?.transcript ?? [], input?.system ?? "") / 4), outputTokens: Math.ceil((text ?? "").length / 4) }
       : scriptedUsage;
@@ -151,6 +207,17 @@ export class ScriptedProvider {
       if (missing.length > 0) {
         return { ...base, error: { code: "SCRIPT_CONTEXT_MISSING", message: `The sent transcript does not contain: ${missing.join(", ")}`, retryable: false } };
       }
+    }
+    if (input) {
+      const system = input.system ?? "";
+      const tools = input.tools ?? [];
+      const miss =
+        requireInSystem?.find((n) => !system.includes(n)) !== undefined ? `The sent system text does not contain: ${requireInSystem.find((n) => !system.includes(n)) ?? ""}`
+        : forbidInSystem?.find((n) => system.includes(n)) !== undefined ? `The sent system text contains: ${forbidInSystem.find((n) => system.includes(n)) ?? ""}`
+        : requireTools?.find((k) => !tools.includes(k)) !== undefined ? `The sent tool list does not contain: ${requireTools.find((k) => !tools.includes(k)) ?? ""}`
+        : forbidTools?.find((k) => tools.includes(k)) !== undefined ? `The sent tool list contains: ${forbidTools.find((k) => tools.includes(k)) ?? ""}`
+        : undefined;
+      if (miss !== undefined) return { ...base, error: { code: "SCRIPT_CONTEXT_MISSING", message: miss, retryable: false } };
     }
     return scriptedError ? { ...base, error: { ...scriptedError, retryable: scriptedError.retryable ?? true } } : base;
   }

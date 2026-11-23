@@ -16,6 +16,8 @@ import {
   ToolInvocationSchema,
   ToolOutputSchema,
 } from "./rest/executions.js";
+import { RunPromptRecordSchema } from "./rest/prompt.js";
+import { LabelCreateSchema, LabelViewSchema, QualityViewSchema } from "./rest/quality.js";
 import { AuditRecordSchema } from "./rest/audit.js";
 import { DashboardSchema } from "./rest/dashboard.js";
 import { HostFolderCreateSchema, HostOverviewSchema, HostResourceSchema, HostRevokeResultSchema, HostTerminalCreateSchema } from "./rest/host.js";
@@ -92,6 +94,11 @@ export const REST_OPERATIONS: readonly RestOperation[] = [
   { method: "post", path: "/agents/{id}/executions", tag: "executions", summary: "Submit a task", body: ExecutionSubmitSchema, response: { status: 202, schema: ExecutionSubmittedSchema } },
   { method: "get", path: "/executions", tag: "executions", summary: "List executions", response: { status: 200, schema: pageOf(ExecutionSummarySchema) } },
   { method: "get", path: "/executions/{id}", tag: "executions", summary: "Execution detail", response: { status: 200, schema: ExecutionDetailSchema } },
+  { method: "get", path: "/executions/{id}/prompt", tag: "prompt", summary: "The prompt a run or conversation turn received (404 for runs that started before spec 004)", response: { status: 200, schema: RunPromptRecordSchema } },
+  { method: "get", path: "/executions/{id}/labels", tag: "quality", summary: "The owner's labels on a run or turn", response: { status: 200, schema: z.array(LabelViewSchema) } },
+  { method: "post", path: "/executions/{id}/labels", tag: "quality", summary: "Label an ended run or turn (idempotent per label)", body: LabelCreateSchema, response: { status: 201, schema: LabelViewSchema } },
+  { method: "delete", path: "/executions/{id}/labels/{label}", tag: "quality", summary: "Remove a label", response: { status: 204, schema: z.void() } },
+  { method: "get", path: "/agents/{id}/quality", tag: "quality", summary: "Quality signals and labels of an agent per base version and model (from, to = YYYY-MM-DD)", response: { status: 200, schema: QualityViewSchema } },
   { method: "get", path: "/executions/{id}/events", tag: "executions", summary: "Events after a sequence number (backfill)", response: { status: 200, schema: z.array(ExecutionEventSchema) } },
   { method: "get", path: "/executions/{id}/steps", tag: "executions", summary: "Steps", response: { status: 200, schema: z.array(ExecutionStepSchema) } },
   { method: "get", path: "/executions/{id}/tool-invocations", tag: "executions", summary: "Tool invocations", response: { status: 200, schema: z.array(ToolInvocationSchema) } },

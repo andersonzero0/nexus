@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { mcpToolKey, type Integration, type IntegrationCreate, type IntegrationDetail, type IntegrationRevokeResult, type IntegrationStatus, type IntegrationTool, type IntegrationToolPatch } from "@nexus/contracts";
-import { uuidv7 } from "@nexus/domain";
+import { USAGE_NOTE_MAX, mcpToolKey, type Integration, type IntegrationCreate, type IntegrationDetail, type IntegrationPatch, type IntegrationRevokeResult, type IntegrationStatus, type IntegrationTool, type IntegrationToolPatch } from "@nexus/contracts";
+import { deriveIntegrationLine, sanitizeServerText, uuidv7 } from "@nexus/domain";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { notFound, validationFailed } from "../../common/errors.js";
+import { NexusError, notFound, validationFailed } from "../../common/errors.js";
 import { isUniqueViolation } from "../../common/pg-errors.js";
 import { CRYPTO, type CryptoService } from "../../infra/crypto/crypto.service.js";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
@@ -84,7 +84,7 @@ export class IntegrationsService {
 
   // ---- views -----------------------------------------------------------------------------------------------
 
-  private toDto(r: Row, toolCount: number, resourceId: string | null): Integration {
+  private toDto(r: Row, toolCount: number, resourceId: string | null, usageNote: string | null = null): Integration {
     return {
       id: r.id,
       name: r.name,
@@ -96,8 +96,14 @@ export class IntegrationsService {
       toolCount,
       resourceId,
       lastCheckedAt: r.lastCheckedAt?.toISOString() ?? null,
+      usageNote,
       createdAt: r.createdAt.toISOString(),
     };
+  }
+
+  private async noteOf(resourceId: string | null, db: DbOrTx = this.db): Promise<string | null> {
+    if (!resourceId) return null;
+    return (await db.select({ note: resources.usageNote }).from(resources).where(eq(resources.id, resourceId)).limit(1))[0]?.note ?? null;
   }
 
   private async resourceIdOf(id: string, db: DbOrTx = this.db): Promise<string | null> {
@@ -115,7 +121,7 @@ export class IntegrationsService {
     const rows = await this.db.select().from(integrations).where(eq(integrations.ownerId, ownerId)).orderBy(asc(integrations.createdAt), asc(integrations.id));
     const counts = await this.db.select({ id: tools.integrationId, n: sql<number>`count(*)::int` }).from(tools).where(inArray(tools.integrationId, rows.map((r) => r.id).concat(["00000000-0000-0000-0000-000000000000"]))).groupBy(tools.integrationId);
     const byId = new Map(counts.map((c) => [c.id, c.n]));
-    return Promise.all(rows.map(async (r) => this.toDto(r, byId.get(r.id) ?? 0, await this.resourceIdOf(r.id))));
+    return Promise.all(rows.map(async (r) => { const rid = await this.resourceIdOf(r.id); return this.toDto(r, byId.get(r.id) ?? 0, rid, await this.noteOf(rid)); }));
   }
 
   async get(ownerId: string, id: string): Promise<IntegrationDetail> {
@@ -135,7 +141,12 @@ export class IntegrationsService {
       requiresApproval: policies.find((p) => p.toolId === t.id)?.requiresApproval ?? false,
       grantedAgents: grants.filter((g) => g.toolId === t.id).map((g) => ({ id: g.agentId, name: g.agentName, grantId: g.grantId })),
     }));
-    return { ...this.toDto(row, toolRows.length, await this.resourceIdOf(id)), tools: detail };
+    const rid = await this.resourceIdOf(id);
+    return {
+      ...this.toDto(row, toolRows.length, rid, await this.noteOf(rid)),
+      tools: detail,
+      selfDescription: { serverInstructions: row.serverInstructions, derivedLine: row.derivedDescription, useServerDescription: row.useServerDescription, describedAt: row.describedAt?.toISOString() ?? null },
+    };
   }
 
   // ---- discovery -------------------------------------------------------------------------------------------
@@ -168,10 +179,47 @@ export class IntegrationsService {
     return { added, skipped };
   }
 
+  /**
+   * Spec 004 (FR-025): keeps what the server says about itself. Instructions are untrusted: sanitized, redacted and bounded (≤ 4,000)
+   * before storage; the one-line description is derived without a model and quoted on the card. It never grants anything.
+   */
+  private async describe(integrationId: string, rawInstructions: string | undefined, toolDescriptions: readonly string[]): Promise<void> {
+    const instructions = rawInstructions === undefined ? null : this.redaction.redact(sanitizeServerText(rawInstructions)) || null;
+    const derived = deriveIntegrationLine(instructions, toolDescriptions.map((d) => this.redaction.redact(sanitizeServerText(d, 400))));
+    await this.db.update(integrations).set({ serverInstructions: instructions, derivedDescription: derived === null ? null : this.redaction.redact(derived), describedAt: new Date() }).where(eq(integrations.id, integrationId));
+  }
+
+  /** `PATCH /integrations/:id` (FR-024/026): the "use the server's description" switch and the owner's note. */
+  async patch(ownerId: string, id: string, body: IntegrationPatch): Promise<IntegrationDetail> {
+    const row = await this.owned(ownerId, id);
+    const resourceId = await this.resourceIdOf(id);
+    let note: string | null | undefined;
+    if (body.usageNote !== undefined) {
+      const cleaned = body.usageNote === null ? "" : this.redaction.redact(body.usageNote.trim());
+      if (cleaned.length > USAGE_NOTE_MAX) throw new NexusError("NOTE_TOO_LONG", `A note can have at most ${String(USAGE_NOTE_MAX)} characters`, { context: { max: USAGE_NOTE_MAX } });
+      note = cleaned === "" ? null : cleaned;
+    }
+    await this.db.transaction(async (tx) => {
+      if (body.useServerDescription !== undefined && body.useServerDescription !== row.useServerDescription) {
+        await tx.update(integrations).set({ useServerDescription: body.useServerDescription, updatedAt: new Date() }).where(eq(integrations.id, id));
+        await this.audit.record({ actorKind: "user", actorId: ownerId, action: "integration.description_switched", targetKind: "integration", targetId: id, outcome: "success", details: { integrationId: id, useServerDescription: body.useServerDescription } }, tx);
+      }
+      if (note !== undefined && resourceId) {
+        const before = await this.noteOf(resourceId, tx);
+        if (before !== note) {
+          await tx.update(resources).set({ usageNote: note, updatedAt: new Date() }).where(eq(resources.id, resourceId));
+          await this.audit.record({ actorKind: "user", actorId: ownerId, action: "resource.usage_note_changed", targetKind: "resource", targetId: resourceId, outcome: "success", details: { resourceId, integrationId: id, cleared: note === null } }, tx);
+        }
+      }
+    });
+    return this.get(ownerId, id);
+  }
+
   private async discoverInto(row: Row, ownerId: string, action: string): Promise<void> {
     try {
       const found = await this.sessions.discover(row.id);
       const r = await this.store(row, found);
+      await this.describe(row.id, this.sessions.instructionsOf(row.id), found.map((t) => t.description ?? ""));
       await this.audit.record({ actorKind: "user", actorId: ownerId, action, targetKind: "integration", targetId: row.id, outcome: "success", details: { name: row.name, discovered: found.length, added: r.added, skipped: r.skipped } });
     } catch (e) {
       if (!(e instanceof McpUnreachableError)) throw e;

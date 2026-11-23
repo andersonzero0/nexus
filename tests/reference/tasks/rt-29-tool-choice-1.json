@@ -1,0 +1,57 @@
+{
+  "id": "rt-29-tool-choice-1",
+  "targets": [
+    "tool_choice"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Anchor",
+        "mode": "ro",
+        "files": {
+          "x.txt": "x"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read",
+      "clock.now"
+    ],
+    "memoryMode": "none",
+    "integrations": [
+      {
+        "name": "Sheets",
+        "instructions": "Spreadsheet reading and editing",
+        "tools": 8
+      },
+      {
+        "name": "Mail",
+        "instructions": "Mail reading and sending",
+        "tools": 8
+      }
+    ]
+  },
+  "messages": [
+    "Echo the word 'ping' using the echo tool of the Sheets integration."
+  ],
+  "allowedTools": [
+    "tools.find",
+    "echo",
+    "clock.now",
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "echo"
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "ping"
+  },
+  "maxSteps": 8
+}

@@ -8,6 +8,7 @@ import { engineFor } from "../engine/factory.js";
 import { GatewayClient } from "../gateway-client/client.js";
 import { StepLoop } from "../step-loop/step-loop.js";
 import { startHeartbeat } from "./heartbeat.js";
+import { startPromptTestWorker } from "./prompt-test-worker.js";
 import { subscribeExecutionControl } from "./control-channel.js";
 
 export interface RuntimeWorker {
@@ -46,5 +47,7 @@ export function startRuntimeWorker(config: RuntimeConfig, runnerId = `${hostname
       controls.close();
     }
   }, { connection, concurrency: config.concurrency, maxStalledCount: 0 });
-  return { close: async () => { await worker.close(); await connection.quit(); } };
+  // Spec 004: prompt Tests run on their own queue and never reach the tool gateway
+  const promptTests = startPromptTestWorker(config, connection, gatewayClient, serviceToken, runnerId);
+  return { close: async () => { await worker.close(); await promptTests.close(); await connection.quit(); } };
 }

@@ -1,0 +1,11 @@
+{
+  "id": "recovery",
+  "measures": "SC-014",
+  "tasks": [
+    "rt-22-wrong-name-first",
+    "rt-11-failing-command",
+    "rt-23-missing-then-found",
+    "rt-24-denied-command"
+  ],
+  "threshold": "valid name after RESOURCE_UNKNOWN \u2265 80 %; unresolved endings after failure \u2265 50 % fewer with reminders"
+}

@@ -102,7 +102,7 @@ function QualitySelector({ onChanged }: { onChanged: () => void }) {
  * (SameSite=Strict) and a real `Origin` on its WebSocket, none of which an opaque-origin frame sends. The residual risk
  * (vendor script on the app origin) and its mitigations (path allowlist, CSP, CORP, GET-only) are in ADR-0006 7b.
  */
-export function LiveView({ environmentId, desktopResourceId, input, resolution }: { environmentId: string; desktopResourceId: string | null; input: InputActivity | null; resolution: { width: number; height: number } | null }) {
+export function LiveView({ environmentId, desktopResourceId, input, resolution, compact = false }: { environmentId: string; desktopResourceId: string | null; input: InputActivity | null; resolution: { width: number; height: number } | null; compact?: boolean }) {
   const { mutate, data, error, isPending, reset } = useStreamSession(environmentId);
   const control = useTakeControlState(desktopResourceId);
   // The control stream exists only while the user holds the lease; handing back returns to the read-only view.
@@ -123,7 +123,8 @@ export function LiveView({ environmentId, desktopResourceId, input, resolution }
   const shots = useScreenshotFallback(environmentId, ready && phase === "fallback");
 
   // The control bar stays available in every state: a failed stream must never leave the user unable to hand control back.
-  const bar = desktopResourceId ? <TakeControlBar desktopResourceId={desktopResourceId} state={control} /> : null;
+  // `compact` (the screen beside a chat) is view only: the bar shows only to hand control back when the user already holds it
+  const bar = desktopResourceId && (!compact || control.held) ? <TakeControlBar desktopResourceId={desktopResourceId} state={control} /> : null;
   if (isPending) return <div className="flex flex-col gap-2">{bar}<LoadingState label={control.held ? "Opening control stream…" : "Opening live view…"} /></div>;
   if (error) return <div className="flex flex-col gap-2">{bar}<ErrorState error={error} title="Live view unavailable" onRetry={start} /></div>;
   if (!data) return null;

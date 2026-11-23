@@ -113,6 +113,8 @@ export const ExecutionEventSchema = z.discriminatedUnion("type", [
   ev("execution.result", { result: z.string() }),
   ev("execution.error", { code: z.string(), message: z.string(), stepId: z.uuid().optional(), toolInvocationId: z.uuid().optional() }),
   ev("warning", { code: z.string(), message: z.string() }),
+  // Spec 004 (FR-048): a platform note appended once per run after a failed or denied last action. Written by the platform, never by the runtime.
+  ev("platform.reminder", { kind: z.enum(["failure", "denial"]), code: z.string(), text: z.string() }),
 ]);
 export type ExecutionEvent = z.infer<typeof ExecutionEventSchema>;
 export type ExecutionEventType = ExecutionEvent["type"];

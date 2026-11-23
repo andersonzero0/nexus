@@ -19,11 +19,13 @@ export interface ComposerProps {
   readonly restore?: { readonly id: number; readonly text: string } | null;
   /** What the owner can do about a refusal (e.g. "Continue in a new conversation"). */
   readonly refusalAction?: ((error: ApiError) => ReactNode) | undefined;
+  /** Two rows, and the help text on the same line as the buttons: for a chat that shares its panel with a screen. */
+  readonly compact?: boolean;
   readonly placeholder?: string;
 }
 
 /** Enter sends, Shift+Enter adds a line. Empty text is never sent; a refusal keeps the text and says why (FR-004, FR-010). */
-export function Composer({ canSend, blockedMessage, replying, onSend, onStop, stopping = false, restore, refusalAction, placeholder = "Write a message…" }: ComposerProps) {
+export function Composer({ canSend, blockedMessage, replying, onSend, onStop, stopping = false, restore, refusalAction, placeholder = "Write a message…", compact = false }: ComposerProps) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -60,6 +62,20 @@ export function Composer({ canSend, blockedMessage, replying, onSend, onStop, st
     void submit();
   };
 
+  const help = (
+    <p id={`${id}-help`} className="text-xs text-[var(--nx-ink-2)]">
+        {blockedMessage ? <span role="status" data-testid="composer-blocked">{blockedMessage}</span> : replying ? "The agent is working. What you send now is delivered at its next step." : "Enter sends, Shift+Enter adds a line."}
+        {" "}
+        <span className={tooLong ? "text-[var(--nx-status-danger-ink)]" : ""}>{text.length.toLocaleString()} / {MAX_MESSAGE_CHARS.toLocaleString()}</span>
+      </p>
+  );
+  const buttons = (
+    <div className="flex shrink-0 justify-end gap-2">
+        {replying && onStop ? <Button size="sm" variant="danger-soft" isDisabled={stopping} onPress={onStop}>Stop</Button> : null}
+        <Button type="submit" size="sm" isDisabled={disabled || trimmed.length === 0 || tooLong}>{replying ? "Send (waits for the agent)" : "Send"}</Button>
+      </div>
+  );
+
   return (
     <form
       className="flex flex-col gap-2"
@@ -74,7 +90,7 @@ export function Composer({ canSend, blockedMessage, replying, onSend, onStop, st
         id={id}
         ref={ref}
         value={text}
-        rows={3}
+        rows={compact ? 2 : 3}
         disabled={!canSend}
         placeholder={placeholder}
         aria-describedby={`${id}-help`}
@@ -84,11 +100,7 @@ export function Composer({ canSend, blockedMessage, replying, onSend, onStop, st
         onChange={(e) => { setText(e.target.value); }}
         onKeyDown={onKeyDown}
       />
-      <p id={`${id}-help`} className="text-xs text-[var(--nx-ink-2)]">
-        {blockedMessage ? <span role="status" data-testid="composer-blocked">{blockedMessage}</span> : replying ? "The agent is working. What you send now is delivered at its next step." : "Enter sends, Shift+Enter adds a line."}
-        {" "}
-        <span className={tooLong ? "text-[var(--nx-status-danger-ink)]" : ""}>{text.length.toLocaleString()} / {MAX_MESSAGE_CHARS.toLocaleString()}</span>
-      </p>
+      {compact ? <div className="flex items-center justify-between gap-2">{help}{buttons}</div> : help}
       {tooLong ? <p role="alert" className="text-sm text-[var(--nx-status-danger-ink)]">A message can have at most {MAX_MESSAGE_CHARS.toLocaleString()} characters; this one has {text.length.toLocaleString()}.</p> : null}
       {error !== null ? (
         <div role="alert" className="text-sm text-[var(--nx-status-danger-ink)]" data-testid="composer-error">
@@ -97,10 +109,7 @@ export function Composer({ canSend, blockedMessage, replying, onSend, onStop, st
           {error instanceof ApiError && refusalAction ? refusalAction(error) : null}
         </div>
       ) : null}
-      <div className="flex justify-end gap-2">
-        {replying && onStop ? <Button size="sm" variant="danger-soft" isDisabled={stopping} onPress={onStop}>Stop</Button> : null}
-        <Button type="submit" size="sm" isDisabled={disabled || trimmed.length === 0 || tooLong}>{replying ? "Send (waits for the agent)" : "Send"}</Button>
-      </div>
+      {compact ? null : buttons}
     </form>
   );
 }

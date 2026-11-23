@@ -60,6 +60,19 @@ Ollama (`num_ctx`, or a Modelfile) and re-verify the provider. Other OpenAI-comp
 Opt-in live check against a local Ollama with `qwen2.5:3b` at `127.0.0.1:11434`:
 `RUN_OLLAMA_TESTS=1 pnpm --filter @nexus/agent-runtime test:integration -- ollama-live`. It is skipped by default and never needed by CI.
 
+## Prompt, memory and quality (spec 004)
+
+- **Base prompt versions** are platform content in `packages/domain/src/prompt/base-versions.ts`, seeded into `base_prompt_versions` at boot.
+  To publish a new default, append a version to the registry (never edit an existing one: boot refuses a changed hash), ship the release, and
+  agents on Default follow it from their next run; Custom agents see a "newer default" notice. Tune through a new version and re-measure.
+- **Memory**: lesson review is a per-agent switch (Memory tab); a note that repeats a tool result verbatim waits for review. The
+  ceiling (default 200, 10–1,000) refuses further agent saves and is audited once per run (`memory.ceiling_reached`). Clear or bulk-delete in the Memory tab.
+- **`PROMPT_TOO_LARGE`** (409): the assembled prompt does not fit the model's window after every reduction. Shorten the instructions or custom base, lower the
+  memory ceiling, or use a model with a larger window; the error carries the estimate and the limit.
+- **Test MCP server**: `NEXUS_TEST_MCP_INSTRUCTIONS="Manages invoices." pnpm testkit:mcp` starts the testkit server with server instructions (used by the card checks).
+- **Reference measurement**: `pnpm eval:reference --selftest` (offline, in CI) and `pnpm eval:reference --model qwen2.5:3b --repeat 3` against the local stack and
+  Ollama (see `tests/reference/README.md`); reports go to `tests/reference/reports/<date>-<model>.md`.
+
 ## Crash recovery
 
 On start (and every few seconds) the control plane sweeps expired runner leases: such executions become `interrupted`, tool

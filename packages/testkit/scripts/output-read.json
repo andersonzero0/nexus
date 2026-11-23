@@ -1,0 +1,10 @@
+{
+  "name": "output-read",
+  "turns": [
+    { "text": "Let me read the long report.", "toolCalls": [{ "name": "mcp.INTEGRATION_ID.huge_output", "input": { "lines": 3000 } }] },
+    { "requireInTranscript": ["chars cut. Full output: ref"], "text": "The output was cut; reading lines 100 to 119.", "toolCalls": [{ "name": "output.read", "input": { "ref": "{{lastOutputRef}}", "startLine": 100, "lineCount": 20 } }] },
+    { "requireInTranscript": ["Lines 100–119 of"], "text": "Now looking for the errors.", "toolCalls": [{ "name": "output.read", "input": { "ref": "{{lastOutputRef}}", "find": "ERROR" } }] },
+    { "requireInTranscript": ["Lines containing \"ERROR\""], "text": "Trying a reference I was not given.", "toolCalls": [{ "name": "output.read", "input": { "ref": "oqqqqqq" } }] },
+    { "requireInTranscript": ["no output \"oqqqqqq\""], "text": "I read the relevant lines.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

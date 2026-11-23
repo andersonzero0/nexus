@@ -1,0 +1,8 @@
+{
+  "name": "tool-not-offered",
+  "turns": [
+    { "text": "Reading a file.", "toolCalls": [{ "name": "fs.read", "input": { "path": "/tmp/x" } }] },
+    { "text": "Trying a tool that does not exist.", "toolCalls": [{ "name": "files.read_everything", "input": {} }] },
+    { "text": "Done.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

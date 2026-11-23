@@ -1,0 +1,15 @@
+{
+  "name": "prompt-test-calls",
+  "turns": [
+    {
+      "text": "I would check the time, click the button and call a tool that does not exist.",
+      "toolCalls": [
+        { "name": "clock.now", "input": {} },
+        { "name": "desktop.mouse", "input": { "action": "click", "x": 10, "y": 20 } },
+        { "name": "no.such.tool", "input": { "password": "hunter2" } }
+      ],
+      "usage": "transcript"
+    },
+    { "text": "unused second turn", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

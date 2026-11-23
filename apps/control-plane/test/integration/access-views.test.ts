@@ -85,6 +85,14 @@ describe("GET /agents/:id/access — what one agent can reach (US3-AS6, FR-006, 
     expect(v.warnings.join("\n")).toContain("browser.navigate");
   });
 
+  it("warns when a grant exists but the agent has no tool that could use it (connected yet inert)", async () => {
+    const a = await createAgent(c, provider, { toolKeys: ["clock.now"] });
+    await grant(a.id, env.browser.id, ["browser.navigate", "browser.read"]);
+    const v = await access(a.id);
+    expect(v.resources.find((r) => r.resource.id === env.browser.id)?.toolsUsable).toEqual([]);
+    expect(v.warnings.some((w) => w.includes(env.browser.name) && w.includes("no browser tool"))).toBe(true);
+  });
+
   it("warns when a granted resource is unavailable and drops the grant once revoked", async () => {
     const extra = await seedRunningDesktopEnvironment(h.sql, { name: "views-flaky", resourceStatus: "unavailable" });
     const a = await createAgent(c, provider, { toolKeys: ["desktop.screenshot"] });

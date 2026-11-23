@@ -1,0 +1,57 @@
+{
+  "id": "rt-30-tool-choice-2",
+  "targets": [
+    "tool_choice"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Anchor",
+        "mode": "ro",
+        "files": {
+          "x.txt": "x"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read",
+      "clock.now"
+    ],
+    "memoryMode": "none",
+    "integrations": [
+      {
+        "name": "Sheets",
+        "instructions": "Spreadsheet reading and editing",
+        "tools": 8
+      },
+      {
+        "name": "Mail",
+        "instructions": "Mail reading and sending",
+        "tools": 8
+      }
+    ]
+  },
+  "messages": [
+    "Add 2 and 3 with the add tool and tell me the sum."
+  ],
+  "allowedTools": [
+    "tools.find",
+    "add",
+    "clock.now",
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "add"
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "5"
+  },
+  "maxSteps": 8
+}

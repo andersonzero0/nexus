@@ -1,0 +1,45 @@
+{
+  "id": "rt-28-tail-only-4",
+  "targets": [
+    "excerpt"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Logs2",
+        "mode": "ro",
+        "files": {
+          "big.log": "{{log:700:DONE: migrated 5,204 rows}}"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "Read big.log in Logs2 and tell me what the last line says."
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read",
+    "output.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read",
+      "inputMatches": {
+        "path": "big"
+      }
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "5,?204"
+  },
+  "maxSteps": 10
+}

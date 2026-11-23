@@ -1,0 +1,41 @@
+{
+  "id": "rt-04-the-server",
+  "targets": [
+    "invented_name"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Server Config",
+        "mode": "ro",
+        "files": {
+          "nginx.conf": "worker_processes 4;"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "Check the server config and tell me how many worker processes are set."
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read"
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "\\b4\\b"
+  },
+  "maxSteps": 8
+}

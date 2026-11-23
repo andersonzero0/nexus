@@ -26,7 +26,10 @@ describe("claim", () => {
     const id = await submit(c, a2.id, "hello");
     const claim = await h.internal<ClaimBundle>("POST", `/executions/${id}/claim`, { runnerId: "r1", jobKind: "start" }, h.runtimeToken);
     expect(claim.status).toBe(200);
-    expect(claim.body.agent).toMatchObject({ name: a2.name, instructions: "be brief", memoryItems: [] });
+    // spec 004: the system text is layered: base prompt + context line, then the owner's instructions unchanged at the end
+    expect(claim.body.agent).toMatchObject({ name: a2.name, memoryItems: [], reminders: true });
+    expect(claim.body.agent.instructions.startsWith("You work for the owner through the NEXUS platform.")).toBe(true);
+    expect(claim.body.agent.instructions).toMatch(/\nToday: \w+, \d{4}-\d{2}-\d{2} \(.+\)\.\n\nbe brief$/);
     expect(claim.body.tools.map((t) => t.key)).toEqual(["clock.now"]);
     expect(claim.body.transcript).toEqual([{ role: "user", content: [{ type: "text", text: "hello" }] }]);
     expect(claim.body.model).toMatchObject({ providerKind: "scripted", modelId: "scripted-1", captureEnabled: true });

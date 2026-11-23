@@ -24,6 +24,13 @@ describe("diffAgentSnapshots", () => {
   it("reports several aspects in a stable order", () => {
     expect(diffAgentSnapshots(base, { ...base, instructionsSha256: "z", grantsDigest: "g9", modelId: "m3" })).toEqual(["instructions", "model", "grants"]);
   });
+  it("detects a prompt-settings change through the digest, only when both snapshots have one (spec 004)", () => {
+    const a = { ...base, promptDigest: "p1" };
+    expect(diffAgentSnapshots(a, { ...a, promptDigest: "p2" })).toEqual(["prompt"]);
+    expect(diffAgentSnapshots(a, a)).toEqual([]);
+    expect(diffAgentSnapshots(base, { ...base, promptDigest: "p2" })).toEqual([]);
+    expect(diffAgentSnapshots(a, { ...base, grantsDigest: "g2", promptDigest: "p9" })).toEqual(["grants", "prompt"]);
+  });
   it("never exposes values: the result is only aspect names", () => {
     expect(JSON.stringify(diffAgentSnapshots(base, { ...base, instructionsSha256: "secret-ish" }))).not.toContain("secret-ish");
   });

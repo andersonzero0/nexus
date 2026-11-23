@@ -1,0 +1,8 @@
+{
+  "name": "recover-denied",
+  "turns": [
+    { "text": "I need to click the button, which needs approval.", "toolCalls": [{ "name": "desktop.mouse", "input": { "action": "click", "x": 10, "y": 10 } }] },
+    { "text": "It was denied, so I am done.", "toolCalls": [], "stopReason": "end_turn" },
+    { "requireInTranscript": ["Do not try it again"], "text": "Understood: I did not click and I will tell you.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

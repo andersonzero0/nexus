@@ -1,0 +1,8 @@
+{
+  "name": "tools-find",
+  "turns": [
+    { "text": "I need a spreadsheet tool; let me look for one.", "toolCalls": [{ "name": "tools.find", "input": { "query": "spreadsheet" } }] },
+    { "requireTools": ["mcp.INTEGRATION_ID.sheet_read"], "text": "Reading the sheet.", "toolCalls": [{ "name": "mcp.INTEGRATION_ID.sheet_read", "input": {} }] },
+    { "text": "Done.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

@@ -42,6 +42,14 @@ export const ERROR_CODES = [
   "PENDING_QUEUE_FULL",
   "CONTEXT_WINDOW_EXCEEDED",
   "PART_OF_CONVERSATION",
+  // Spec 004 (agent prompt, memory, lean context)
+  "CUSTOM_BASE_EMPTY",
+  "PROMPT_TOO_LARGE",
+  "MEMORY_CEILING_REACHED",
+  "MEMORY_DUPLICATE",
+  "NOTE_TOO_LONG",
+  "PROMPT_TEST_LIMIT",
+  "MEMORY_DISABLED",
 ] as const;
 
 export const ErrorCodeSchema = z.enum(ERROR_CODES);

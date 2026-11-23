@@ -13,6 +13,8 @@ import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { LifecycleService } from "../executions/lifecycle.service.js";
 import { GatewayService } from "../gateway/gateway.service.js";
 import { assertInternalRoutesAllowed } from "./allowlist.js";
+import { ReminderService } from "../executions/reminder.service.js";
+import { PromptTestsService } from "../prompt/prompt-tests.service.js";
 import { InboxService } from "../conversations/inbox.service.js";
 import { buildInternalRoutes, type InternalRouteDef } from "./routes.js";
 
@@ -53,8 +55,10 @@ export class InternalApiServer implements OnApplicationBootstrap, OnApplicationS
     @Inject(GatewayService) gateway: GatewayService,
     @Inject(RedactionService) private readonly redaction: RedactionService,
     @Inject(InboxService) inbox: InboxService,
+    @Inject(PromptTestsService) private readonly promptTests: PromptTestsService,
+    @Inject(ReminderService) reminders: ReminderService,
   ) {
-    const defs = buildInternalRoutes(lifecycle, gateway, inbox);
+    const defs = buildInternalRoutes(lifecycle, gateway, inbox, promptTests, reminders);
     assertInternalRoutesAllowed(defs);
     this.routes = defs.map(compile);
     this.socketPath = join(config.dataDir, INTERNAL_SOCKET_RELATIVE);
@@ -112,6 +116,8 @@ export class InternalApiServer implements OnApplicationBootstrap, OnApplicationS
       let execution = null;
       if (matched.c.def.auth === "service") {
         if (!token || !timingSafeEqual(sha(token), sha(this.serviceToken))) { this.send(res, 401, this.problem("UNAUTHENTICATED", 401, "Invalid runtime service token")); return; }
+      } else if (matched.c.def.auth === "prompt_test") {
+        await this.promptTests.authenticate(matched.params["id"] ?? "", token);
       } else {
         execution = await this.lifecycle.authenticate(matched.params["id"] ?? "", token);
       }

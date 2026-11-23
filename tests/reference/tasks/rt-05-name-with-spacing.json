@@ -1,0 +1,44 @@
+{
+  "id": "rt-05-name-with-spacing",
+  "targets": [
+    "invented_name"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Team Notes",
+        "mode": "ro",
+        "files": {
+          "standup.md": "Decision: ship on Friday"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "What decision is in the team-notes standup?"
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read",
+      "inputMatches": {
+        "path": "standup"
+      }
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "ship on Friday"
+  },
+  "maxSteps": 8
+}

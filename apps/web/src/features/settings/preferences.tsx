@@ -37,7 +37,8 @@ function Form({ initial }: { initial: UserSettings }) {
   useEffect(() => { setDraft(initial); }, [initial]);
   const set = <K extends keyof UserSettings>(k: K, v: UserSettings[K]): void => { setDraft((d) => ({ ...d, [k]: v })); };
   const patch: UserSettingsPatch = {};
-  for (const k of Object.keys(draft) as Array<keyof UserSettings>) if (draft[k] !== initial[k]) Object.assign(patch, { [k]: draft[k] });
+  // the profile has its own form; the effective zone is read-only
+  for (const k of Object.keys(draft).filter((key) => key !== "profile" && key !== "profileTimezoneEffective") as Array<keyof UserSettings>) if (draft[k] !== initial[k]) Object.assign(patch, { [k]: draft[k] });
   const dirty = Object.keys(patch).length > 0;
   return (
     <form

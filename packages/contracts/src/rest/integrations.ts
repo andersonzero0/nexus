@@ -51,6 +51,8 @@ export const IntegrationSchema = z.object({
   /** The `mcp_server` resource that mirrors this integration's status. */
   resourceId: z.uuid().nullable(),
   lastCheckedAt: IsoDateTimeSchema.nullable(),
+  /** Spec 004 (FR-024): the owner's note on the integration, stored on its `mcp_server` resource. */
+  usageNote: z.string().nullable().optional(),
   createdAt: IsoDateTimeSchema,
 });
 export type Integration = z.infer<typeof IntegrationSchema>;
@@ -72,8 +74,23 @@ export const IntegrationToolSchema = z.object({
 });
 export type IntegrationTool = z.infer<typeof IntegrationToolSchema>;
 
-export const IntegrationDetailSchema = IntegrationSchema.extend({ tools: z.array(IntegrationToolSchema) });
+/** Spec 004 (FR-025/026): what the server says about itself, sanitized; untrusted data that grants nothing. */
+export const SelfDescriptionSchema = z.object({
+  serverInstructions: z.string().nullable(),
+  derivedLine: z.string().nullable(),
+  useServerDescription: z.boolean(),
+  describedAt: IsoDateTimeSchema.nullable(),
+});
+export type SelfDescription = z.infer<typeof SelfDescriptionSchema>;
+
+export const IntegrationDetailSchema = IntegrationSchema.extend({
+  tools: z.array(IntegrationToolSchema),
+  selfDescription: SelfDescriptionSchema.optional(),
+});
 export type IntegrationDetail = z.infer<typeof IntegrationDetailSchema>;
+
+export const IntegrationPatchSchema = z.object({ useServerDescription: z.boolean().optional(), usageNote: z.string().max(2000).nullable().optional() }).strict();
+export type IntegrationPatch = z.infer<typeof IntegrationPatchSchema>;
 
 export const IntegrationToolPatchSchema = z.object({ enabled: z.boolean() }).strict();
 export type IntegrationToolPatch = z.infer<typeof IntegrationToolPatchSchema>;

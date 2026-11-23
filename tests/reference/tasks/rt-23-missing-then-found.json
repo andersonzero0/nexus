@@ -1,0 +1,44 @@
+{
+  "id": "rt-23-missing-then-found",
+  "targets": [
+    "recovery"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Inbox2",
+        "mode": "ro",
+        "files": {
+          "mail/2026/note.txt": "Meeting at 10"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "Read note.txt (it is somewhere under Inbox2) and tell me the time of the meeting."
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read",
+      "inputMatches": {
+        "path": "note"
+      }
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "10"
+  },
+  "maxSteps": 8
+}

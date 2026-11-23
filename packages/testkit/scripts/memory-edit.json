@@ -1,0 +1,50 @@
+{
+  "name": "memory-edit",
+  "turns": [
+    {
+      "text": "Updating the first note.",
+      "toolCalls": [
+        {
+          "name": "memory.update",
+          "input": {
+            "ref": "m1",
+            "content": "When X fails, do Z instead"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Removing the second note.",
+      "toolCalls": [
+        {
+          "name": "memory.remove",
+          "input": {
+            "ref": "m2"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Trying a note that does not exist.",
+      "toolCalls": [
+        {
+          "name": "memory.update",
+          "input": {
+            "ref": "m99",
+            "content": "nothing"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Done editing.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "text": "That note does not exist, so I stop here.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    }
+  ]
+}

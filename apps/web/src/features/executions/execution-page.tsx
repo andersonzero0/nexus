@@ -10,6 +10,11 @@ import { ExecutionControls } from "../monitor/controls";
 import { Monitor } from "../monitor/monitor";
 import { ACTIVITY_LABEL } from "./timeline";
 import { StatusMark } from "../../shared/ui/status-mark";
+import { RunPromptDisclosure } from "../prompt/run-prompt-panel";
+import { useAgent } from "../agents/api";
+import { LabelMenu } from "../quality/label-menu";
+import { TeachDialog } from "../teach/teach-dialog";
+import { useState } from "react";
 
 const ACTIVE: readonly ExecutionState[] = ["queued", "initializing", "running", "waiting_for_approval", "paused"];
 
@@ -21,6 +26,8 @@ export function ExecutionPage() {
   const detail = useExecution(executionId);
   const events = useExecutionEvents(executionId);
   const cancel = useCancelExecution(executionId);
+  const agentData = useAgent(detail.data?.agent.id ?? null);
+  const [teaching, setTeaching] = useState(false);
 
   if (detail.isPending) return <LoadingState label="Loading execution…" skeleton />;
   if (detail.isError) return <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
@@ -54,6 +61,12 @@ export function ExecutionPage() {
           {cancel.isError ? <ErrorState error={cancel.error} title="Could not cancel" /> : null}
           {d.result ? <section aria-label="Result" className="rounded-[var(--nx-radius-md)] border border-[var(--nx-status-success)] p-4"><h2 className="font-semibold">Result</h2><p className="whitespace-pre-wrap" data-testid="result">{d.result}</p></section> : null}
           {d.error ? <div role="alert" className="nx-card nx-card-danger p-4"><p className="font-semibold">{d.error.code}</p><p>{d.error.message}</p></div> : null}
+          <RunPromptDisclosure executionId={d.id} />
+          {active ? null : <LabelMenu executionId={d.id} {...(d.result && agentData.data?.memoryMode === "persistent" ? { onTeach: () => { setTeaching(true); } } : {})} />}
+          {!active && d.result && agentData.data?.memoryMode === "persistent" ? (
+            <div><Button size="sm" variant="secondary" onPress={() => { setTeaching(true); }}>Teach this</Button></div>
+          ) : null}
+          <TeachDialog open={teaching} agentId={d.agent.id} link={{ executionId: d.id }} nextMessage={null} onClose={() => { setTeaching(false); }} />
           {active ? null : <ExecutionDetails detail={d} />}
         </div>
       }

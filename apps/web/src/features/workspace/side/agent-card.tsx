@@ -6,11 +6,14 @@ import { StatusMark } from "../../../shared/ui/status-mark";
 import { DisableDialog, EditDialog } from "../../agents/dialogs";
 import { useAgent, useAgentAccess, useEnableAgent } from "../../agents/api";
 import { MemoryPanel } from "../../agents/memory/memory-panel";
+import { PromptTab } from "../../prompt/prompt-tab";
+import { QualityTab } from "../../quality/quality-tab";
 import { ConversationList } from "../../conversations/conversation-list";
 import { ConversationView } from "../../conversations/conversation-view";
+import { ConversationWithScreen } from "./conversation-with-screen";
 import { RunTaskDialog } from "../../executions/run-task-dialog";
 import { useWorkspaceActions } from "../actions";
-import type { AgentBlock } from "../model/types";
+import type { AgentBlock, EnvironmentBlock } from "../model/types";
 import { AgentTasks } from "./agent-tasks";
 import { Tabs } from "./tabs";
 import type { AgentSummary } from "@nexus/contracts";
@@ -19,7 +22,7 @@ import type { AgentSummary } from "@nexus/contracts";
  * The agent card: facts, edit, enable / disable, delete, memory, "Give a task" and the conversations of this agent (spec 003).
  * The open conversation lives in the URL (`?open=agent:<id>&conversation=<id>`), so a link from an approval lands in the chat.
  */
-export function AgentCard({ block, summary, onWiden }: { block: AgentBlock; summary: AgentSummary | undefined; onWiden?: (() => void) | undefined }) {
+export function AgentCard({ block, summary, onWiden, onWidenScreen, machines = [], panelWidth = 480, maximized = false, onMaximize }: { block: AgentBlock; summary: AgentSummary | undefined; onWiden?: (() => void) | undefined; onWidenScreen?: (() => void) | undefined; machines?: readonly EnvironmentBlock[]; panelWidth?: number; maximized?: boolean; onMaximize?: ((on: boolean) => void) | undefined }) {
   const agent = useAgent(block.id);
   const access = useAgentAccess(block.id);
   const enable = useEnableAgent();
@@ -105,7 +108,9 @@ export function AgentCard({ block, summary, onWiden }: { block: AgentBlock; summ
         onChange={setTab}
         tabs={[
           { id: "details", label: "Details", content: details },
-          ...(conversationId ? [{ id: "conversation", label: "Conversation", content: <ConversationView conversationId={conversationId} onClose={() => { openConversation(undefined); }} onOpenConversation={(id) => { openConversation(id); }} /> }] : []),
+          ...(conversationId ? [{ id: "conversation", label: "Conversation", content: <ConversationWithScreen machines={machines} panelWidth={panelWidth} maximized={maximized} onMaximize={(on) => { onMaximize?.(on); }} onWiden={() => { onWidenScreen?.(); }}><ConversationView fill conversationId={conversationId} onClose={() => { onMaximize?.(false); openConversation(undefined); }} onOpenConversation={(id) => { openConversation(id); }} /></ConversationWithScreen> }] : []),
+          { id: "prompt", label: "Prompt", content: <PromptTab agentId={block.id} /> },
+          { id: "quality", label: "Quality", content: <QualityTab agentId={block.id} /> },
           ...(persistent ? [{ id: "memory", label: "Memory", content: <MemoryPanel agentId={block.id} /> }] : []),
         ]}
       />

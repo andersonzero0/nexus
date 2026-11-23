@@ -62,6 +62,8 @@ export const ExecutionDetailSchema = ExecutionSummarySchema.extend({
   pauseUnsupportedReason: z.string().nullable(),
   /** Spec 003: set when this execution is a conversation turn (additive). */
   conversation: z.object({ id: z.uuid(), title: z.string(), turnNumber: z.number().int().positive(), kind: z.enum(["reply", "handoff"]) }).nullable().optional(),
+  /** Spec 004: the base mode and version this run received; `null` for runs that started before the feature (additive). */
+  prompt: z.object({ baseMode: z.enum(["default", "custom", "off"]), baseVersion: z.number().int().positive().nullable() }).nullable().optional(),
 });
 export type ExecutionDetail = z.infer<typeof ExecutionDetailSchema>;
 

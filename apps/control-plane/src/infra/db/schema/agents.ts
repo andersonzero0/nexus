@@ -29,6 +29,10 @@ export const agents = nexus.table(
     limitMaxDurationS: integer("limit_max_duration_s").notNull().default(1800),
     limitMaxSpendUsd: numeric("limit_max_spend_usd", { precision: 10, scale: 4 }),
     version: integer("version").notNull().default(1),
+    /** Spec 004: monotonic allocator of memory `ref_no` (never reused), incremented under the agent row lock. */
+    memoryRefSeq: integer("memory_ref_seq").notNull().default(0),
+    /** Spec 004: +1 on every owner memory change; part of the conversation frame key. */
+    memoryOwnerRev: integer("memory_owner_rev").notNull().default(0),
     createdAt: tstz("created_at").notNull().defaultNow(),
     updatedAt: tstz("updated_at").notNull().defaultNow(),
     deletedAt: tstz("deleted_at"),
@@ -67,6 +71,8 @@ export const tools = nexus.table(
     safeToRetry: boolean("safe_to_retry").notNull().default(false),
     producesVisual: boolean("produces_visual").notNull().default(false),
     enabled: boolean("enabled").notNull().default(true),
+    /** Spec 004: platform aids are never assignable, never listed by `GET /tools`; offered per run. */
+    platformAid: boolean("platform_aid").notNull().default(false),
   },
   (t) => [
     check("tools_kind_chk", inList(t.kind, TOOL_KINDS)),

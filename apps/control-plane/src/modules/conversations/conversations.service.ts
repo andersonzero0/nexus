@@ -7,7 +7,8 @@ import { DATABASE, type Database } from "../../infra/db/client.js";
 import { conversationHandoffs, conversationMessages, conversations, executions } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
-import { SubmissionCore } from "../executions/submission-core.js";
+import { SubmissionCore, type ValidatedSubmission } from "../executions/submission-core.js";
+import { PromptAssemblyService } from "../prompt/prompt-assembly.service.js";
 import { ConversationEventsService } from "./conversation-events.service.js";
 import { ConversationsQueryService } from "./conversations-query.service.js";
 import { HANDOFF_GENERATING_MESSAGE, assertFits, windowOfModel, type ConversationRow, type MessageRow } from "./shared.js";
@@ -28,7 +29,27 @@ export class ConversationsService {
     @Inject(ConversationEventsService) private readonly events: ConversationEventsService,
     @Inject(ConversationsQueryService) private readonly queries: ConversationsQueryService,
     @Inject(RedactionService) private readonly redaction: RedactionService,
+    @Inject(PromptAssemblyService) private readonly promptAssembly: PromptAssemblyService,
   ) {}
+
+  /**
+   * Spec 004 (FR-006, R20): the agent's prompt frame (platform layers, instructions and tools) is part of what a send must fit.
+   * Refuses with `PROMPT_TOO_LARGE` when the frame alone does not fit the window; otherwise returns its size so the first send of a
+   * conversation (no measured usage yet) is counted with it.
+   */
+  private async promptFrameTokens(validated: ValidatedSubmission, text: string): Promise<number> {
+    const preview = await this.promptAssembly.assembleForPreview(this.db, {
+      agentId: validated.agent.id, ownerId: validated.ownerId, memoryMode: validated.agent.memoryMode as "none" | "persistent", resourceScope: validated.resourceScope,
+      instructions: validated.agent.instructions, modelId: validated.agent.modelId ?? "",
+      window: windowOfPrompt(validated), sampleText: text,
+    });
+    if (!preview.assembly.fits) {
+      throw new NexusError("PROMPT_TOO_LARGE", "The agent's prompt does not fit the model's context window. Shorten the instructions or choose a model with a larger window.", {
+        context: { estimateTokens: preview.assembly.estimateTokens, limitTokens: preview.assembly.limitTokens, windowTokens: windowOfPrompt(validated).tokens, modelId: validated.agent.modelId ?? "" },
+      });
+    }
+    return Math.ceil((preview.assembly.system.length + JSON.stringify(preview.assembly.toolsSent).length) / 3);
+  }
 
   private async lock(ctx: TxContext, id: string): Promise<ConversationRow> {
     const row = (await ctx.tx.select().from(conversations).where(eq(conversations.id, id)).for("update").limit(1))[0];
@@ -62,7 +83,7 @@ export class ConversationsService {
     }
     const validated = await this.core.validate(ownerId, agentId, { onDeleted: "agent_deleted" });
     const text = this.redaction.redact(body.text);
-    assertFits(0, windowOfModel(validated), [text]);
+    assertFits(await this.promptFrameTokens(validated, text), windowOfModel(validated), [text]);
 
     const conversationId = uuidv7();
     const started = await this.evWriter.run(async (ctx) => {
@@ -101,6 +122,7 @@ export class ConversationsService {
     const validated = await this.core.validate(ownerId, conv0.agentId, { onDeleted: "agent_deleted" });
     const text = this.redaction.redact(body.text);
     const window = windowOfModel(validated);
+    const frameTokens = await this.promptFrameTokens(validated, text);
 
     const result = await this.evWriter.run(async (ctx) => {
       const conv = await this.lock(ctx, conversationId);
@@ -111,7 +133,7 @@ export class ConversationsService {
       const pending = await ctx.tx.select().from(conversationMessages).where(and(eq(conversationMessages.conversationId, conv.id), eq(conversationMessages.status, "pending"))).orderBy(asc(conversationMessages.ordinal));
       const active = conv.activeTurnId !== null;
       if (active && pending.length >= MAX_PENDING_MESSAGES) throw new NexusError("PENDING_QUEUE_FULL", `The agent already has ${String(MAX_PENDING_MESSAGES)} messages waiting. Let it catch up first.`, { context: { pending: MAX_PENDING_MESSAGES } });
-      assertFits(conv.contextTokens, window, [...pending.map((m) => m.text), text]);
+      assertFits(conv.contextTokens > 0 ? conv.contextTokens : frameTokens, window, [...pending.map((m) => m.text), text]);
 
       const message = await this.acceptMessage(ctx, conv, text, body.clientMessageId, active ? "pending" : "delivered");
       if (active) {
@@ -171,3 +193,6 @@ export class ConversationsService {
     return { turn: { id: started.turnId, number: started.turnNumber } };
   }
 }
+
+const windowOfPrompt = (v: ValidatedSubmission): { tokens: number | null; source: "provider" | "runtime_probe" | "assumed_default" | null } =>
+  v.model?.contextWindow ? { tokens: v.model.contextWindow, source: (v.model.contextWindowSource as "provider" | "runtime_probe" | "assumed_default" | null) ?? "provider" } : { tokens: null, source: null };

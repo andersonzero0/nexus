@@ -22,7 +22,7 @@ export function Tabs({ label, tabs, active, onChange }: { label: string; tabs: r
   };
   if (!current) return null;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="nx-tabs flex flex-col gap-3">
       <div role="tablist" aria-label={label} className="nx-tablist" onKeyDown={onKey}>
         {tabs.map((t) => (
           <button

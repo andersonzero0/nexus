@@ -11,6 +11,8 @@ export interface SnapshotView {
   /** Optional: snapshots taken before spec 003 lack them and compare as "unknown". */
   readonly agentVersion?: number;
   readonly grantsDigest?: string;
+  /** Spec 004: digest of the prompt settings (base mode, custom text hash, tool settings); absent in older snapshots. */
+  readonly promptDigest?: string;
 }
 
 const sameSet = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => {
@@ -33,5 +35,7 @@ export function diffAgentSnapshots(prev: SnapshotView, next: SnapshotView): Agen
   if (!sameSet(prev.toolKeys, next.toolKeys)) aspects.push("tools");
   if (prev.grantsDigest !== next.grantsDigest) aspects.push("grants");
   if (JSON.stringify(prev.limits ?? null) !== JSON.stringify(next.limits ?? null)) aspects.push("limits");
+  // an unknown past (no digest before spec 004) is never a change
+  if (prev.promptDigest !== undefined && next.promptDigest !== undefined && prev.promptDigest !== next.promptDigest) aspects.push("prompt");
   return aspects;
 }

@@ -54,7 +54,16 @@ export const ClaimBundleSchema = z.object({
     /** Spec 003: present for conversation turns only. */
     conversation: z.object({ id: z.uuid(), turnNumber: z.number().int().positive(), kind: z.enum(["reply", "handoff"]) }).optional(),
   }),
-  agent: z.object({ id: z.uuid(), name: z.string(), instructions: z.string(), memoryItems: z.array(z.string()) }),
+  agent: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    /** Spec 004: the assembled system text (layers 1–4); equals the owner's text when no platform layer applies. */
+    instructions: z.string(),
+    /** Deprecated by spec 004: memory is a prompt layer now, so this is always `[]`. */
+    memoryItems: z.array(z.string()),
+    /** Spec 004: reminders enabled for this run (frozen at the first claim); absent = false. */
+    reminders: z.boolean().optional(),
+  }),
   model: z.object({
     providerKind: ProviderKindSchema,
     baseUrl: z.string().optional(),
@@ -68,6 +77,8 @@ export const ClaimBundleSchema = z.object({
     contextWindow: z.number().int().positive().nullable().optional(),
     contextWindowSource: z.enum(["provider", "runtime_probe", "assumed_default"]).nullable().optional(),
     tokensPerChar: z.number().positive().nullable().optional(),
+    /** Spec 004: chars the gateway keeps of a text tool result (informative for the runtime guard). */
+    excerptChars: z.number().int().positive().optional(),
   }),
   tools: z.array(ToolManifestEntrySchema),
   transcript: z.array(TranscriptEntrySchema),

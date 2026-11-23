@@ -101,6 +101,7 @@ export const CHAT_EVENT_TYPES = [
   "conversation.message_delivered",
   "execution.state_changed",
   "agent.message",
+  "platform.reminder",
   "tool.requested",
   "tool.authorized",
   "tool.denied",

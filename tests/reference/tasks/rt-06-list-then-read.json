@@ -1,0 +1,45 @@
+{
+  "id": "rt-06-list-then-read",
+  "targets": [
+    "invented_name"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Archive",
+        "mode": "ro",
+        "files": {
+          "2023-report.txt": "Archive 2023: closed",
+          "2024-report.txt": "Archive 2024: open"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "Find the 2024 report in Archive and give me its status."
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read",
+      "inputMatches": {
+        "path": "2024"
+      }
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "open"
+  },
+  "maxSteps": 8
+}

@@ -1,10 +1,12 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Req } from "@nestjs/common";
 import {
   IntegrationCreateSchema,
+  IntegrationPatchSchema,
   IntegrationToolPatchSchema,
   type Integration,
   type IntegrationCreate,
   type IntegrationDetail,
+  type IntegrationPatch,
   type IntegrationRevokeResult,
   type IntegrationTool,
   type IntegrationToolPatch,
@@ -35,6 +37,11 @@ export class IntegrationsController {
   @Get(":id")
   get(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string): Promise<IntegrationDetail> {
     return this.integrations.get(owner(req), id);
+  }
+
+  @Patch(":id")
+  patch(@Req() req: AuthedRequest, @Param("id", IdPipe) id: string, @Body(new ZodValidationPipe(IntegrationPatchSchema)) body: IntegrationPatch): Promise<IntegrationDetail> {
+    return this.integrations.patch(owner(req), id, body);
   }
 
   @Post(":id/refresh")

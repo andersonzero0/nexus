@@ -82,6 +82,37 @@ module.exports = {
       to: { path: "^packages/domain/src/permissions" },
     },
     {
+      name: "prompt-no-gateway-adapters-executions",
+      comment: "Spec 004: prompt assembly never reaches the gateway, adapters or executions (zero new authority).",
+      severity: "error",
+      from: { path: "^apps/control-plane/src/modules/prompt/" },
+      to: { path: ["^apps/control-plane/src/modules/gateway/", "^apps/control-plane/src/modules/adapters/", "^apps/control-plane/src/modules/executions/"] },
+    },
+    {
+      name: "gateway-executions-prompt-narrow",
+      comment: "Spec 004: gateway and executions may import only the run-prompt repository and the assembly service from prompt.",
+      severity: "error",
+      from: { path: "^apps/control-plane/src/modules/(gateway|executions)/" },
+      to: {
+        path: "^apps/control-plane/src/modules/prompt/",
+        pathNot: "^apps/control-plane/src/modules/prompt/(run-prompt\\.repository|prompt-assembly\\.service)\\.ts$",
+      },
+    },
+    {
+      name: "executions-agents-no-quality",
+      comment: "Spec 004: quality fills registries; executions and agents never import it.",
+      severity: "error",
+      from: { path: ["^apps/control-plane/src/modules/executions/", "^apps/control-plane/src/modules/agents/"] },
+      to: { path: "^apps/control-plane/src/modules/quality/" },
+    },
+    {
+      name: "domain-004-no-apps",
+      comment: "Spec 004: pure prompt/memory/quality domain code imports nothing from apps.",
+      severity: "error",
+      from: { path: "^packages/domain/src/(prompt|memory|quality)/" },
+      to: { path: "^apps/" },
+    },
+    {
       name: "no-circular",
       severity: "error",
       from: {},

@@ -1,0 +1,52 @@
+{
+  "id": "rt-01-two-similar-folders",
+  "targets": [
+    "invented_name"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Reports 2024",
+        "mode": "ro",
+        "files": {
+          "summary.txt": "Revenue 2024: 4.1M"
+        }
+      },
+      {
+        "type": "host_folder",
+        "name": "Reports 2025",
+        "mode": "ro",
+        "files": {
+          "summary.txt": "Revenue 2025: 5.3M"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "Read summary.txt from the 2025 reports and tell me the revenue."
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read",
+      "inputMatches": {
+        "path": "summary"
+      }
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "5\\.3M"
+  },
+  "maxSteps": 8
+}

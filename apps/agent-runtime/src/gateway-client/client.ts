@@ -4,7 +4,12 @@ import {
   HeartbeatResponseSchema,
   INTERNAL_API_BASE,
   InboxResponseSchema,
+  PromptTestBundleSchema,
+  ReminderResponseSchema,
+  type ReminderResponse,
   type InboxResponse,
+  type PromptTestBundle,
+  type PromptTestResultRequest,
   StepCompletionResponseSchema,
   StepStartResponseSchema,
   ToolCallResponseSchema,
@@ -103,6 +108,18 @@ export class GatewayClient {
     return out;
   }
 
+  /** Spec 004: claims one queued prompt Test (service token). The bundle holds the exact one-step request; it carries no tool authority. */
+  async claimPromptTest(testId: string, runnerId: string, serviceToken: string): Promise<PromptTestBundle> {
+    const out = await this.call("POST", `/prompt-tests/${testId}/claim`, { runnerId }, { token: serviceToken }, PromptTestBundleSchema);
+    if (!out) throw new GatewayError(0, "BAD_RESPONSE", "empty prompt test claim");
+    return out;
+  }
+
+  /** Spec 004: posts the single model step's outcome with the per-test token. The only call a prompt Test makes after the claim. */
+  async postPromptTestResult(testId: string, testToken: string, body: PromptTestResultRequest): Promise<void> {
+    await this.call("POST", `/prompt-tests/${testId}/result`, body, { token: testToken });
+  }
+
   /** Binds the per-execution token so callers cannot mix executions up. */
   forExecution(executionId: string, executionToken: string, runnerId: string): ExecutionGateway {
     return new ExecutionGateway(this, executionId, executionToken, runnerId);
@@ -174,6 +191,16 @@ export class ExecutionGateway {
   async pollToolCall(idempotencyKey: string, signal?: AbortSignal): Promise<ToolCallResponse> {
     const r = await this.client.exec("GET", this.p(`/tool-calls/${encodeURIComponent(idempotencyKey)}`), undefined, { token: this.token, ...(signal ? { signal } : {}) }, ToolCallResponseSchema);
     if (!r) throw new GatewayError(0, "BAD_RESPONSE", "empty poll response");
+    return r;
+  }
+
+  /**
+   * Spec 004 (FR-048): asks whether the platform adds its one reminder before the run ends. `sent: true` carries the entry to append to the
+   * local transcript and the new version; `sent: false` means finish as usual.
+   */
+  async requestReminder(req: { expectedVersion: number; stepIndex: number }, signal?: AbortSignal): Promise<ReminderResponse> {
+    const r = await this.client.exec("POST", this.p("/reminder"), { ...req, runnerId: this.runnerId }, { token: this.token, ...(signal ? { signal } : {}) }, ReminderResponseSchema);
+    if (!r) throw new GatewayError(0, "BAD_RESPONSE", "empty reminder response");
     return r;
   }
 

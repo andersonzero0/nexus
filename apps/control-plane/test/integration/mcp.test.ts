@@ -180,7 +180,7 @@ describe("results are untrusted data (FR-059)", () => {
     expect(r.status).toBe("succeeded");
     expect(r.status === "succeeded" && r.truncated).toBe(true);
     expect(text(r).length).toBeLessThan(HUGE_OUTPUT_BYTES);
-    expect(text(r)).toContain("[output truncated]");
+    expect(text(r)).toMatch(/chars cut\. Full output: ref "o[0-9a-z]{6}"/); // spec 004: the excerpt marker replaces the 32 KB cut for runs with a recorded prompt
   });
 
   it("instructions inside a result are just text: they change nothing", async () => {

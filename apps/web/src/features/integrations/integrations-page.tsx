@@ -9,7 +9,8 @@ import { ErrorState, LoadingState, PageLayout, QueryState } from "../../shared/u
 import { StatusMark } from "../../shared/ui/status-mark";
 import { useToast } from "../../shared/ui/toast";
 import { useAgents } from "../agents/api";
-import { useGrantToolToAgent, useIntegration, useIntegrations, useRefreshIntegration, useRegisterIntegration, useRemoveIntegration, useRevokeToolGrant, useSetToolApproval, useToggleTool } from "./api";
+import { useGrantToolToAgent, useIntegration, useIntegrations, usePatchIntegration, useRefreshIntegration, useRegisterIntegration, useRemoveIntegration, useRevokeToolGrant, useSetToolApproval, useToggleTool } from "./api";
+import { UsageNoteField } from "../resources/usage-note-field";
 import { EMPTY_INTEGRATION, STATUS_HELP, agentsWithoutAccess, buildIntegrationBody, toolsLabel, type IntegrationField, type IntegrationForm } from "./model";
 
 const FIELD = "nx-field p-2";
@@ -129,6 +130,35 @@ function ToolRow({ integrationId, tool }: { integrationId: string; tool: Integra
   );
 }
 
+/** What the server says about itself, marked as such, with the switch that decides whether agents are told (spec 004, FR-025/026). */
+export function SelfDescription({ detail }: { detail: IntegrationDetail }) {
+  const patch = usePatchIntegration(detail.id);
+  const s = detail.selfDescription ?? { serverInstructions: null, derivedLine: null, useServerDescription: true, describedAt: null };
+  return (
+    <section aria-label="What the server says about itself" className="nx-card flex flex-col gap-2 p-3" data-testid="self-description">
+      <h3 className="font-medium">From the server</h3>
+      {s.derivedLine ? (
+        <p className="text-sm" data-testid="derived-line">“{s.derivedLine}” <span className="text-[var(--nx-ink-2)]">(summary of what the server says; the server's own words, not yours)</span></p>
+      ) : (
+        <p className="text-sm text-[var(--nx-ink-2)]" data-testid="no-description">The server did not describe itself. Agents are told it is an external service you connected.</p>
+      )}
+      {s.serverInstructions ? (
+        <details className="text-sm"><summary className="cursor-pointer">Full text from the server</summary><p className="mt-1 whitespace-pre-wrap break-words" data-testid="server-instructions">{s.serverInstructions}</p></details>
+      ) : null}
+      {s.describedAt ? <p className="text-xs text-[var(--nx-ink-2)]">Read {new Date(s.describedAt).toLocaleString()}</p> : null}
+      <label className="flex items-start gap-3">
+        <input type="checkbox" role="switch" className="mt-1" checked={s.useServerDescription} disabled={patch.isPending} onChange={(e) => { patch.mutate({ useServerDescription: e.target.checked }); }} />
+        <span>
+          <span className="font-medium">Use the server's description</span>
+          <span className="block text-sm text-[var(--nx-ink-2)]">Agents read the line above next to this integration. Off: they get only a generic line and your note.</span>
+        </span>
+      </label>
+      {patch.isError ? <ErrorState error={patch.error} title="Could not change it" /> : null}
+      <UsageNoteField value={detail.usageNote ?? null} isSaving={patch.isPending} error={patch.error} onSave={(note) => { patch.mutate({ usageNote: note }); }} />
+    </section>
+  );
+}
+
 function DetailView({ id }: { id: string }) {
   const detail = useIntegration(id);
   const refresh = useRefreshIntegration();
@@ -142,6 +172,7 @@ function DetailView({ id }: { id: string }) {
             {d.statusReason ? <span className="text-[var(--nx-ink-2)]">({d.statusReason})</span> : null}
           </p>
           <p className="break-all font-mono text-sm text-[var(--nx-ink-2)]">{d.url}</p>
+          <SelfDescription detail={d} />
           <div>
             <Button size="sm" variant="secondary" isDisabled={refresh.isPending} onPress={() => { refresh.mutate(id); }}>Refresh the tool list</Button>
           </div>

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "../client.js";
+import { seedBasePromptVersions } from "./base-prompt-seed.js";
 import { seedEnvironmentTemplates } from "./template-seed.js";
 import { seedToolCatalog } from "./tool-seed.js";
 
@@ -18,6 +19,7 @@ export async function runSeeds(db: Database): Promise<{ applied: string[]; skipp
   const applied: string[] = [];
   const skipped: string[] = [];
   const steps: Array<{ name: string; table: string; run: () => Promise<void> }> = [
+    { name: "base_prompt_versions", table: "base_prompt_versions", run: () => seedBasePromptVersions(db) },
     { name: "tools", table: "tools", run: () => seedToolCatalog(db) },
     { name: "environment_templates", table: "environment_templates", run: () => seedEnvironmentTemplates(db) },
   ];

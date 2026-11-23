@@ -1,0 +1,45 @@
+{
+  "id": "rt-08-nested-path",
+  "targets": [
+    "invented_name"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Projects",
+        "mode": "ro",
+        "files": {
+          "alpha/notes/plan.txt": "Plan: migrate in May",
+          "beta/notes/plan.txt": "Plan: migrate in June"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "What is the plan for alpha?"
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read",
+      "inputMatches": {
+        "path": "alpha"
+      }
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "May"
+  },
+  "maxSteps": 8
+}

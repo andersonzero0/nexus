@@ -1,0 +1,13 @@
+{
+  "name": "recover-failure",
+  "turns": [
+    { "text": "Calculating.", "toolCalls": [{ "name": "calculator.evaluate", "input": { "expression": "1/" } }] },
+    { "text": "That failed, so I am done.", "toolCalls": [], "stopReason": "end_turn" },
+    {
+      "requireInTranscript": ["Platform note: your last action failed"],
+      "text": "Trying another way.",
+      "toolCalls": [{ "name": "calculator.evaluate", "input": { "expression": "1+1" } }]
+    },
+    { "text": "Recovered: the answer is 2.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

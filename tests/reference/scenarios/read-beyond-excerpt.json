@@ -1,0 +1,11 @@
+{
+  "id": "read-beyond-excerpt",
+  "measures": "SC-013",
+  "tasks": [
+    "rt-25-tail-only-1",
+    "rt-26-tail-only-2",
+    "rt-27-tail-only-3",
+    "rt-28-tail-only-4"
+  ],
+  "threshold": "output context \u2265 50 % smaller than legacy (32 KB) with completion \u2265 80 %"
+}

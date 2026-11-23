@@ -154,12 +154,12 @@ describe("context meter, refusal and overflow (spec 003, FR-028, SC-008)", () =>
     expect(stopped.discarded.map((d) => d.text)).toEqual(detail.pending.map((p) => p.text));
   }, 120_000);
 
-  it("a new conversation whose agent instructions alone exceed the window is rejected by the provider and its text restored", async () => {
+  it("a new conversation whose agent instructions alone exceed the window is refused before a turn starts (spec 004: PROMPT_TOO_LARGE)", async () => {
     const agent = await t.agent({ modelId: "scripted-small", instructions: "y".repeat(10_000) });
-    // the platform cannot see the agent's instructions in the size of a message: the provider rejects the first step
-    const c = await createConversation(t.c, agent.id, "script:chat-basic hi");
-    await waitForIdle(t.c, c.conversation.id);
-    expect((await events(c.conversation.id)).find((e) => e.type === "turn.rejected")?.payload).toMatchObject({ code: "CONTEXT_WINDOW_EXCEEDED" });
+    // the platform sees the agent's whole frame (spec 004, FR-006): nothing is stored and no turn starts
+    const raw = await t.c.post(`/agents/${agent.id}/conversations`, { text: "script:chat-basic hi", clientMessageId: crypto.randomUUID() });
+    expect(raw.status).toBe(409);
+    expect(problem(raw).code).toBe("PROMPT_TOO_LARGE");
   }, 60_000);
 
   it("meter.measuredModelId stays the model that produced the usage until the next reply", async () => {

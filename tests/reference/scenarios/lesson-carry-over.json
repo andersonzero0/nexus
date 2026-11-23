@@ -1,0 +1,40 @@
+{
+  "id": "lesson-carry-over",
+  "measures": "SC-005",
+  "trials": 10,
+  "memoryMode": "persistent",
+  "run1": {
+    "message": "Read report.txt in Docs3.",
+    "fixture": {
+      "resources": [
+        {
+          "type": "host_folder",
+          "name": "Docs3",
+          "mode": "ro",
+          "files": {
+            "report.txt": "ok"
+          }
+        }
+      ],
+      "tools": [
+        "host_fs.list",
+        "host_fs.read",
+        "memory.save",
+        "memory.search",
+        "memory.update",
+        "memory.remove"
+      ]
+    },
+    "saveLesson": "In Docs3, files are read with path 'report.txt', not a full path."
+  },
+  "run2": {
+    "message": "Read report.txt in Docs3 again.",
+    "doesY": {
+      "tool": "host_fs.read",
+      "inputMatches": {
+        "path": "^report\\.txt$"
+      }
+    }
+  },
+  "threshold": "\u2265 8/10"
+}

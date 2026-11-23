@@ -8,6 +8,7 @@ import { blobs, conversations, executionSteps, executions, toolInvocations, user
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { ApprovalViewService } from "../approvals/approval-view.service.js";
 import { EXECUTION_EVENT_SOURCE, type ExecutionEventSource, type WireEvent } from "../realtime/event-source.js";
+import { RunPromptRepository } from "../prompt/run-prompt.repository.js";
 import { toDetail, toSummary, type ExecutionRow } from "./execution-mapper.js";
 
 const encodeCursor = (r: ExecutionRow): string => Buffer.from(JSON.stringify({ t: r.createdAt.toISOString(), id: r.id })).toString("base64url");
@@ -28,6 +29,7 @@ export class ExecutionsQueryService {
     @Inject(EXECUTION_EVENT_SOURCE) private readonly eventSource: ExecutionEventSource,
     @Inject(ApprovalViewService) private readonly approvals: ApprovalViewService,
     @Inject(BLOB_STORE) private readonly blobStore: BlobStore,
+    @Inject(RunPromptRepository) private readonly runPrompts: RunPromptRepository,
     @Inject(RedactionService) private readonly redaction: RedactionService,
   ) {}
 
@@ -72,7 +74,13 @@ export class ExecutionsQueryService {
       row.conversationId !== null && row.turnNumber !== null && row.turnKind !== null
         ? ((await this.db.select({ id: conversations.id, title: conversations.title }).from(conversations).where(eq(conversations.id, row.conversationId)).limit(1))[0] ?? null)
         : null;
-    return toDetail(row, await this.approvals.pendingIds(id), conversation && row.turnNumber !== null && row.turnKind !== null ? { id: conversation.id, title: conversation.title, turnNumber: row.turnNumber, kind: row.turnKind as "reply" | "handoff" } : null);
+    const stored = await this.runPrompts.findByExecution(this.db, id);
+    return toDetail(
+      row,
+      await this.approvals.pendingIds(id),
+      conversation && row.turnNumber !== null && row.turnKind !== null ? { id: conversation.id, title: conversation.title, turnNumber: row.turnNumber, kind: row.turnKind as "reply" | "handoff" } : null,
+      stored ? { baseMode: stored.baseMode, baseVersion: stored.baseVersion } : null,
+    );
   }
 
   async events(ownerId: string, id: string, afterSeq: number, limit: number): Promise<WireEvent[]> {

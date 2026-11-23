@@ -1,8 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { capabilitiesForType, type ManualResourceCreate, type ManualResourceDeleteResult, type ResourcePatch, type ResourceSummary } from "@nexus/contracts";
+import { USAGE_NOTE_MAX, capabilitiesForType, type ManualResourceCreate, type ManualResourceDeleteResult, type ResourcePatch, type ResourceSummary } from "@nexus/contracts";
 import { uuidv7 } from "@nexus/domain";
 import { and, eq, isNull } from "drizzle-orm";
 import { NexusError, notFound, validationFailed } from "../../common/errors.js";
+import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
 import { environments, permissionGrants, resources } from "../../infra/db/schema/index.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -33,6 +34,7 @@ export class ManualResourcesService {
     @Inject(RevocationService) private readonly revocation: RevocationService,
     @Inject(ResourceLossService) private readonly loss: ResourceLossService,
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
+    @Inject(RedactionService) private readonly redaction: RedactionService,
   ) {}
 
   private async environmentOf(ownerId: string, config: Record<string, unknown> | undefined): Promise<EnvRow> {
@@ -96,9 +98,18 @@ export class ManualResourcesService {
       set.config = { environmentId: env.id };
       set.status = env.status === "running" ? "available" : "unavailable";
     }
+    // spec 004 (FR-024): the owner's "when to use" note; empty clears it, the model sees it on the card, so it is redacted before storage
+    let noteChanged = false;
+    if (body.usageNote !== undefined) {
+      const note = body.usageNote === null ? "" : this.redaction.redact(body.usageNote.trim());
+      if (note.length > USAGE_NOTE_MAX) throw new NexusError("NOTE_TOO_LONG", `A note can have at most ${String(USAGE_NOTE_MAX)} characters`, { context: { max: USAGE_NOTE_MAX } });
+      set.usageNote = note === "" ? null : note;
+      noteChanged = (set.usageNote ?? null) !== row.usageNote;
+    }
     await this.db.transaction(async (tx) => {
       await tx.update(resources).set(set).where(eq(resources.id, id));
-      await this.audit.record({ actorKind: "user", actorId: ownerId, action: "resource.updated", targetKind: "resource", targetId: id, outcome: "success", details: { ...(body.name !== undefined ? { name: body.name } : {}), ...(body.config !== undefined ? { environmentId: set.originId } : {}) } }, tx);
+      if (noteChanged) await this.audit.record({ actorKind: "user", actorId: ownerId, action: "resource.usage_note_changed", targetKind: "resource", targetId: id, outcome: "success", details: { resourceId: id, cleared: set.usageNote === null } }, tx);
+      if (body.name !== undefined || body.config !== undefined) await this.audit.record({ actorKind: "user", actorId: ownerId, action: "resource.updated", targetKind: "resource", targetId: id, outcome: "success", details: { ...(body.name !== undefined ? { name: body.name } : {}), ...(body.config !== undefined ? { environmentId: set.originId } : {}) } }, tx);
     });
     const summary = await this.resources.summaryFor(id);
     if (!summary) throw notFound("Resource");

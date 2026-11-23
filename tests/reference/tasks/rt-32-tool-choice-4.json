@@ -1,0 +1,57 @@
+{
+  "id": "rt-32-tool-choice-4",
+  "targets": [
+    "tool_choice"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Anchor",
+        "mode": "ro",
+        "files": {
+          "x.txt": "x"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read",
+      "clock.now"
+    ],
+    "memoryMode": "none",
+    "integrations": [
+      {
+        "name": "Sheets",
+        "instructions": "Spreadsheet reading and editing",
+        "tools": 8
+      },
+      {
+        "name": "Mail",
+        "instructions": "Mail reading and sending",
+        "tools": 8
+      }
+    ]
+  },
+  "messages": [
+    "Add 10 and 32 using the add tool."
+  ],
+  "allowedTools": [
+    "tools.find",
+    "add",
+    "clock.now",
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "add"
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "42"
+  },
+  "maxSteps": 8
+}

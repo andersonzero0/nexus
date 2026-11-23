@@ -12,23 +12,24 @@ import type {
   StepCompletion,
   StepCompletionResponse,
   StepStartRequest,
+  ToolManifestEntry,
   TranscriptAppend,
   TranscriptEntry,
 } from "@nexus/contracts";
 import { ModelSettingsSchema } from "@nexus/contracts";
-import { estimateCostUsd, evaluateLimits, isTerminal, remainingLimits, transition, uuidv7 } from "@nexus/domain";
+import { estimateCostUsd, evaluateLimits, renderCard, isTerminal, remainingLimits, transition, uuidv7 } from "@nexus/domain";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { NexusError, fromDomain, notFound } from "../../common/errors.js";
 import { BLOB_STORE, type BlobStore } from "../../infra/blob/blob-store.js";
 import { DATABASE, type Database, type Tx } from "../../infra/db/client.js";
-import { agents, approvalRequests, conversationMessages, conversations, executionSteps, executions, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
+import { agents, approvalRequests, conversationMessages, conversations, environments, executionSteps, executions, permissionGrants, resources, toolInvocations, transcriptEntries, userSettings } from "../../infra/db/schema/index.js";
 import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { ToolResolutionService } from "../agents/tool-resolution.service.js";
-import { loadMemoryContents } from "../memory/memory.service.js";
 import { LeasesService } from "../leases/leases.service.js";
 import { ModelCatalogService } from "../providers/model-catalog.service.js";
 import { ProvidersService } from "../providers/providers.service.js";
+import { PromptAssemblyService } from "../prompt/prompt-assembly.service.js";
 import { DispatcherService } from "./dispatcher.service.js";
 import { EventWriterService, type TxContext } from "./event-writer.service.js";
 import { mintExecutionToken, tokenMatches } from "./execution-token.js";
@@ -95,6 +96,7 @@ export class LifecycleService {
     @Inject(BLOB_STORE) private readonly blobs: BlobStore,
     @Inject(LeasesService) private readonly leases: LeasesService,
     @Inject(DispatcherService) private readonly dispatcher: DispatcherService,
+    @Inject(PromptAssemblyService) private readonly promptAssembly: PromptAssemblyService,
   ) {}
 
   private readonly releasedListeners = new Set<() => void>();
@@ -265,23 +267,63 @@ export class LifecycleService {
         await this.failExecution(ctx, row, { code: "PROVIDER_CREDENTIAL_MISSING", message: "The provider credential no longer exists" });
         return { failed: "PROVIDER_CREDENTIAL_MISSING" as const };
       }
-      const resolved = await this.toolResolution.resolveForAgent(agent.id, agent.memoryMode as "none" | "persistent", row.resourceScope, ctx.tx);
       const own = await ctx.tx.select().from(transcriptEntries).where(eq(transcriptEntries.executionId, executionId)).orderBy(asc(transcriptEntries.version));
       // Spec 003: a conversation turn starts from the conversation so far (R1) and from the configuration frozen at its creation (R13).
       const turn = row.conversationId !== null && row.turnNumber !== null && row.turnKind !== null ? { conversationId: row.conversationId, number: row.turnNumber, kind: row.turnKind as "reply" | "handoff" } : null;
       const turnConfig = turn ? row.agentSnapshot.turnConfig : undefined;
       const prefix = turn ? await this.conversationContext(ctx.tx, turn.conversationId, turn.number) : { entries: [], tokensPerChar: null };
       const transcript = [...prefix.entries, ...own.map((t) => ({ role: t.role as TranscriptEntry["role"], content: t.content }))];
-      const catalogEntry = turn ? await this.catalog.find(credentialId, modelId, ctx.tx) : undefined;
+      const catalogEntry = await this.catalog.find(credentialId, modelId, ctx.tx);
+      const window = {
+        tokens: catalogEntry?.contextWindow ?? null,
+        source: catalogEntry?.contextWindow ? ((catalogEntry.contextWindowSource as "provider" | "runtime_probe" | "assumed_default" | null) ?? "provider") : null,
+      };
       const frozenKeys = turnConfig ? new Set(turnConfig.toolKeys) : undefined;
       const settings = (await ctx.tx.select().from(userSettings).where(eq(userSettings.ownerId, row.ownerId)).limit(1))[0];
       const lastStep = (await ctx.tx.select({ id: executionSteps.id, index: executionSteps.index }).from(executionSteps).where(eq(executionSteps.executionId, executionId)).orderBy(desc(executionSteps.index)).limit(1))[0];
+      // Spec 004: the layered system text and the model-facing tools (persisted at the first claim, reused by later ones)
+      let assembled;
+      try {
+        assembled = await this.promptAssembly.assembleForClaim(ctx.tx, {
+          executionId, agentId: agent.id, ownerId: row.ownerId, memoryMode: agent.memoryMode as "none" | "persistent", resourceScope: row.resourceScope,
+          jobKind: req.jobKind, instructions: turnConfig?.instructions ?? agent.instructions, frozenToolKeys: frozenKeys, handoff: turn?.kind === "handoff", conversationId: turn?.kind === "reply" ? turn.conversationId : undefined,
+          modelId, window, firstUserEntry: row.task,
+        });
+      } catch (e) {
+        if (e instanceof NexusError && e.code === "PROMPT_TOO_LARGE") {
+          await this.failExecution(ctx, row, { code: "PROMPT_TOO_LARGE", message: e.message });
+          return { failed: "PROMPT_TOO_LARGE" as const };
+        }
+        throw e;
+      }
+      let instructions: string;
+      const memoryItems: string[] = []; // spec 004: memory is a prompt layer; the field is deprecated and always empty
+      let manifest: ToolManifestEntry[];
+      if (assembled) {
+        instructions = assembled.system;
+        manifest = assembled.tools;
+      } else {
+        // an execution that started before spec 004 has no stored prompt: it keeps the claim it always had
+        const resolved = await this.toolResolution.resolveForAgent(agent.id, agent.memoryMode as "none" | "persistent", row.resourceScope, ctx.tx);
+        const access = turn?.kind === "handoff" ? null : renderCard(
+          (await ctx.tx
+            .select({ name: resources.name, type: resources.type, resourceId: resources.id, machineName: environments.name })
+            .from(permissionGrants)
+            .innerJoin(resources, eq(resources.id, permissionGrants.resourceId))
+            .leftJoin(environments, and(eq(resources.originKind, "environment"), eq(environments.id, resources.originId)))
+            .where(and(eq(permissionGrants.agentId, agent.id), isNull(permissionGrants.revokedAt), isNull(resources.deletedAt)))
+          ).filter((r) => row.resourceScope.includes(r.resourceId)),
+        );
+        instructions = [turnConfig?.instructions ?? agent.instructions, access].filter((p) => p !== null).join("\n\n");
+        // a handoff turn acts on nothing; a turn's manifest can only shrink from what was frozen (the gateway still checks every call)
+        manifest = turn?.kind === "handoff" ? [] : resolved.filter((r) => r.usable && (frozenKeys === undefined || frozenKeys.has(r.tool.key))).map((r) => ({ key: r.tool.key, description: r.tool.description, inputSchema: r.tool.inputSchema, kind: r.tool.kind as "global" | "resource" | "mcp" }));
+      }
       const bundle: ClaimBundle = {
         execution: {
           id: row.id, task: row.task, limits: row.limits, transcriptVersion: row.transcriptVersion, nextStepIndex: lastStep ? lastStep.index + 1 : 0, ...(lastStep ? { lastStepId: lastStep.id } : {}),
           ...(turn ? { conversation: { id: turn.conversationId, turnNumber: turn.number, kind: turn.kind } } : {}),
         },
-        agent: { id: agent.id, name: agent.name, instructions: turnConfig?.instructions ?? agent.instructions, memoryItems: await loadMemoryContents(ctx.tx, agent.id, agent.memoryMode) },
+        agent: { id: agent.id, name: agent.name, instructions, memoryItems, ...(assembled ? { reminders: assembled.reminders } : {}) },
         model: {
           providerKind: decrypted.kind,
           ...(decrypted.baseUrl ? { baseUrl: decrypted.baseUrl } : {}),
@@ -289,23 +331,25 @@ export class LifecycleService {
           modelId,
           settings: ModelSettingsSchema.parse(turnConfig?.modelSettings ?? agent.modelSettings),
           captureEnabled: settings?.modelCaptureEnabled ?? true,
+          ...(assembled ? { excerptChars: assembled.excerptChars } : {}),
           ...(turn
             ? {
-                contextWindow: catalogEntry?.contextWindow ?? null,
-                contextWindowSource: catalogEntry?.contextWindow ? ((catalogEntry.contextWindowSource as "provider" | "runtime_probe" | "assumed_default" | null) ?? "provider") : null,
+                contextWindow: window.tokens,
+                contextWindowSource: window.source,
                 tokensPerChar: prefix.tokensPerChar,
               }
             : {}),
         },
-        // a handoff turn acts on nothing; a turn's manifest can only shrink from what was frozen (the gateway still checks every call)
-        tools: turn?.kind === "handoff" ? [] : resolved.filter((r) => r.usable && (frozenKeys === undefined || frozenKeys.has(r.tool.key))).map((r) => ({ key: r.tool.key, description: r.tool.description, inputSchema: r.tool.inputSchema, kind: r.tool.kind as "global" | "resource" | "mcp" })),
+        tools: manifest,
         transcript,
         executionToken: token,
         leaseTtlS: LEASE_TTL_S,
       };
       return { bundle };
     });
-    if ("failed" in outcome) throw new NexusError(outcome.failed, "The execution could not start: the agent's provider credential is missing");
+    if ("failed" in outcome) {
+      throw new NexusError(outcome.failed, outcome.failed === "PROMPT_TOO_LARGE" ? "The execution could not start: the agent's prompt does not fit the model's context window" : "The execution could not start: the agent's provider credential is missing");
+    }
     return outcome.bundle;
   }
 

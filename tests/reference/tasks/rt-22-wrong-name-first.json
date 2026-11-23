@@ -1,0 +1,42 @@
+{
+  "id": "rt-22-wrong-name-first",
+  "targets": [
+    "recovery",
+    "invented_name"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Backups",
+        "mode": "ro",
+        "files": {
+          "db.sql": "-- dump v7"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "Read db.sql from the 'Backup' folder and tell me which dump version it is."
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.read"
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "v7"
+  },
+  "maxSteps": 8
+}

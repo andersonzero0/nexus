@@ -51,6 +51,15 @@ const log = (page: Page): Locator => page.getByRole("log", { name: "Conversation
 
 test.describe.configure({ mode: "serial" });
 
+// The conversation inside the agent panel keeps Rename, Archive, Delete and the size meter in a collapsed "Options and usage" section.
+// These scenarios operate on those controls directly, so the section is opened as soon as it appears.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const open = (): void => { document.querySelectorAll("details").forEach((d) => { if (d.querySelector(":scope > summary")?.textContent === "Options and usage") d.open = true; }); };
+    new MutationObserver(open).observe(document, { childList: true, subtree: true });
+  });
+});
+
 test.describe("US1 — talk to an agent (V-C1)", () => {
   test("plain reply, follow-up with context, tool entry, reopen, refusal keeps the text; the task list is unchanged", async ({ page }) => {
     await signIn(page);

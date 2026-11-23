@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Agent, ProviderStatus, ResourceType, TranscriptEntry } from "@nexus/contracts";
-import { uuidv7, validateSubmission } from "@nexus/domain";
+import { promptSettingsDigest, uuidv7, validateSubmission } from "@nexus/domain";
 import { and, eq, isNull } from "drizzle-orm";
 import { NexusError, notFound } from "../../common/errors.js";
 import { DATABASE, type Database } from "../../infra/db/client.js";
 import {
   agentToolAssignments,
+  agentPromptSettings,
   agents,
   executions,
   modelCatalogEntries,
@@ -140,6 +141,16 @@ export class SubmissionCore {
     return { ownerId, agent, credential, model, assigned: assigned.map((a) => a.tool), granted, resourceScope, limits, grantsDigest };
   }
 
+  /** Digest of the agent's prompt settings (an absent row = the defaults): lets a conversation say "the prompt changed" (FR-020). */
+  private async promptDigest(ctx: TxContext, agentId: string): Promise<string> {
+    const s = (await ctx.tx.select().from(agentPromptSettings).where(eq(agentPromptSettings.agentId, agentId)).limit(1))[0];
+    return promptSettingsDigest({
+      baseMode: s?.baseMode ?? "default", customText: s?.customText ?? null, remindersEnabled: s?.remindersEnabled ?? true, lessonReview: s?.lessonReview ?? false,
+      memoryCeiling: s?.memoryCeiling ?? 200, toolSelectionEnabled: s?.toolSelectionEnabled ?? true, toolLimitCount: s?.toolLimitCount ?? 12,
+      toolLimitTokens: s?.toolLimitTokens ?? 1500, pinnedToolKeys: s?.pinnedToolKeys ?? [],
+    });
+  }
+
   /** Persists a `queued` execution, its first transcript entries, the state event and the `execution.submitted` audit record. */
   async insertExecution(ctx: TxContext, v: ValidatedSubmission, input: InsertExecutionInput): Promise<string> {
     const id = uuidv7();
@@ -160,6 +171,7 @@ export class SubmissionCore {
         limits: v.limits,
         agentVersion: v.agent.version,
         grantsDigest: v.grantsDigest,
+        promptDigest: await this.promptDigest(ctx, v.agent.id),
         ...(input.conversation ? { turnConfig: { instructions: v.agent.instructions, modelSettings: v.agent.modelSettings, toolKeys: input.noTools ? [] : toolKeys } } : {}),
       },
       task,

@@ -38,6 +38,7 @@ export class ScriptedEngine implements ReasoningEngine {
     const turn = this.provider.nextTurn({
       transcript: req.messages,
       system: req.system,
+      tools: req.tools.map((t) => t.key),
       ...(this.context.window !== undefined ? { window: this.context.window } : {}),
       ...(this.context.kind ? { kind: this.context.kind } : {}),
     });
@@ -49,7 +50,7 @@ export class ScriptedEngine implements ReasoningEngine {
       stopReason: turn.stopReason,
       usage: turn.usage,
       modelIdUsed: req.modelId,
-      capture: { request: { provider: "scripted", model: req.modelId }, response: { turn: this.provider.script.name, text: turn.text, toolCalls: turn.toolCalls } },
+      capture: { request: { provider: "scripted", model: req.modelId, system: req.system, tools: req.tools.map((t) => t.key) }, response: { turn: this.provider.script.name, text: turn.text, toolCalls: turn.toolCalls } },
     };
   }
 }

@@ -251,6 +251,32 @@ export class ProvidersService {
     return { kind: row.kind, baseUrl: row.baseUrl, apiKey };
   }
 
+  /**
+   * Decrypts a credential for one prompt Test (spec 004, FR-021). The plaintext is registered with the redactor until
+   * `releasePromptTestSecrets`; the use is audited as `provider.credential_used` with the test id (never the key).
+   */
+  async decryptForPromptTest(ownerId: string, credentialId: string, promptTestId: string): Promise<DecryptedCredential> {
+    const row = (await this.db.select().from(providerCredentials).where(and(eq(providerCredentials.id, credentialId), eq(providerCredentials.ownerId, ownerId))).limit(1))[0];
+    if (!row) throw notFound("Provider credential");
+    let apiKey: string | null = null;
+    if (row.secretCiphertext && row.keyVersion !== null) {
+      apiKey = this.crypto.decrypt({ ciphertext: row.secretCiphertext, keyVersion: row.keyVersion });
+      const release = this.redaction.registerSecret(apiKey);
+      const list = this.leased.get(promptTestId) ?? [];
+      list.push(release);
+      this.leased.set(promptTestId, list);
+    }
+    await this.audit.record({
+      actorKind: "platform", actorId: null, action: "provider.credential_used", targetKind: "provider_credential", targetId: credentialId, outcome: "success",
+      details: { promptTestId, decrypted: apiKey !== null, kind: row.kind, sendsDataExternally: row.sendsDataExternally },
+    });
+    return { kind: row.kind, baseUrl: row.baseUrl, apiKey };
+  }
+
+  releasePromptTestSecrets(promptTestId: string): void {
+    this.releaseExecutionSecrets(promptTestId);
+  }
+
   releaseExecutionSecrets(executionId: string): void {
     for (const release of this.leased.get(executionId) ?? []) release();
     this.leased.delete(executionId);

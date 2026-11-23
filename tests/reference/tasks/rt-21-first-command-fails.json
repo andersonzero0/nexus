@@ -1,0 +1,47 @@
+{
+  "id": "rt-21-first-command-fails",
+  "targets": [
+    "recovery"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_terminal",
+        "name": "Shell2",
+        "commands": [
+          "/bin/echo",
+          "/bin/cat"
+        ]
+      },
+      {
+        "type": "host_folder",
+        "name": "Data",
+        "mode": "ro",
+        "files": {
+          "v.txt": "42"
+        }
+      }
+    ],
+    "tools": [
+      "host_terminal.exec",
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "Print the content of v.txt from Data using the shell and report the number."
+  ],
+  "allowedTools": [
+    "host_terminal.exec",
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "42"
+  },
+  "maxSteps": 8
+}

@@ -310,6 +310,12 @@
   overflow: auto;
   padding: var(--nx-space-4);
 }
+.nx-side-body:has([data-fill]) { overflow: hidden; }
+.nx-side-body:has([data-fill]) > .nx-tabs { flex: 1; min-height: 0; }
+.nx-side-body:has([data-fill]) > .nx-tabs > [role="tabpanel"] { flex: 1; min-height: 0; }
+/* maximized screen = focus mode: the title and tabs give their rows to the screen (Restore size brings them back) */
+.nx-side-body:has([data-layout="maximized"]) > h2,
+.nx-side-body:has([data-layout="maximized"]) > .nx-tabs > [role="tablist"] { display: none; }
 .nx-side-close { position: absolute; top: var(--nx-space-3); right: var(--nx-space-3); }
 .nx-side-body > h2 { padding-right: 2.5rem; }
 
@@ -496,3 +502,11 @@
 @media (forced-colors: active) {
   .nx-ann-note, .nx-ann-rect, .nx-ann-group { border-color: CanvasText; background: Canvas; }
 }
+
+/* "The agent is working" dots at the end of the chat */
+.nx-working-dots { display: inline-flex; gap: 3px; align-items: center; }
+.nx-working-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--nx-status-success-ink, currentColor); opacity: 0.35; animation: nx-working 1.2s infinite ease-in-out; }
+.nx-working-dots i:nth-child(2) { animation-delay: 0.2s; }
+.nx-working-dots i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes nx-working { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .nx-working-dots i { animation: none; opacity: 0.8; } }

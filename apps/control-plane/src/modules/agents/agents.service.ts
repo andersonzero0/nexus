@@ -94,7 +94,7 @@ export class AgentsService {
   private async resolveToolIds(keys: readonly string[], db: DbOrTx): Promise<Array<{ id: string; key: string }>> {
     const unique = [...new Set(keys)];
     if (unique.length === 0) return [];
-    const found = await db.select({ id: tools.id, key: tools.key, enabled: tools.enabled }).from(tools).where(inArray(tools.key, unique));
+    const found = await db.select({ id: tools.id, key: tools.key, enabled: tools.enabled }).from(tools).where(and(inArray(tools.key, unique), eq(tools.platformAid, false)));
     const bad = unique.filter((k) => !found.some((f) => f.key === k && f.enabled));
     if (bad.length > 0) throw new NexusError("VALIDATION_FAILED", `Unknown or disabled tools: ${bad.join(", ")}`, { issues: [{ path: ["toolKeys"], message: `unknown or disabled: ${bad.join(", ")}` }] });
     return found;
@@ -296,6 +296,9 @@ export class AgentsService {
     for (const { grant, resource } of grantRows) {
       if (resource.status !== "available") warnings.push(`${resource.name}: ${resource.status}; calls on it are held until it is available again`);
       for (const c of grant.capabilities) if (!resource.capabilities.includes(c)) warnings.push(`${resource.name}: granted ${c}, but the resource no longer exposes it`);
+      // a grant lets a tool act; without a usable tool of this kind the agent is "connected" yet cannot use the resource at all
+      const covered = resolved.some((r) => r.usable && r.tool.resourceType === resource.type && r.tool.capabilityKey !== null && grant.capabilities.includes(r.tool.capabilityKey));
+      if (!covered) warnings.push(`${resource.name}: the agent has no ${resource.type} tool it can use here, so it cannot act on it. Add one in the agent's settings`);
     }
     return {
       tools: resolved.map((r) => ({ key: r.tool.key, kind: r.tool.kind as "global" | "resource" | "mcp", usable: r.usable, reason: r.reason })),

@@ -1,7 +1,7 @@
 import { ACTIVITIES, ACTORS, EXECUTION_STATES, STEP_STATUSES, TOOL_DECISIONS, TOOL_INVOCATION_STATUSES, TRANSCRIPT_ROLES } from "@nexus/contracts";
 import type { ExecutionError, ExecutionUsage, Limits, ModelSettings, TranscriptBlock, Usage } from "@nexus/contracts";
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, integer, jsonb, numeric, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, jsonb, numeric, primaryKey, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { inList, nexus, tstz } from "./_shared.js";
 import { agents, tools } from "./agents.js";
 import { blobs } from "./blobs.js";
@@ -18,6 +18,8 @@ export interface AgentSnapshot {
   readonly limits: Limits;
   /** Spec 003 (optional; older rows compare as "unknown"): agent version and a digest of its live grants (R13). */
   readonly agentVersion?: number;
+  /** Spec 004: digest of the agent's prompt settings at submission. */
+  readonly promptDigest?: string;
   readonly grantsDigest?: string;
   /** Spec 003, turns only: the configuration frozen at turn creation; every claim of the turn uses it. Never returned by any API. */
   readonly turnConfig?: { readonly instructions: string; readonly modelSettings: ModelSettings; readonly toolKeys: string[] };
@@ -168,6 +170,8 @@ export const toolInvocations = nexus.table(
     /** Truncated for display (≤ 32 KB). */
     resultSummary: jsonb("result_summary").$type<unknown>(),
     truncated: boolean("truncated").notNull().default(false),
+    /** Spec 004 (FR-055): set iff the text result was excerpted; `o` + 6 Crockford-base32 chars of sha256(id). */
+    outputRef: text("output_ref"),
     /** Full output, bounded to 10 MB. */
     resultBlobId: uuid("result_blob_id").references(() => blobs.id, { onDelete: "set null" }),
     error: jsonb("error").$type<{ code: string; message: string }>(),
@@ -179,6 +183,7 @@ export const toolInvocations = nexus.table(
   (t) => [
     index("tool_invocations_execution_idx").on(t.executionId),
     index("tool_invocations_step_idx").on(t.stepId),
+    uniqueIndex("tool_invocations_output_ref_uq").on(t.executionId, t.outputRef).where(sql`${t.outputRef} IS NOT NULL`),
     check("tool_invocations_status_chk", inList(t.status, TOOL_INVOCATION_STATUSES)),
     check("tool_invocations_decision_chk", sql`${t.decision} IS NULL OR ${inList(t.decision, TOOL_DECISIONS)}`),
   ],

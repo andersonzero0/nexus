@@ -23,6 +23,7 @@ import { useWorkspaceData } from "./data/use-workspace-data";
 import { DeleteBlockFlow } from "./delete-flows";
 import { FirstRun } from "./first-run";
 import { isAnnotationKind } from "./model/annotations";
+import { pickScreenMachines } from "./model/screen-view";
 import { agentKey, environmentKey } from "./model/graph";
 import { DEFAULT_SIZE, autoLayout } from "./model/layout";
 import { estimateSize, findFreeSlot } from "./model/placement";
@@ -94,6 +95,7 @@ export function WorkspacePage() {
   const [deleting, setDeleting] = useState<Block | null>(null);
   const [palette, setPalette] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [screenMax, setScreenMax] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState<ConnectDraft | null>(null);
@@ -173,6 +175,7 @@ export function WorkspacePage() {
     [navigate],
   );
   const closePanel = useCallback((): void => {
+    setScreenMax(false);
     const key = target ? blockKeyOf(target) : null;
     void navigate({ to: "/", search: {} });
     // focus goes back to the block the panel was opened from; the viewport and selection are never touched
@@ -324,8 +327,8 @@ export function WorkspacePage() {
     }
     if (block.kind === "agent") {
       return (
-        <SidePanel label={`Agent: ${block.name}`} testId="agent-card" dataId={block.id} width={width} onWidth={resize} onClose={closePanel}>
-          <AgentCard block={block} summary={data.agents.find((a) => a.id === block.id)} onWiden={() => { resize(Math.max(width, 720)); }} />
+        <SidePanel label={`Agent: ${block.name}`} testId="agent-card" dataId={block.id} width={width} onWidth={resize} onClose={closePanel} maximized={screenMax} onRestore={() => { setScreenMax(false); }}>
+          <AgentCard block={block} summary={data.agents.find((a) => a.id === block.id)} onWiden={() => { resize(Math.max(width, 720)); }} onWidenScreen={() => { resize(Math.max(width, 960)); }} machines={pickScreenMachines(data.blocks, data.connections, block.id)} panelWidth={width} maximized={screenMax} onMaximize={setScreenMax} />
         </SidePanel>
       );
     }

@@ -1,5 +1,5 @@
 import type { ClaimBundle } from "@nexus/contracts";
-import { createConversation, getConversation, sendMessage, waitForIdle } from "@nexus/testkit";
+import { createConversation, getConversation, seedRunningDesktopEnvironment, sendMessage, waitForIdle } from "@nexus/testkit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startConversationHarness, type ConversationHarness } from "../helpers/conversation-harness.js";
 import { submit } from "../helpers/scenario.js";
@@ -41,8 +41,24 @@ describe("claim bundle of a turn (R1, R13)", () => {
     // window information for the runtime guard (R9)
     expect(bundle.model).toMatchObject({ contextWindow: 32_768, contextWindowSource: "provider", tokensPerChar: expect.any(Number) as number });
     // the turn is configured from its frozen snapshot (R13)
-    expect(bundle.agent.instructions).toBe("You are a test agent.");
+    expect(bundle.agent.instructions.startsWith("You work for the owner")).toBe(true);
+    expect(bundle.agent.instructions.endsWith("\n\nYou are a test agent.")).toBe(true);
     expect(bundle.tools.map((x) => x.key).sort()).toEqual(["calculator.evaluate", "clock.now"]);
+  });
+
+  it("tells the agent which machines and resources it works on, by the names the owner gave them", async () => {
+    const env = await seedRunningDesktopEnvironment(t.h.sql, { name: "Machine Main" });
+    t.startRuntime();
+    const agent = await t.agent({ toolKeys: ["clock.now", "browser.navigate"] });
+    expect((await t.c.post("/grants", { agentId: agent.id, targetKind: "resource", resourceId: env.browser.id, capabilities: ["browser.navigate"] })).status).toBe(201);
+    const conv = await createConversation(t.c, agent.id, "script:chat-basic hello");
+    await waitForIdle(t.c, conv.conversation.id);
+    await t.stopRuntime();
+    const sent = await sendMessage(t.c, conv.conversation.id, "open Machine Main");
+    const bundle = await claim(sent.turn?.id ?? "");
+    expect(bundle.agent.instructions.endsWith("You are a test agent.")).toBe(true);
+    expect(bundle.agent.instructions).toContain('Machine "Machine Main"');
+    expect(bundle.agent.instructions).toMatch(/never a web page/);
   });
 
   it("skips turns the provider rejected as too long, and puts the handoff seed note first", async () => {
@@ -83,7 +99,8 @@ describe("claim bundle of a turn (R1, R13)", () => {
     const current = (await t.c.get<{ version: number }>(`/agents/${agent.id}`)).body;
     expect((await t.c.patch(`/agents/${agent.id}`, { ifVersion: current.version, instructions: "Be verbose.", toolKeys: ["clock.now"] })).status).toBe(200);
     const bundle = await claim(sent.turn?.id ?? "");
-    expect(bundle.agent.instructions).toBe("Be brief.");
+    expect(bundle.agent.instructions.endsWith("\n\nBe brief.")).toBe(true);
+    expect(bundle.agent.instructions).not.toContain("Be verbose.");
     expect(bundle.tools.map((x) => x.key).sort()).toEqual(["clock.now"]); // the manifest can only shrink from the frozen list
     expect((await getConversation(t.c, conv.conversation.id)).status).toBe("replying");
   });

@@ -19,7 +19,7 @@ const ev = <T extends string, P extends z.ZodRawShape>(type: T, payload: P) =>
 /** Events whose payload IS an existing schema (a note, a meter, a handoff). */
 const evOf = <T extends string, P extends z.ZodType>(type: T, payload: P) => z.object({ ...base, type: z.literal(type), payload });
 
-export const AGENT_CHANGE_ASPECTS = ["instructions", "model", "provider", "tools", "grants", "limits"] as const;
+export const AGENT_CHANGE_ASPECTS = ["instructions", "model", "provider", "tools", "grants", "limits", "prompt"] as const;
 export const AgentChangeAspectSchema = z.enum(AGENT_CHANGE_ASPECTS);
 export type AgentChangeAspect = z.infer<typeof AgentChangeAspectSchema>;
 

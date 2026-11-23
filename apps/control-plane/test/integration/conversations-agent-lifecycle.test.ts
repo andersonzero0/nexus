@@ -78,8 +78,9 @@ describe("a running turn keeps its starting configuration, also across a resume 
       const conv = await createConversation(t.c, agent.id, "script:chat-approval go");
       const turnId = conv.turn.id;
       const first = await t.h.internal<ClaimBundle>("POST", `/executions/${turnId}/claim`, { runnerId: "frozen-1", jobKind: "start" }, t.h.runtimeToken);
-      expect(first.body.agent.instructions).toBe("STARTING-INSTRUCTIONS");
-      expect(first.body.tools.map((x) => x.key).sort()).toEqual(["calculator.evaluate", "clock.now", "desktop.mouse"]);
+      // the agent's own instructions are the frozen ones; the platform may add where the agent works after them (not part of what the owner edits)
+      expect(first.body.agent.instructions.endsWith("STARTING-INSTRUCTIONS")).toBe(true);
+      expect(first.body.tools.map((x) => x.key).sort()).toEqual(["calculator.evaluate", "clock.now", "desktop.mouse", "output.read"]);
       const tok1 = first.body.executionToken;
       const step = await t.h.internal<{ stepId: string }>("POST", `/executions/${turnId}/steps`, { index: 0, modelId: "scripted-1" }, tok1);
       await t.h.internal("POST", `/executions/${turnId}/steps/${step.body.stepId}/complete`, { stopReason: "tool_use", modelIdUsed: "scripted-1", usage: { inputTokens: 5, outputTokens: 1 } }, tok1);
@@ -95,8 +96,9 @@ describe("a running turn keeps its starting configuration, also across a resume 
 
       const second = await t.h.internal<ClaimBundle>("POST", `/executions/${turnId}/claim`, { runnerId: "frozen-2", jobKind: "continue" }, t.h.runtimeToken);
       expect(second.status).toBe(200);
-      expect(second.body.agent.instructions).toBe("STARTING-INSTRUCTIONS");
-      expect(second.body.tools.map((x) => x.key).sort()).toEqual(["clock.now", "desktop.mouse"]); // can only shrink from the frozen list
+      expect(second.body.agent.instructions.endsWith("STARTING-INSTRUCTIONS")).toBe(true);
+      expect(second.body.agent.instructions).not.toContain("CHANGED-INSTRUCTIONS");
+      expect(second.body.tools.map((x) => x.key).sort()).toEqual(["clock.now", "desktop.mouse", "output.read"]); // can only shrink from the frozen list
       // the gateway, not the manifest, is the authority: the removed tool is denied
       const tok2 = second.body.executionToken;
       const denied = (await t.h.internal<ToolCallResponse>("POST", `/executions/${turnId}/tool-calls`, { idempotencyKey: `${turnId}:c2`, stepId: step.body.stepId, toolCallId: "c2", toolKey: "calculator.evaluate", input: { expression: "1+1" } }, tok2)).body;

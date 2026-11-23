@@ -40,3 +40,12 @@ describe("access entries (US3)", () => {
     expect(describeEvent(ev("tool.failed", { error: { message: "boom" }, durationMs: 1 }))?.kind).toBeUndefined();
   });
 });
+
+describe("platform reminder (spec 004, FR-048)", () => {
+  it("is a warning-toned note in the run timeline", () => {
+    expect(describeEvent(ev("platform.reminder", { kind: "failure", code: "TOOL_ERROR", text: "Platform note: x" }))).toMatchObject({ title: "Platform note: try another way", tone: "warning" });
+    const denial = describeEvent(ev("platform.reminder", { kind: "denial", code: "APPROVAL_REJECTED", text: "Platform note: y" }));
+    expect(denial?.title).toBe("Platform note: do not try that again");
+    expect(denial?.detail).toContain("APPROVAL_REJECTED");
+  });
+});

@@ -1,0 +1,53 @@
+{
+  "name": "chat-stable",
+  "turns": [
+    {
+      "requireInSystem": [
+        "[m1 lesson] When X fails, do Y"
+      ],
+      "text": "Reply {{userCount}} with the same notes.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "requireInSystem": [
+        "[m1 lesson] When X fails, do Y"
+      ],
+      "text": "Reply {{userCount}} with the same notes.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "requireInSystem": [
+        "[m1 lesson] When X fails, do Y"
+      ],
+      "text": "Reply {{userCount}} with the same notes.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "requireInSystem": [
+        "[m1 lesson] When X fails, do Y"
+      ],
+      "text": "Reply {{userCount}} with the same notes.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "requireInSystem": [
+        "[m1 lesson] When X fails, do Y"
+      ],
+      "text": "Reply {{userCount}} with the same notes.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    },
+    {
+      "requireInSystem": [
+        "[m1 lesson] When X fails, do Y"
+      ],
+      "text": "Reply {{userCount}} with the same notes.",
+      "toolCalls": [],
+      "stopReason": "end_turn"
+    }
+  ]
+}

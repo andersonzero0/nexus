@@ -42,6 +42,9 @@ describe("settings defaults (quoted from data-model)", () => {
       retention_visual_days: 30,
       retention_model_capture_days: 30,
       model_capture_enabled: true,
+      // spec 004: the owner profile is empty by default
+      profile: { addressAs: null, language: null, timezone: null, units: null },
+      profileTimezoneEffective: "UTC",
     });
   });
 });
@@ -78,7 +81,7 @@ describe("execution events", () => {
     seq: 1, at: "2026-11-16T12:00:00Z", actor: "platform" as const,
   };
   it("covers every event type from the protocol", () => {
-    expect(EXECUTION_EVENT_TYPES).toHaveLength(33);
+    expect(EXECUTION_EVENT_TYPES).toHaveLength(34); // spec 004 adds platform.reminder
     expect(EXECUTION_EVENT_TYPES).toContain("tool.outcome_unknown");
   });
   it("validates a state change and rejects a wrong payload", () => {

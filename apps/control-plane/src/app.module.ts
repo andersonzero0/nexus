@@ -35,6 +35,8 @@ import { DashboardModule } from "./modules/dashboard/dashboard.module.js";
 import { HostModule } from "./modules/host/host.module.js";
 import { IntegrationsModule } from "./modules/integrations/integrations.module.js";
 import { ToolsModule } from "./modules/tools/tools.module.js";
+import { PromptModule } from "./modules/prompt/prompt.module.js";
+import { QualityModule } from "./modules/quality/quality.module.js";
 import type { Pool } from "pg";
 
 export { CRYPTO };
@@ -101,6 +103,8 @@ export class AppModule {
         ConversationsModule,
         HistoryModule,
         DashboardModule,
+        PromptModule,
+        QualityModule,
         GatewayModule,
         InternalApiModule,
         OpenApiModule,

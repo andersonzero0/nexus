@@ -7,7 +7,14 @@ import { OpenAICompatibleEngine } from "./openai-compatible/openai-compatible-en
 import type { ReasoningEngine } from "./port.js";
 import { ScriptedEngine } from "./scripted/scripted-engine.js";
 
-export function engineFor(bundle: ClaimBundle, config: { scriptedProvider: boolean; engine: "mastra" | "direct"; scriptDir: string | undefined; scriptFile: string | undefined }): ReasoningEngine {
+/** The part of a claim an engine needs: a prompt Test builds the same shape from its own bundle. */
+export interface EngineSource {
+  readonly model: Pick<ClaimBundle["model"], "providerKind" | "baseUrl" | "apiKey" | "contextWindow">;
+  readonly transcript: ClaimBundle["transcript"];
+  readonly execution: { readonly task: string; readonly conversation?: Pick<NonNullable<ClaimBundle["execution"]["conversation"]>, "kind"> | undefined };
+}
+
+export function engineFor(bundle: EngineSource, config: { scriptedProvider: boolean; engine: "mastra" | "direct"; scriptDir: string | undefined; scriptFile: string | undefined }): ReasoningEngine {
   if (bundle.model.providerKind === "scripted" || config.scriptedProvider) {
     const dir = config.scriptDir ?? join(process.cwd(), "../../packages/testkit/scripts");
     // Dev/test only: the first user text block of the transcript starting with `script:<name>` picks `<scriptDir>/<name>.json`

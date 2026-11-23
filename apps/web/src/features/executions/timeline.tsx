@@ -44,6 +44,7 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
     case "execution.result": return { title: "Result", detail: e.payload.result, tone: "success" };
     case "execution.error": return { title: `Error ${e.payload.code}`, detail: e.payload.message, tone: "danger" };
     case "warning": return { title: `Warning ${e.payload.code}`, detail: e.payload.message, tone: "warning" };
+    case "platform.reminder": return { title: e.payload.kind === "denial" ? "Platform note: do not try that again" : "Platform note: try another way", detail: `${e.payload.code}. ${e.payload.text}`, tone: "warning" };
     default: return null;
   }
 }

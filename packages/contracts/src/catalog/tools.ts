@@ -24,6 +24,22 @@ export interface ToolDefinition {
   readonly milestone: "M1" | "M2" | "M3";
   /** Offered only when the agent has `memory_mode = persistent`. */
   readonly requiresPersistentMemory?: boolean;
+  /**
+   * Spec 004: a platform aid (`tools.find`, `output.read`, `resources.list`) is never assignable and never listed by
+   * `GET /tools`; the platform offers it per run. Absent = false.
+   */
+  readonly platformAid?: boolean;
+}
+
+/**
+ * Spec 004 selection group of a tool: `type:<resourceType>` for a resource tool, `integration:<id>` for an MCP tool,
+ * `memory` for the `memory.*` tools, `utility` for every other global tool.
+ */
+export function toolGroupOf(tool: { readonly key: string; readonly kind: ToolKind; readonly resourceType?: string | null; readonly integrationId?: string | null }): string {
+  if (tool.kind === "resource" && tool.resourceType) return `type:${tool.resourceType}`;
+  if (tool.kind === "mcp") return `integration:${tool.integrationId ?? tool.key.split(".")[0] ?? "unknown"}`;
+  if (tool.key.startsWith("memory.")) return "memory";
+  return "utility";
 }
 
 const obj = (properties: Record<string, unknown>, required: string[] = []): JsonSchema => ({
@@ -34,8 +50,11 @@ const obj = (properties: Record<string, unknown>, required: string[] = []): Json
 });
 
 const resourceId = { type: "string", format: "uuid", description: "Omit only when exactly one in-scope resource of the type is granted." };
+/** Spec 004 (R7): the owner's name for the resource, as listed in "Where you work". The model sees this instead of `resourceId`. */
+const resource = { type: "string", minLength: 1, maxLength: 200, description: "Name of the resource as listed in 'Where you work'. Omit it when only one is available." };
 const selectorProps = {
   resourceId,
+  resource,
   selector: { type: "string", minLength: 1 },
   ref: { type: "string", minLength: 1 },
 };
@@ -53,18 +72,34 @@ export const TOOL_CATALOG = [
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
-    key: "memory.save", kind: "global", description: "Saves a note to the agent's persistent memory.", capability: null, resourceType: null,
-    inputSchema: obj({ content: { type: "string", minLength: 1, maxLength: 4000 } }, ["content"]),
+    key: "memory.save", kind: "global", description: "Saves a note to the agent's persistent memory. Say what kind of note it is: an owner preference, a lesson (what went wrong, then what to do instead) or a stable fact.", capability: null, resourceType: null,
+    inputSchema: obj({ content: { type: "string", minLength: 1, maxLength: 4000 }, type: { enum: ["preference", "lesson", "fact"] } }, ["content", "type"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M2", requiresPersistentMemory: true,
   },
   {
-    key: "memory.search", kind: "global", description: "Searches the agent's persistent memory.", capability: null, resourceType: null,
+    key: "memory.update", kind: "global", description: "Changes the text or the type of one of your memory notes, named by its ref (like m12).", capability: null, resourceType: null,
+    inputSchema: {
+      type: "object",
+      properties: { ref: { type: "string", pattern: "^m[1-9][0-9]{0,8}$" }, content: { type: "string", minLength: 1, maxLength: 4000 }, type: { enum: ["preference", "lesson", "fact"] } },
+      required: ["ref"],
+      anyOf: [{ required: ["content"] }, { required: ["type"] }],
+      additionalProperties: false,
+    },
+    producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M2", requiresPersistentMemory: true,
+  },
+  {
+    key: "memory.remove", kind: "global", description: "Removes one of your memory notes that turned out to be wrong, named by its ref (like m12).", capability: null, resourceType: null,
+    inputSchema: obj({ ref: { type: "string", pattern: "^m[1-9][0-9]{0,8}$" } }, ["ref"]),
+    producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M2", requiresPersistentMemory: true,
+  },
+  {
+    key: "memory.search", kind: "global", description: "Searches the agent's persistent memory. Returns lines like [m12 lesson] text.", capability: null, resourceType: null,
     inputSchema: obj({ query: { type: "string", minLength: 1, maxLength: 1000 } }, ["query"]),
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M2", requiresPersistentMemory: true,
   },
   {
     key: "desktop.screenshot", kind: "resource", description: "Takes a screenshot of the desktop.", capability: "desktop.view", resourceType: "desktop",
-    inputSchema: obj({ resourceId, scale: { type: "number", minimum: 0.25, maximum: 1 } }),
+    inputSchema: obj({ resourceId, resource, scale: { type: "number", minimum: 0.25, maximum: 1 } }),
     producesVisual: true, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
@@ -73,6 +108,7 @@ export const TOOL_CATALOG = [
       type: "object",
       properties: {
         resourceId,
+        resource,
         action: { enum: ["move", "click", "double_click", "right_click", "drag", "scroll"] },
         x: { type: "integer", minimum: 0 }, y: { type: "integer", minimum: 0 },
         toX: { type: "integer", minimum: 0 }, toY: { type: "integer", minimum: 0 },
@@ -89,6 +125,7 @@ export const TOOL_CATALOG = [
       type: "object",
       properties: {
         resourceId,
+        resource,
         keys: { type: "array", items: { type: "string" }, minItems: 1 },
         text: { type: "string", maxLength: 10000 },
       },
@@ -99,17 +136,17 @@ export const TOOL_CATALOG = [
   },
   {
     key: "browser.navigate", kind: "resource", description: "Navigates the browser to an http(s) URL.", capability: "browser.navigate", resourceType: "browser",
-    inputSchema: obj({ resourceId, url: { type: "string", format: "uri", pattern: "^https?://" } }, ["url"]),
+    inputSchema: obj({ resourceId, resource, url: { type: "string", format: "uri", pattern: "^https?://" } }, ["url"]),
     producesVisual: true, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
     key: "browser.read_page", kind: "resource", description: "Reads the current page as text or accessibility tree.", capability: "browser.read", resourceType: "browser",
-    inputSchema: obj({ resourceId, mode: { enum: ["text", "accessibility"] }, maxChars: { type: "integer", minimum: 1, maximum: 32768 } }, ["mode"]),
+    inputSchema: obj({ resourceId, resource, mode: { enum: ["text", "accessibility"] }, maxChars: { type: "integer", minimum: 1, maximum: 32768 } }, ["mode"]),
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
     key: "browser.screenshot", kind: "resource", description: "Takes a screenshot of the browser page.", capability: "browser.read", resourceType: "browser",
-    inputSchema: obj({ resourceId, fullPage: { type: "boolean" } }),
+    inputSchema: obj({ resourceId, resource, fullPage: { type: "boolean" } }),
     producesVisual: true, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
@@ -129,62 +166,89 @@ export const TOOL_CATALOG = [
   },
   {
     key: "browser.press", kind: "resource", description: "Presses a key or key combination.", capability: "browser.interact", resourceType: "browser",
-    inputSchema: obj({ resourceId, keys: { type: "string", minLength: 1 } }, ["keys"]),
+    inputSchema: obj({ resourceId, resource, keys: { type: "string", minLength: 1 } }, ["keys"]),
     producesVisual: true, safeToRetry: false, sensitiveParams: [], milestone: "M1",
   },
   {
     key: "browser.download", kind: "resource", description: "Downloads a file into the environment workspace.", capability: "browser.download", resourceType: "browser",
-    inputSchema: obj({ resourceId, url: { type: "string", format: "uri" }, ref: { type: "string" } }),
+    inputSchema: obj({ resourceId, resource, url: { type: "string", format: "uri" }, ref: { type: "string" } }),
     producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M1",
   },
   {
     key: "terminal.exec", kind: "resource", description: "Runs a command in the environment terminal.", capability: "terminal.exec", resourceType: "terminal",
-    inputSchema: obj({ resourceId, command: { type: "string", minLength: 1 }, args: { type: "array", items: { type: "string" } }, cwd: { type: "string" } }, ["command"]),
+    inputSchema: obj({ resourceId, resource, command: { type: "string", minLength: 1 }, args: { type: "array", items: { type: "string" } }, cwd: { type: "string" } }, ["command"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M2",
   },
   {
     key: "fs.list", kind: "resource", description: "Lists a directory in the environment filesystem.", capability: "fs.read", resourceType: "filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" } }, ["path"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" } }, ["path"]),
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M2",
   },
   {
     key: "fs.read", kind: "resource", description: "Reads a file in the environment filesystem.", capability: "fs.read", resourceType: "filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" } }, ["path"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" } }, ["path"]),
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M2",
   },
   {
     key: "fs.write", kind: "resource", description: "Writes a file in the environment filesystem.", capability: "fs.write", resourceType: "filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" }, content: { type: "string" } }, ["path", "content"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" }, content: { type: "string" } }, ["path", "content"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: ["/content"], milestone: "M2",
   },
   {
     key: "fs.delete", kind: "resource", description: "Deletes a file in the environment filesystem.", capability: "fs.delete", resourceType: "filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" } }, ["path"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" } }, ["path"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M2",
   },
   {
     key: "host_fs.list", kind: "resource", description: "Lists a directory in an enabled host folder.", capability: "host_fs.read", resourceType: "host_filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" } }, ["path"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" } }, ["path"]),
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M3",
   },
   {
     key: "host_fs.read", kind: "resource", description: "Reads a file in an enabled host folder.", capability: "host_fs.read", resourceType: "host_filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" } }, ["path"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" } }, ["path"]),
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M3",
   },
   {
     key: "host_fs.write", kind: "resource", description: "Writes a file in an enabled host folder.", capability: "host_fs.write", resourceType: "host_filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" }, content: { type: "string" } }, ["path", "content"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" }, content: { type: "string" } }, ["path", "content"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: ["/content"], milestone: "M3",
   },
   {
     key: "host_fs.delete", kind: "resource", description: "Deletes a file in an enabled host folder.", capability: "host_fs.delete", resourceType: "host_filesystem",
-    inputSchema: obj({ resourceId, path: { type: "string" } }, ["path"]),
+    inputSchema: obj({ resourceId, resource, path: { type: "string" } }, ["path"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M3",
+  },
+  // Spec 004 platform aids: offered per run, never assignable, never listed by `GET /tools` (R13).
+  {
+    key: "tools.find", kind: "global", description: "Finds more of your tools by what you need them for. The tools it names can be used from your next step.", capability: null, resourceType: null,
+    inputSchema: obj({ query: { type: "string", minLength: 1, maxLength: 200 } }, ["query"]),
+    producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M1", platformAid: true,
+  },
+  {
+    key: "output.read", kind: "global", description: "Reads more of a long tool output that was cut, by its ref (like o7k2m9q): a range of lines, or the lines that contain a word.", capability: null, resourceType: null,
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: { type: "string", pattern: "^o[0-9a-z]{6}$" },
+        startLine: { type: "integer", minimum: 1 },
+        lineCount: { type: "integer", minimum: 1, maximum: 400 },
+        find: { type: "string", minLength: 1, maxLength: 200 },
+      },
+      required: ["ref"],
+      allOf: [{ not: { required: ["find", "startLine"] } }, { not: { required: ["find", "lineCount"] } }],
+      additionalProperties: false,
+    },
+    producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M1", platformAid: true,
+  },
+  {
+    key: "resources.list", kind: "global", description: "Lists the machines and resources you can use, with what each is for. Use it to find the exact name to pass in \"resource\".", capability: null, resourceType: null,
+    inputSchema: obj({ type: { type: "string", minLength: 1, maxLength: 40 }, query: { type: "string", minLength: 1, maxLength: 100 } }),
+    producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M1", platformAid: true,
   },
   {
     key: "host_terminal.exec", kind: "resource", description: "Runs an allowlisted command on the host.", capability: "host_terminal.exec", resourceType: "host_terminal",
-    inputSchema: obj({ resourceId, command: { type: "string", minLength: 1 }, args: { type: "array", items: { type: "string" } }, cwd: { type: "string" } }, ["command", "args", "cwd"]),
+    inputSchema: obj({ resourceId, resource, command: { type: "string", minLength: 1 }, args: { type: "array", items: { type: "string" } }, cwd: { type: "string" } }, ["command", "args", "cwd"]),
     producesVisual: false, safeToRetry: false, sensitiveParams: [], milestone: "M3",
   },
 ] as const satisfies readonly ToolDefinition[];

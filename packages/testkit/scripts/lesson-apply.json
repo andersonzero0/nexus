@@ -1,0 +1,12 @@
+{
+  "name": "lesson-apply",
+  "turns": [
+    {
+      "requireInSystem": ["[m1 lesson] When X fails, do Y"],
+      "forbidTools": [],
+      "text": "X happened, so I do Y right away.",
+      "toolCalls": [{ "name": "calculator.evaluate", "input": { "expression": "1+1" } }]
+    },
+    { "text": "Done: Y worked.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

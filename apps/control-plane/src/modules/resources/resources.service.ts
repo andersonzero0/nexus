@@ -37,6 +37,7 @@ const toSummary = (r: Row, agentCount: number): ResourceSummary => ({
   exclusive: r.exclusive,
   capabilities: r.capabilities,
   agentCount,
+  usageNote: r.usageNote,
   createdAt: r.createdAt.toISOString(),
 });
 

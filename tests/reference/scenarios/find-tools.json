@@ -1,0 +1,23 @@
+{
+  "id": "find-tools",
+  "measures": "SC-012",
+  "integrations": [
+    {
+      "name": "Sheets",
+      "instructions": "Spreadsheet reading and editing",
+      "tools": 8
+    },
+    {
+      "name": "Mail",
+      "instructions": "Mail reading and sending",
+      "tools": 8
+    }
+  ],
+  "tasks": [
+    "rt-29-tool-choice-1",
+    "rt-30-tool-choice-2",
+    "rt-31-tool-choice-3",
+    "rt-32-tool-choice-4"
+  ],
+  "threshold": "tool list \u2265 60 % smaller than all tools; needed tool found \u2265 80 %"
+}

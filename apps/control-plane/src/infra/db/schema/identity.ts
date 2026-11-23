@@ -34,8 +34,17 @@ export const userSettings = nexus.table("user_settings", {
   retentionVisualDays: integer("retention_visual_days").notNull().default(30),
   retentionModelCaptureDays: integer("retention_model_capture_days").notNull().default(30),
   modelCaptureEnabled: boolean("model_capture_enabled").notNull().default(true),
+  /** Spec 004 owner profile (FR-013): all optional, redacted. */
+  profileAddressAs: text("profile_address_as"),
+  profileLanguage: text("profile_language"),
+  /** IANA name; null → host timezone. */
+  profileTimezone: text("profile_timezone"),
+  profileUnits: text("profile_units"),
   updatedAt: tstz("updated_at").notNull().defaultNow(),
 }, (t) => [
+  check("user_settings_profile_address_chk", sql`${t.profileAddressAs} IS NULL OR char_length(${t.profileAddressAs}) BETWEEN 1 AND 80`),
+  check("user_settings_profile_language_chk", sql`${t.profileLanguage} IS NULL OR char_length(${t.profileLanguage}) BETWEEN 1 AND 40`),
+  check("user_settings_profile_units_chk", sql`${t.profileUnits} IS NULL OR ${t.profileUnits} IN ('metric','imperial')`),
   // enum enforced in the DB as well as by Zod
   check("user_settings_quality_chk", sql`${t.monitoringQuality} IN ('low','balanced','high')`),
   check("user_settings_retention_chk", sql`${t.retentionVisualDays} >= 0 AND ${t.retentionModelCaptureDays} >= 0`),

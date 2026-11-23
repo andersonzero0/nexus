@@ -27,16 +27,17 @@ async function run(agentId: string, tool: string, input: unknown): Promise<{ bun
 }
 
 describe("agent memory (US1 M2 increment)", () => {
-  it("memory saved in one execution is returned in the next ClaimBundle.agent.memoryItems", async () => {
+  it("memory saved in one execution is found by memory.search in the next (the notes reach the prompt as a layer, not as memoryItems)", async () => {
     const agent = await createAgent(c, provider, { memoryMode: "persistent", toolKeys: ["memory.save", "memory.search"] });
-    const first = await run(agent.id, "memory.save", { content: "The user prefers metric units." });
+    const first = await run(agent.id, "memory.save", { content: "The user prefers metric units.", type: "fact" });
     expect(first.bundle.tools.map((t) => t.key).sort()).toEqual(["memory.save", "memory.search"]);
     expect(first.bundle.agent.memoryItems).toEqual([]);
-    expect(first.res.body).toMatchObject({ status: "succeeded" });
+    expect(first.res.body).toMatchObject({ status: "succeeded", result: { content: [{ type: "text", text: "Saved as m1 (fact)." }] } });
 
     const second = await run(agent.id, "memory.search", { query: "metric" });
-    expect(second.bundle.agent.memoryItems).toEqual(["The user prefers metric units."]);
-    expect(second.res.body).toMatchObject({ status: "succeeded", result: { content: [{ type: "text", text: expect.stringContaining("metric units") as string }] } });
+    expect(second.bundle.agent.memoryItems).toEqual([]); // spec 004: memory is a prompt layer; the field is deprecated and always empty
+    // spec 004: search lines are `[m<ref> <type>] <text>`
+    expect(second.res.body).toMatchObject({ status: "succeeded", result: { content: [{ type: "text", text: expect.stringMatching(/^\[m1 fact\] The user prefers metric units\.$/) as string }] } });
 
     const list = await c.get<MemoryItem[]>(`/agents/${agent.id}/memory`);
     expect(list.status).toBe(200);
@@ -46,7 +47,7 @@ describe("agent memory (US1 M2 increment)", () => {
 
   it("memory_mode=none offers no memory tools and refuses a memory call", async () => {
     const agent = await createAgent(c, provider, { memoryMode: "none", toolKeys: ["clock.now", "memory.save"] });
-    const r = await run(agent.id, "memory.save", { content: "should not be stored" });
+    const r = await run(agent.id, "memory.save", { content: "should not be stored", type: "fact" });
     expect(r.bundle.tools.map((t) => t.key)).toEqual(["clock.now"]);
     expect(r.res.body).toMatchObject({ status: "denied" });
     expect((await c.get<MemoryItem[]>(`/agents/${agent.id}/memory`)).body).toEqual([]);
@@ -55,9 +56,9 @@ describe("agent memory (US1 M2 increment)", () => {
   it("lists, deletes one item and clears all, scoped to the agent", async () => {
     const a = await createAgent(c, provider, { memoryMode: "persistent", toolKeys: ["memory.save"] });
     const b = await createAgent(c, provider, { memoryMode: "persistent", toolKeys: ["memory.save"] });
-    await run(a.id, "memory.save", { content: "a1" });
-    await run(a.id, "memory.save", { content: "a2" });
-    await run(b.id, "memory.save", { content: "b1" });
+    await run(a.id, "memory.save", { content: "a1", type: "fact" });
+    await run(a.id, "memory.save", { content: "a2", type: "fact" });
+    await run(b.id, "memory.save", { content: "b1", type: "fact" });
     const items = (await c.get<MemoryItem[]>(`/agents/${a.id}/memory`)).body;
     expect(items.map((i) => i.content).sort()).toEqual(["a1", "a2"]);
 
@@ -71,7 +72,7 @@ describe("agent memory (US1 M2 increment)", () => {
 
   it("rejects over-long content before it is stored (≤ 4,000 chars)", async () => {
     const agent = await createAgent(c, provider, { memoryMode: "persistent", toolKeys: ["memory.save"] });
-    const r = await run(agent.id, "memory.save", { content: "x".repeat(4001) });
+    const r = await run(agent.id, "memory.save", { content: "x".repeat(4001), type: "fact" });
     expect(r.res.body).not.toMatchObject({ status: "succeeded" });
     expect((await c.get<MemoryItem[]>(`/agents/${agent.id}/memory`)).body).toEqual([]);
   });

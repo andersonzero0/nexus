@@ -115,8 +115,10 @@ describe("the conversation inbox route (spec 003) is the only addition and adds 
     "POST /executions/:id/steps/:stepId/complete", "POST /executions/:id/transcript", "POST /executions/:id/events", "POST /executions/:id/tool-calls",
     "GET /executions/:id/tool-calls/:idempotencyKey", "POST /executions/:id/finish",
   ];
-  it("`/executions/:id/inbox` is the only new internal route", () => {
-    const added = h.app.get(InternalApiServer).routeIds().filter((r) => !BASELINE.includes(r));
+  // spec 004 adds its own routes (asserted below); spec 003 added the inbox
+  const SPEC_004 = ["POST /prompt-tests/:id/claim", "POST /prompt-tests/:id/result", "POST /executions/:id/reminder"];
+  it("`/executions/:id/inbox` is the only new internal route of spec 003", () => {
+    const added = h.app.get(InternalApiServer).routeIds().filter((r) => !BASELINE.includes(r) && !SPEC_004.includes(r));
     expect(added).toEqual(["POST /executions/:id/inbox"]);
     expect(INTERNAL_ROUTE_ALLOWLIST).toContain("POST /executions/:id/inbox");
   });
@@ -150,5 +152,51 @@ describe("the conversation inbox route (spec 003) is the only addition and adds 
     expect(Object.keys(res.body).sort()).toEqual(["delivered", "entries", "version"]);
     expect(JSON.stringify(res.body)).not.toMatch(/apiKey|instructions|grant|capabilit/i);
     expect(await snapshot()).toBe(before);
+  });
+});
+
+describe("the reminder route (spec 004) adds no authority", () => {
+  it("is allowlisted, bound to the execution token and the runner, and only appends a platform note to the caller's own transcript", async () => {
+    expect(INTERNAL_ROUTE_ALLOWLIST).toContain("POST /executions/:id/reminder");
+    const c = h.client();
+    await c.post("/auth/login", { passphrase: "correct horse battery staple" });
+    const p = await scriptedProvider(c, "sec-provider-rem");
+    const a = await createAgent(c, p, { toolKeys: ["clock.now"] });
+    const b = await createAgent(c, p, { toolKeys: ["clock.now"] });
+    const mine = await claimAndStartStep(h, await submit(c, a.id), "runner-rem-a");
+    const theirs = await claimAndStartStep(h, await submit(c, b.id), "runner-rem-b");
+    const idOf = (bundle: ClaimBundle): string => bundle.execution.id;
+    const body = { runnerId: "runner-rem-a", expectedVersion: 1, stepIndex: 0 };
+    const call = (id: string, token?: string, b2: unknown = body) => h.internal<Record<string, unknown>>("POST", `/executions/${id}/reminder`, b2, token);
+    expect((await call(idOf(mine.bundle))).status).toBe(401); // no token
+    expect((await call(idOf(mine.bundle), h.runtimeToken)).status).toBe(401); // the service token is not an execution token
+    expect((await call(idOf(mine.bundle), theirs.bundle.executionToken)).status).toBe(401); // another run's token
+    expect((await call(idOf(mine.bundle), mine.bundle.executionToken, { runnerId: "runner-rem-a" })).status).toBe(400); // malformed
+    expect((await call(idOf(mine.bundle), mine.bundle.executionToken)).body).toEqual({ sent: false }); // nothing failed: nothing is added
+  });
+});
+
+describe("the prompt Test routes (spec 004) add no authority", () => {
+  it("the allowlist lists them and the live table serves exactly them", () => {
+    expect(INTERNAL_ROUTE_ALLOWLIST).toContain("POST /prompt-tests/:id/claim");
+    expect(INTERNAL_ROUTE_ALLOWLIST).toContain("POST /prompt-tests/:id/result");
+    const ids = h.app.get(InternalApiServer).routeIds();
+    expect(ids).toContain("POST /prompt-tests/:id/claim");
+    expect(ids).toContain("POST /prompt-tests/:id/result");
+  });
+
+  it("an execution token or no token can neither claim nor post a result; the claim of an unknown test is refused", async () => {
+    const c = h.client();
+    await c.post("/auth/login", { passphrase: "correct horse battery staple" });
+    const p = await scriptedProvider(c, "sec-provider-pt");
+    const a = await createAgent(c, p, { toolKeys: ["clock.now"] });
+    const id = await submit(c, a.id);
+    const { bundle } = await claimAndStartStep(h, id);
+    const unknown = "0190a0a0-0000-7000-8000-000000000001";
+    for (const token of [undefined, bundle.executionToken, "x"]) {
+      expect((await h.internal("POST", `/prompt-tests/${unknown}/claim`, { runnerId: "r" }, token)).status).toBe(401);
+      expect((await h.internal("POST", `/prompt-tests/${unknown}/result`, { outcome: "failed", error: { code: "X", message: "m" } }, token)).status).toBe(401);
+    }
+    expect((await h.internal("POST", `/prompt-tests/${unknown}/claim`, { runnerId: "r" }, h.runtimeToken)).status).toBe(409);
   });
 });

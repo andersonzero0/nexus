@@ -1,0 +1,9 @@
+{
+  "name": "resource-names",
+  "turns": [
+    { "text": "Taking a screenshot of Main PC.", "toolCalls": [{ "name": "desktop.screenshot", "input": { "resource": "Main PC" } }] },
+    { "text": "Trying the name from the list.", "toolCalls": [{ "name": "desktop.screenshot", "input": { "resource": "Main" } }] },
+    { "text": "Trying without a name.", "toolCalls": [{ "name": "desktop.screenshot", "input": {} }] },
+    { "text": "Done.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

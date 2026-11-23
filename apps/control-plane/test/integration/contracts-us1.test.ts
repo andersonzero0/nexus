@@ -90,6 +90,8 @@ describe("WebSocket event catalog", () => {
         "execution.result", "execution.error", "warning",
         // spec 003: an owner message entered a conversation turn (additive; contracts/websocket-protocol.md)
         "conversation.message_delivered",
+        // spec 004: the platform's one reminder after a failed or denied last action
+        "platform.reminder",
       ].sort(),
     );
   });

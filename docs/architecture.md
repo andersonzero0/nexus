@@ -71,6 +71,21 @@ An agent has many **conversations**; each is a chain of **turns** and each turn 
   against the model's window (probed for Ollama). A long conversation continues in a new one from an owner-reviewed **handoff note**.
 - History (`GET /history`) shows a conversation as ONE entry however many turns it has; the Executions page and task list are unchanged.
 
+## Prompt, memory and quality (spec 004)
+
+`modules/prompt` (global; `executions` and `gateway` use only `PromptAssemblyService` and `RunPromptRepository`) assembles the system text in
+layers at the first claim of a run and freezes it in `run_prompts` with the tools sent, the excerpt budget and the counters (ADR-0010).
+
+- **Assembly flow**: claim → settings + profile + card (grants, resource names, integration lines) → memory selection (BM25-lite, budget) →
+  tool offer (pins, groups, aids) → `assemblePrompt` (pure, `packages/domain/src/prompt`) → reductions in a fixed order if over budget →
+  `run_prompts`. A turn of a conversation reuses the conversation's **frame** (`conversation_prompt_frames`) so the prefix stays byte-equal.
+- **Aids** (`tools.find`, `output.read`, `resources.list`) are platform tools (`platform_aid`): offered per run, executed in the gateway by
+  `platform-aids.ts`, never listed by `GET /tools`.
+- **Reminder route**: `POST /internal/v1/executions/:id/reminder` (runtime asks, control plane decides under the execution lock, event `platform.reminder`).
+- **Prompt-test route**: `/prompt-tests/:id/claim` and `/result` (internal) behind the `prompt-tests` queue; a Test never creates an execution.
+- `modules/quality` registers a terminal hook and an agent-deleted hook (like conversations): it folds counters into `agent_quality_daily`,
+  stores `owner_labels` and serves `GET /agents/:id/quality`. Aggregates have no FK to executions, so retention keeps them.
+
 ## Data and realtime
 
 - Postgres is the source of truth: the append-only event store (`execution_events`) is the authoritative history.

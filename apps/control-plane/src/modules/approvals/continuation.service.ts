@@ -13,6 +13,7 @@ import { LifecycleService } from "../executions/lifecycle.service.js";
 import { openInput } from "../gateway/approval-flow.js";
 import { AUTHORIZER, type Authorizer } from "../gateway/authorizer.js";
 import { GatewayService } from "../gateway/gateway.service.js";
+import { RunPromptRepository } from "../prompt/run-prompt.repository.js";
 import { ApprovalViewService, type ApprovalRow } from "./approval-view.service.js";
 
 type ToolRow = typeof tools.$inferSelect;
@@ -43,6 +44,7 @@ export class ContinuationService {
     @Inject(CRYPTO) private readonly crypto: CryptoService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(ApprovalViewService) private readonly view: ApprovalViewService,
+    @Inject(RunPromptRepository) private readonly runPrompts: RunPromptRepository,
   ) {
     // a request cancelled because its execution ended is announced like any other decision
     this.lifecycle.approvalDecided = (id) => {
@@ -198,6 +200,8 @@ export class ContinuationService {
     const code = to === "rejected" ? "APPROVAL_REJECTED" : to === "expired" ? "APPROVAL_EXPIRED" : "CANCELLED";
     await ctx.tx.update(toolInvocations).set({ status: to === "cancelled" ? "cancelled" : "rejected", decisionReason: reason, endedAt: now }).where(and(eq(toolInvocations.id, req.toolInvocationId), eq(toolInvocations.status, "awaiting_approval")));
     await ctx.emit(exec.id, { type: "approval.decided", actor, approvalRequestId: req.id, toolInvocationId: req.toolInvocationId, ...(req.resourceId ? { resourceId: req.resourceId } : {}), payload: { approvalRequestId: req.id, decision: to, ...(note ? { note } : {}) } });
+    // spec 004 (R19): a decision of the owner against the call is a permission denial in the run's quality signals
+    if (to !== "cancelled") await this.runPrompts.incrementPermissionDenials(ctx.tx, exec.id);
     if (to !== "cancelled") await ctx.emit(exec.id, { type: "tool.denied", actor: "platform", toolInvocationId: req.toolInvocationId, approvalRequestId: req.id, ...(req.resourceId ? { resourceId: req.resourceId } : {}), payload: { reason, code } });
     await this.auditDecision(ctx, req.ownerId, req, to, note, actor);
     await this.lifecycle.resumeAfterApproval(ctx, exec.id);

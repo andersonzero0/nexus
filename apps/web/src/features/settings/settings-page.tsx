@@ -6,6 +6,7 @@ import { BackToWorkspace } from "../../shared/ui/back-to-workspace";
 import { usePersonality } from "../../shared/personality/provider";
 import { PageLayout } from "../../shared/ui/states";
 import { Preferences } from "./preferences";
+import { ProfileSection } from "./profile-section";
 
 const OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string; Icon: NexusIcon; hint: string }> = [
   { value: "system", label: "System", Icon: ThemeIcon, hint: "Follow this device" },
@@ -60,6 +61,12 @@ export function SettingsPage() {
         <p className="text-sm text-[var(--nx-ink-2)]">NEXUS follows your device by default. Your choice is remembered in this browser.</p>
         <ThemeControl />
         <PersonalityControl />
+      </section>
+      <section aria-labelledby="profile-heading" className="nx-card mt-4 flex max-w-xl flex-col gap-3 p-4">
+        <h2 id="profile-heading" className="text-[length:var(--nx-text-lg)]">
+          About you
+        </h2>
+        <ProfileSection />
       </section>
       <section aria-labelledby="platform-heading" className="nx-card mt-4 flex max-w-xl flex-col gap-3 p-4">
         <h2 id="platform-heading" className="text-[length:var(--nx-text-lg)]">

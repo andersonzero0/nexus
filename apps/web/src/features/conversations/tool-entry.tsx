@@ -35,7 +35,7 @@ export function ToolEntry({ entry }: { entry: Tool }) {
   const panelId = useId();
   const live = LIVE.includes(entry.status);
   return (
-    <li className="nx-card flex flex-col gap-1 p-2 text-sm" data-testid="tool-entry" data-status={entry.status} data-tool={entry.toolKey}>
+    <li className="nx-card flex flex-col gap-1 px-2 py-1 text-sm" data-testid="tool-entry" data-status={entry.status} data-tool={entry.toolKey}>
       <button type="button" aria-expanded={open} aria-controls={panelId} className="flex w-full flex-wrap items-center gap-2 text-left" onClick={() => { setOpen((o) => !o); }}>
         <span aria-hidden="true">{open ? "▾" : "▸"}</span>
         <code className="[font-family:var(--nx-font-mono)]">{entry.toolKey}</code>

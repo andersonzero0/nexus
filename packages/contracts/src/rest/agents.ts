@@ -136,5 +136,7 @@ export const ToolSummarySchema = z.object({
     .object({ key: z.string(), access: z.enum(["read", "write"]), sensitivity: z.enum(["low", "medium", "high"]) })
     .nullable(),
   enabled: z.boolean(),
+  /** Spec 004: the selection group (`type:<resourceType>`, `integration:<id>`, `memory`, `utility`); the pins picker groups by it. */
+  group: z.string().optional(),
 });
 export type ToolSummary = z.infer<typeof ToolSummarySchema>;

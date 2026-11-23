@@ -1,0 +1,8 @@
+{
+  "name": "lesson-save",
+  "turns": [
+    { "text": "Let me try the calculation.", "toolCalls": [{ "name": "calculator.evaluate", "input": { "expression": "1/" } }] },
+    { "text": "That failed. I will remember what to do instead.", "toolCalls": [{ "name": "memory.save", "input": { "type": "lesson", "content": "When X fails, do Y" } }] },
+    { "text": "Saved the lesson.", "toolCalls": [], "stopReason": "end_turn" }
+  ]
+}

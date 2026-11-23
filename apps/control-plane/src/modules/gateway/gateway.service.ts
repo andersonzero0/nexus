@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
-import { HANDOFF_NO_TOOLS, isHostSecurityRejection, type CapabilityKey, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
-import { evaluateLimits, uuidv7 } from "@nexus/domain";
+import { HANDOFF_NO_TOOLS, RUN_AIDS, describeResourceType, type ToolManifestEntry, isHostSecurityRejection, type CapabilityKey, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
+import { PERMISSION_DENIAL_CODES, closestTools, evaluateLimits, excerpt, outputRef, isNameRejection, quotedNames, uuidv7 } from "@nexus/domain";
 import { withSpan } from "@nexus/telemetry";
 import { and, eq, isNull } from "drizzle-orm";
 import { NexusError } from "../../common/errors.js";
@@ -24,7 +24,10 @@ import type { ExecutionRow } from "../executions/execution-mapper.js";
 import { ApprovalFlow } from "./approval-flow.js";
 import { AUTHORIZER, type Authorizer } from "./authorizer.js";
 import { GLOBAL_TOOL_EXECUTORS, ToolExecutionError } from "./global-tools/global-tools.js";
-import { maskPointers } from "./json-pointer.js";
+import { registerPlatformAid, requirePlatformAid } from "./platform-aids.js";
+import { PromptAidError, PromptAssemblyService } from "../prompt/prompt-assembly.service.js";
+import { RunPromptRepository } from "../prompt/run-prompt.repository.js";
+import { maskPointers } from "../../common/json-pointer.js";
 
 export const ADAPTER_REGISTRY = Symbol("NEXUS_ADAPTER_REGISTRY");
 export const MODEL_OUTPUT_LIMIT = 32 * 1024;
@@ -76,8 +79,23 @@ export class GatewayService {
     @Inject(HostBridgeService) private readonly hostBridge: HostBridgeService,
     @Inject(McpSessions) private readonly mcp: McpSessions,
     @Inject(LeasesService) private readonly leases: LeasesService,
+    @Inject(RunPromptRepository) private readonly runPrompts: RunPromptRepository,
+    @Inject(PromptAssemblyService) private readonly promptAssembly: PromptAssemblyService,
   ) {
     addFormats.default(this.ajv);
+    // spec 004 platform aids; the logic lives with prompt assembly, the gateway only authorizes and dispatches
+    registerPlatformAid("resources.list", async (input, ctx) => ({ text: await this.promptAssembly.listResources(ctx, input, this.db) }));
+    registerPlatformAid("tools.find", async (input, ctx) => {
+      const r = await this.promptAssembly.findTools(ctx, input, this.db);
+      return { text: r.text, addedTools: r.added };
+    });
+    registerPlatformAid("output.read", async (input, ctx) => {
+      try {
+        return { text: await this.promptAssembly.readOutput(ctx, input, this.db) };
+      } catch (e) {
+        throw e instanceof PromptAidError ? new ToolExecutionError(e.code, e.message) : e;
+      }
+    });
   }
 
   private get adapterCtx(): AdapterContext {
@@ -112,7 +130,10 @@ export class GatewayService {
     if (prepared.response) return prepared.response;
     const run = prepared.run;
     if (!run) throw new Error("gateway invariant: no response and no run");
-    return this.execute(execution, run.invocationId, run.tool, run.input, run.resourceId, run.grantId);
+    const done = await this.execute(execution, run.invocationId, run.tool, run.input, run.resourceId, run.grantId);
+    // spec 004 (R19): a call that succeeds after the reminder means the reminder worked
+    if (done.status === "succeeded") await this.runPrompts.markRecovered(this.db, execution.id);
+    return done;
   }
 
   /** `GET /executions/:id/tool-calls/:idempotencyKey` — poll for the resolution of a held / pending call. */
@@ -231,11 +252,15 @@ export class GatewayService {
           },
           ctx.tx,
         );
-        return { response: { status: "denied", invocationId, reason } };
+        // spec 004 (R19): quality signals, written in the same transaction as the denial
+        if (isNameRejection("denied", code)) await this.runPrompts.incrementNameRejections(ctx.tx, exec.id);
+        if (PERMISSION_DENIAL_CODES.has(code)) await this.runPrompts.incrementPermissionDenials(ctx.tx, exec.id);
+        return { response: { status: "denied", invocationId, reason, code } };
       };
       const fail = async (code: string, message: string): Promise<Prepared> => {
         await ctx.tx.update(toolInvocations).set({ status: "failed", error: { code, message }, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
         await ctx.emit(exec.id, { type: "tool.failed", actor: "platform", stepId: req.stepId, toolInvocationId: invocationId, payload: { durationMs: 0, error: { code, message } } });
+        if (isNameRejection("failed", code)) await this.runPrompts.incrementNameRejections(ctx.tx, exec.id);
         return { response: { status: "failed", invocationId, error: { code, message } } };
       };
 
@@ -243,12 +268,25 @@ export class GatewayService {
       if (exec.turnKind === "handoff") return deny("tools are not available while writing a handoff note", HANDOFF_NO_TOOLS);
 
       // 4. tool resolution: exists, enabled, assigned to the agent
-      if (!tool) return deny(`unknown tool ${req.toolKey}`, "TOOL_UNKNOWN");
+      // Spec 004 (FR-047): what this run was offered, so a name slip gets a useful answer (runs that predate the record keep the old texts)
+      const offeredRun = await this.runPrompts.findByExecution(ctx.tx, exec.id);
+      const offeredKeys = offeredRun ? [...new Set([...offeredRun.toolKeysSent, ...offeredRun.toolsFound, ...offeredRun.aids])] : [];
+      const findHint = offeredRun?.aids.includes("tools.find") ? " Call tools.find to look for more." : "";
+      const closestText = (): string => {
+        const c = closestTools(req.toolKey, offeredKeys);
+        return c.length > 0 ? ` Closest tools you have: ${c.join(", ")}.` : "";
+      };
+      if (!tool) return deny(offeredRun ? `There is no tool "${req.toolKey}".${closestText()}${findHint}` : `unknown tool ${req.toolKey}`, "TOOL_UNKNOWN");
       if (!tool.enabled) return deny(`tool ${tool.key} is disabled`, "TOOL_DISABLED");
-      const assigned = (await ctx.tx.select().from(agentToolAssignments).where(and(eq(agentToolAssignments.agentId, exec.agentId), eq(agentToolAssignments.toolId, tool.id))).limit(1))[0];
       const agent = (await ctx.tx.select({ deletedAt: agents.deletedAt, memoryMode: agents.memoryMode }).from(agents).where(eq(agents.id, exec.agentId)).limit(1))[0];
+      // Spec 004 (R13): a platform aid is never assigned; the platform offers it per run. It skips the assignment check, not any other.
+      const assigned = tool.platformAid
+        ? ((await this.runPrompts.findByExecution(ctx.tx, exec.id))?.aids.includes(tool.key) ? true : undefined)
+        : (await ctx.tx.select().from(agentToolAssignments).where(and(eq(agentToolAssignments.agentId, exec.agentId), eq(agentToolAssignments.toolId, tool.id))).limit(1))[0];
       if (!assigned || !agent) return deny(`tool ${tool.key} is not assigned to this agent`, "TOOL_NOT_ASSIGNED");
       if (tool.key.startsWith("memory.") && agent.memoryMode !== "persistent") return deny(`tool ${tool.key} requires persistent memory`, "TOOL_UNAVAILABLE");
+      // Spec 004: a tool the run was not offered is refused with the closest ones it has (the check never widens: it only narrows)
+      if (offeredRun && !offeredKeys.includes(tool.key)) return deny(`Tool "${tool.key}" is not available in this run.${closestText()}${findHint}`, "TOOL_NOT_OFFERED");
 
       // 5. input validation against the tool's JSON Schema
       const input = (req.input ?? {}) as Record<string, unknown>;
@@ -262,7 +300,11 @@ export class GatewayService {
       let resourceId: string | null = null;
       if (tool.kind !== "global") {
         const resolved = await this.resolveResource(ctx, exec, tool, input);
-        if ("failure" in resolved) return resolved.failure === "ambiguous" ? fail("RESOURCE_AMBIGUOUS", resolved.message) : deny(resolved.message, "RESOURCE_NOT_IN_SCOPE");
+        if ("failure" in resolved) {
+          if (resolved.failure === "ambiguous") return fail("RESOURCE_AMBIGUOUS", resolved.message);
+          if (resolved.failure === "unknown") return fail("RESOURCE_UNKNOWN", resolved.message);
+          return deny(resolved.message, "RESOURCE_NOT_IN_SCOPE");
+        }
         resourceId = resolved.resourceId;
         targetResourceId = resourceId;
         await ctx.tx.update(toolInvocations).set({ resourceId }).where(eq(toolInvocations.id, invocationId));
@@ -404,7 +446,9 @@ export class GatewayService {
       if (exec.cancelRequestedAt) return stop("cancelled", "CANCELLED", "cancelled");
       const hit = evaluateLimits({ limits: exec.limits, stepsCompleted: exec.stepCount, startedAt: exec.startedAt ?? exec.createdAt, now: new Date(), spendUsd: exec.usage.estCostUsd ?? 0 });
       if (hit && hit.limit !== "max_steps") return stop("failed", "LIMIT_REACHED", `Limit reached: ${hit.limit}`);
-      const assigned = (await ctx.tx.select().from(agentToolAssignments).where(and(eq(agentToolAssignments.agentId, exec.agentId), eq(agentToolAssignments.toolId, tool.id))).limit(1))[0];
+      const assigned = tool.platformAid
+        ? (await this.runPrompts.findByExecution(ctx.tx, exec.id))?.aids.includes(tool.key)
+        : (await ctx.tx.select().from(agentToolAssignments).where(and(eq(agentToolAssignments.agentId, exec.agentId), eq(agentToolAssignments.toolId, tool.id))).limit(1))[0];
       if (!tool.enabled || !assigned) return stop("denied", "TOOL_NOT_ASSIGNED", `tool ${tool.key} is not available to this agent`);
       const input = (req.input ?? {}) as Record<string, unknown>;
       const validate = this.validatorFor(tool);
@@ -441,7 +485,7 @@ export class GatewayService {
   }
 
   /** Step 6: resource-bound tools name a target `resourceId`, or use the single in-scope resource of their type. */
-  private async resolveResource(ctx: TxContext, exec: ExecutionRow, tool: ToolRow, input: Record<string, unknown>): Promise<{ resourceId: string } | { failure: "ambiguous" | "scope"; message: string }> {
+  private async resolveResource(ctx: TxContext, exec: ExecutionRow, tool: ToolRow, input: Record<string, unknown>): Promise<{ resourceId: string } | { failure: "ambiguous" | "scope" | "unknown"; message: string }> {
     if (tool.kind === "mcp") {
       // An integration tool has exactly one target: its own integration's resource. The authority is the agent's TOOL grant
       // (checked by authorize), not the execution's resource scope, and the agent cannot name another resource.
@@ -457,9 +501,21 @@ export class GatewayService {
       const hit = live.find((r) => r.id === named);
       return hit ? { resourceId: hit.id } : { failure: "scope", message: "the named resource is not in this execution's scope" };
     }
+    const label = describeResourceType(tool.resourceType ?? "").label;
+    // the names offered in an error are ONLY the in-scope ones of this tool's type (FR-046): a resource outside the grants is never confirmed
+    const names = quotedNames(live.map((r) => r.name));
+    // spec 004 (R7): the model names the resource as the owner does; case-insensitive after trim
+    const byName = typeof input["resource"] === "string" ? input["resource"].trim().toLowerCase() : undefined;
+    if (byName !== undefined && byName !== "") {
+      if (live.length === 0) return { failure: "scope", message: `no in-scope ${tool.resourceType ?? "resource"} is available to this execution` };
+      const hits = live.filter((r) => r.name.trim().toLowerCase() === byName);
+      if (hits.length === 1 && hits[0]) return { resourceId: hits[0].id };
+      if (hits.length > 1) return { failure: "ambiguous", message: `Several ${label}s are available: ${names}. Pass one of these names in "resource".` };
+      return { failure: "unknown", message: `No ${label} named "${(input["resource"] as string).trim().slice(0, 80)}". You can use: ${names}.` };
+    }
     if (live.length === 1 && live[0]) return { resourceId: live[0].id };
     if (live.length === 0) return { failure: "scope", message: `no in-scope ${tool.resourceType ?? "resource"} is available to this execution` };
-    return { failure: "ambiguous", message: `several ${tool.resourceType ?? "resource"}s are in scope; pass resourceId` };
+    return { failure: "ambiguous", message: `Several ${label}s are available: ${names}. Pass one of these names in "resource".` };
   }
 
   /**
@@ -476,7 +532,14 @@ export class GatewayService {
     if (tool.kind === "resource" || tool.kind === "mcp") return this.executeResource(execution, invocationId, tool, input, resourceId, grantId);
     const executionId = execution.id;
     const started = Date.now();
-    const exec = tool.key.startsWith("memory.")
+    let addedTools: readonly ToolManifestEntry[] | undefined;
+    const exec = tool.platformAid
+      ? async (i: Record<string, unknown>): Promise<string> => {
+          const r = await requirePlatformAid(tool.key)(i, { executionId, agentId: execution.agentId, ownerId: execution.ownerId });
+          addedTools = r.addedTools;
+          return r.text;
+        }
+      : tool.key.startsWith("memory.")
       ? (i: Record<string, unknown>) => this.memory.executeTool(tool.key, i, { agentId: execution.agentId, executionId })
       : GLOBAL_TOOL_EXECUTORS[tool.key];
     let text: string | undefined;
@@ -498,6 +561,7 @@ export class GatewayService {
       await this.events.run(async (ctx) => {
         await ctx.tx.update(toolInvocations).set({ status: "failed", error: { code: err.code, message }, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
         await ctx.emit(executionId, { type: "tool.failed", actor: "platform", toolInvocationId: invocationId, payload: { durationMs, error: { code: err.code, message } } });
+        if (isNameRejection("failed", err.code)) await this.runPrompts.incrementNameRejections(ctx.tx, executionId); // spec 004 (R19)
       });
       return { status: "failed", invocationId, error: { code: err.code, message } };
     }
@@ -505,15 +569,15 @@ export class GatewayService {
     // Output is untrusted data: redact, cap what the model sees (32 KB) and keep up to 10 MB aside.
     let full = this.redaction.redact(text);
     if (Buffer.byteLength(full) > FULL_OUTPUT_LIMIT) full = full.slice(0, FULL_OUTPUT_LIMIT);
-    const truncated = Buffer.byteLength(full) > MODEL_OUTPUT_LIMIT;
-    const forModel = truncated ? `${Buffer.from(full).subarray(0, MODEL_OUTPUT_LIMIT).toString("utf8")}${TRUNCATION_MARKER}` : full;
+    const shaped = await this.shapeOutput(executionId, invocationId, tool.key, full);
+    const { truncated, forModel } = shaped;
     const content: ToolResultContent = [{ type: "text", text: forModel }];
-    const blob = truncated ? await this.blobs.put({ kind: "tool_output", contentType: "text/plain; charset=utf-8", data: Buffer.from(full) }) : undefined;
+    const blob = shaped.blobId ? { id: shaped.blobId } : undefined;
 
     await this.events.run(async (ctx) => {
       await ctx.tx
         .update(toolInvocations)
-        .set({ status: "succeeded", resultSummary: content, truncated, resultBlobId: blob?.id ?? null, endedAt: new Date() })
+        .set({ status: "succeeded", resultSummary: content, truncated, resultBlobId: blob?.id ?? null, outputRef: shaped.outputRef, endedAt: new Date() })
         .where(eq(toolInvocations.id, invocationId));
       await ctx.emit(executionId, {
         type: "tool.succeeded",
@@ -522,7 +586,25 @@ export class GatewayService {
         payload: { durationMs, resultSummary: forModel.slice(0, 2000), truncated },
       });
     });
-    return { status: "succeeded", invocationId, result: { content }, truncated };
+    return { status: "succeeded", invocationId, result: { content }, truncated, ...(addedTools && addedTools.length > 0 ? { addedTools: [...addedTools] } : {}) };
+  }
+
+  /**
+   * What the model sees of a text result (spec 004, FR-055/056). A run with a recorded prompt gets an excerpt of at most its `excerptChars`
+   * (head + marker + tail) and a ref to read the rest with `output.read`; the full redacted text is kept in a blob. A run without one
+   * keeps the 32 KB rule. Platform aids (`tools.find`, `resources.list`, `output.read`) are bounded by their own contracts and are never excerpted.
+   */
+  private async shapeOutput(executionId: string, invocationId: string, toolKey: string, full: string): Promise<{ forModel: string; truncated: boolean; blobId: string | null; outputRef: string | null }> {
+    const run = (RUN_AIDS as readonly string[]).includes(toolKey) ? undefined : await this.runPrompts.findByExecution(this.db, executionId);
+    if (run && full.length > run.excerptChars) {
+      const ref = outputRef(invocationId);
+      const blob = await this.blobs.put({ kind: "tool_output", contentType: "text/plain; charset=utf-8", data: Buffer.from(full) });
+      return { forModel: excerpt(full, run.excerptChars, ref).text, truncated: true, blobId: blob.id, outputRef: ref };
+    }
+    const over = Buffer.byteLength(full) > MODEL_OUTPUT_LIMIT;
+    if (!over) return { forModel: full, truncated: false, blobId: null, outputRef: null };
+    const blob = await this.blobs.put({ kind: "tool_output", contentType: "text/plain; charset=utf-8", data: Buffer.from(full) });
+    return { forModel: `${Buffer.from(full).subarray(0, MODEL_OUTPUT_LIMIT).toString("utf8")}${TRUNCATION_MARKER}`, truncated: true, blobId: blob.id, outputRef: null };
   }
 
   // ---- resource tools (T151) -------------------------------------------------------------------------------
@@ -566,6 +648,7 @@ export class GatewayService {
       await this.events.run(async (ctx) => {
         await ctx.tx.update(toolInvocations).set({ status: "failed", error: { code, message }, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
         await ctx.emit(executionId, { type: "tool.failed", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { durationMs, error: { code, message } } });
+        if (isNameRejection("failed", code)) await this.runPrompts.incrementNameRejections(ctx.tx, executionId); // spec 004 (R19)
         // FR-038 / SC-006: an adapter that REJECTS an operation for security reasons (path outside the folder, link escape,
         // command or directory not allowed, capability revoked, read-only) leaves an audit record just like a gateway denial.
         if (isSecurityRejection(code)) {
@@ -585,10 +668,11 @@ export class GatewayService {
     // Adapter output is untrusted: redact text, cap what the model sees, keep the rest aside.
     const fullText = this.redaction.redact(outcome.content.filter((c) => c.type === "text").map((c) => c.text).join("\n"));
     const clipped = Buffer.byteLength(fullText) > FULL_OUTPUT_LIMIT ? fullText.slice(0, FULL_OUTPUT_LIMIT) : fullText;
-    const truncated = outcome.truncated || Buffer.byteLength(clipped) > MODEL_OUTPUT_LIMIT;
-    const forModel = Buffer.byteLength(clipped) > MODEL_OUTPUT_LIMIT ? `${Buffer.from(clipped).subarray(0, MODEL_OUTPUT_LIMIT).toString("utf8")}${TRUNCATION_MARKER}` : clipped;
+    const shaped = await this.shapeOutput(executionId, invocationId, tool.key, clipped);
+    const truncated = outcome.truncated || shaped.truncated;
+    const forModel = shaped.forModel;
     const content: ToolResultContent = [...(forModel.length > 0 ? [{ type: "text" as const, text: forModel }] : []), ...outcome.content.filter((c) => c.type === "image")];
-    const blob = Buffer.byteLength(clipped) > MODEL_OUTPUT_LIMIT ? await this.blobs.put({ kind: "tool_output", contentType: "text/plain; charset=utf-8", data: Buffer.from(clipped) }) : undefined;
+    const blob = shaped.blobId ? { id: shaped.blobId } : undefined;
 
     // After-action capture (FR-047). A failed capture never fails the action that already happened.
     let shot: { id: string; blobId: string; width: number; height: number; deleteAfter: Date } | undefined;
@@ -605,7 +689,7 @@ export class GatewayService {
     }
 
     await this.events.run(async (ctx) => {
-      await ctx.tx.update(toolInvocations).set({ status: "succeeded", resultSummary: content, truncated, resultBlobId: blob?.id ?? null, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
+      await ctx.tx.update(toolInvocations).set({ status: "succeeded", resultSummary: content, truncated, resultBlobId: blob?.id ?? null, outputRef: shaped.outputRef, endedAt: new Date() }).where(eq(toolInvocations.id, invocationId));
       for (const a of outcome.inputActivity ?? []) {
         if (resourceId) await ctx.emit(executionId, { type: "input.activity", actor: "platform", toolInvocationId: invocationId, resourceId, payload: { resourceId, kind: a.kind, ...(a.x !== undefined ? { x: a.x } : {}), ...(a.y !== undefined ? { y: a.y } : {}), ...(a.keys ? { keys: [...a.keys] } : {}), ...(a.textMasked ? { textMasked: a.textMasked } : {}) } });
       }

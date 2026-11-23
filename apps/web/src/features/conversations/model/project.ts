@@ -50,6 +50,8 @@ export type ChatEntry =
       readonly at: string;
     }
   | { readonly kind: "note"; readonly key: string; readonly note: Note; readonly at: string }
+  /** Spec 004 (FR-048): the platform's one reminder after a failed or denied last action. Not something the agent said. */
+  | { readonly kind: "platform_note"; readonly key: string; readonly turnId: string; readonly noteKind: "failure" | "denial"; readonly code: string; readonly text: string; readonly at: string }
   | { readonly kind: "turn_end"; readonly key: string; readonly turnId: string; readonly state: "failed" | "cancelled" | "interrupted"; readonly code: string | null; readonly reason: string; readonly at: string }
   | { readonly kind: "not_delivered"; readonly key: string; readonly text: string; readonly at: string }
   /** A reply the provider refused as too long before any output: nothing was sent, the text went back to the input (FR-028). */
@@ -96,6 +98,9 @@ function turnEntries(turn: TurnView): ChatEntry[] {
         break;
       case "agent.message":
         out.push({ kind: "agent", key, turnId: turn.id, text: e.payload.text, at: e.at });
+        break;
+      case "platform.reminder":
+        out.push({ kind: "platform_note", key, turnId: turn.id, noteKind: e.payload.kind, code: e.payload.code, text: e.payload.text, at: e.at });
         break;
       case "tool.requested": {
         const id = e.toolInvocationId ?? key;

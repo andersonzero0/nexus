@@ -1,0 +1,6 @@
+{
+  "name": "prompt-echo",
+  "turns": [
+    { "requireInSystem": ["You work for the owner", "Today:"], "text": "Today is {{today}}.", "usage": "transcript" }
+  ]
+}

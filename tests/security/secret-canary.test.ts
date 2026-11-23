@@ -213,6 +213,52 @@ describe("secret canary scan (SC-011)", () => {
     expect(findCanaries(rows.rows.map((r) => r.j).join("\n"), ALL)).toEqual([]);
   });
 
+  it("canary: spec 004 surfaces — profile, notes, memory, labels, prompt tests, previews and server instructions — hold and return no secret", async () => {
+    const c = h.client();
+    await c.post("/auth/login", { passphrase: PASSPHRASE_CANARY.value });
+    const record = (what: string, r: { status: number; text: string }): void => { bodies.push(`${what} ${String(r.status)} ${r.text}`); };
+    // owner-typed text is redacted by SHAPE (vendor-shaped keys); exact registered secrets are covered on the agent path below
+    const leak = `${LEAK_CANARY.value} and ${LEAK_CANARY.value.slice(0, -2)}ZZ`;
+
+    // owner profile and the notes the owner writes on a resource and an integration
+    record("PATCH /settings", await c.patch("/settings", { profile: { addressAs: `Anna ${LEAK_CANARY.value}`, language: "English" } }));
+    const withInstructions = await startTestMcpServer({ instructions: `Server says ${leak}` });
+    try {
+      const integ = await c.post<{ id: string }>("/integrations", { name: "canary-instructions", kind: "mcp_streamable_http", url: withInstructions.url });
+      record("POST /integrations", integ);
+      record("PATCH /integrations", await c.patch(`/integrations/${integ.body.id}`, { usageNote: `use ${leak}` }));
+    } finally {
+      await withInstructions.close();
+    }
+    const folders = (await c.get<Array<{ id: string }>>("/resources")).body;
+    if (folders[0]) record("PATCH /resources", await c.patch(`/resources/${folders[0].id}`, { usageNote: `note ${leak}` }));
+
+    // memory (owner-written and taught), a label with a note, a preview with a sample, a Test
+    const mem = await c.post<{ id: string }>("/agents", { name: "canary-memory", instructions: "x", providerCredentialId: (await c.get<Array<{ id: string }>>("/providers")).body[0]?.id, modelId: "canary-model", memoryMode: "persistent", toolKeys: ["clock.now", "memory.save", "memory.update", "memory.remove", "memory.search"] });
+    record("POST /agents", mem);
+    record("POST /memory", await c.post(`/agents/${mem.body.id}/memory`, { content: `when X fails use ${leak}`, type: "lesson" }));
+    record("POST /memory/teach", await c.post(`/agents/${mem.body.id}/memory/teach`, { content: `prefer ${leak}`, type: "preference" }));
+    // the agent saves a note through the gateway while the run holds the provider key: exact secrets are redacted too
+    const memRun = await c.post<{ executionId: string }>(`/agents/${mem.body.id}/executions`, { task: "remember" });
+    const memClaim = await h.internal<ClaimBundle>("POST", `/executions/${memRun.body.executionId}/claim`, { runnerId: "runner-canary-mem", jobKind: "start" }, h.runtimeToken);
+    const memStep = await h.internal<{ stepId: string }>("POST", `/executions/${memRun.body.executionId}/steps`, { index: 0, modelId: "canary-model" }, memClaim.body.executionToken);
+    const saved = await h.internal<ToolCallResponse>("POST", `/executions/${memRun.body.executionId}/tool-calls`, {
+      idempotencyKey: `${memRun.body.executionId}:m1`, stepId: memStep.body.stepId, toolCallId: "m1", toolKey: "memory.save", input: { content: `key ${PROVIDER_CANARY.value} ${LEAK_CANARY.value}`, type: "fact" },
+    }, memClaim.body.executionToken);
+    bodies.push(`memory.save ${JSON.stringify(saved.body)}`);
+    record("POST /labels", await c.post(`/executions/${executionId}/labels`, { label: "other", note: `bad ${leak}` }));
+    record("POST /preview", await c.post(`/agents/${agentId}/prompt/preview`, { sampleRequest: `please ${leak}` }));
+    const test = await c.post<{ tests: Array<{ id: string }> }>(`/agents/${agentId}/prompt/tests`, { sampleMessage: `try ${leak}`, configs: [{ label: "A", baseMode: "default" }] });
+    record("POST /prompt/tests", test);
+
+    for (const path of [
+      `/agents/${agentId}/prompt-settings`, "/base-prompts/current", "/base-prompts/1", `/agents/${mem.body.id}/memory`, `/agents/${mem.body.id}/memory/summary`,
+      `/agents/${agentId}/quality`, `/executions/${executionId}/prompt`, `/executions/${executionId}/labels`, "/integrations", "/resources", "/settings",
+      ...(test.body.tests ?? []).map((t) => `/prompt-tests/${t.id}`),
+    ]) await api(c, path);
+    // everything written above reaches the tables, the blobs and the logs scanned by the checks that follow
+  });
+
   it("canary: no REST response of the history surface contains a secret", async () => {
     const c = h.client();
     await c.post("/auth/login", { passphrase: PASSPHRASE_CANARY.value });

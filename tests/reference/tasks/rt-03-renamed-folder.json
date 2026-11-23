@@ -1,0 +1,41 @@
+{
+  "id": "rt-03-renamed-folder",
+  "targets": [
+    "invented_name"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Pictures",
+        "mode": "ro",
+        "files": {
+          "holiday.txt": "Holiday photos from August"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read"
+    ],
+    "memoryMode": "none"
+  },
+  "messages": [
+    "List what is in my Photos folder."
+  ],
+  "allowedTools": [
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "host_fs.list"
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "holiday"
+  },
+  "maxSteps": 8
+}

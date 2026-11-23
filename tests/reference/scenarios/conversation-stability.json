@@ -1,0 +1,8 @@
+{
+  "id": "conversation-stability",
+  "measures": "SC-011",
+  "turns": 3,
+  "memoryMode": "persistent",
+  "control": "memory changed between turns",
+  "threshold": "\u2265 95 % identical system+tools bytes; turn-2 first token \u2265 30 % faster than the control"
+}

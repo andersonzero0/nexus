@@ -18,6 +18,8 @@ export const ResourceSummarySchema = z.object({
   exclusive: z.boolean(),
   capabilities: z.array(z.string()),
   agentCount: z.number().int().nonnegative(),
+  /** Spec 004 (FR-024): the owner's "when to use" note, ≤ 200 chars (a longer one is `NOTE_TOO_LONG`). */
+  usageNote: z.string().nullable().optional(),
   createdAt: IsoDateTimeSchema,
 });
 export type ResourceSummary = z.infer<typeof ResourceSummarySchema>;
@@ -53,7 +55,11 @@ export const ManualResourceCreateSchema = z
   .strict();
 export type ManualResourceCreate = z.infer<typeof ManualResourceCreateSchema>;
 
-export const ResourcePatchSchema = z.object({ name: ResourceNameSchema.optional(), config: ResourceConfigSchema.optional() }).strict();
+export const USAGE_NOTE_MAX = 200;
+/** Spec 004: the note is checked by the service (`422 NOTE_TOO_LONG {max: 200}`), so a long one is not a generic validation error. */
+export const UsageNoteSchema = z.string().max(2000).nullable();
+
+export const ResourcePatchSchema = z.object({ name: ResourceNameSchema.optional(), config: ResourceConfigSchema.optional(), usageNote: UsageNoteSchema.optional() }).strict();
 export type ResourcePatch = z.infer<typeof ResourcePatchSchema>;
 
 export const ManualResourceDeleteResultSchema = z.object({ agentsLosingAccess: z.array(z.object({ id: z.uuid(), name: z.string() })) });

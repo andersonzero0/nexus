@@ -10,7 +10,7 @@ export const clampPanelWidth = (w: number): number => Math.max(PANEL_MIN, Math.m
  * canvas: opening, resizing or closing never changes the viewport or the selection. `Esc` closes it and focus goes back to the
  * block it was opened from (the caller does that in `onClose`).
  */
-export function SidePanel({ label, testId, dataId, width, onWidth, onClose, children }: { label: string; testId: string; dataId?: string | undefined; width: number; onWidth: (w: number) => void; onClose: () => void; children: ReactNode }) {
+export function SidePanel({ label, testId, dataId, width, onWidth, onClose, maximized = false, onRestore, children }: { label: string; testId: string; dataId?: string | undefined; width: number; onWidth: (w: number) => void; onClose: () => void; maximized?: boolean; onRestore?: (() => void) | undefined; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   const drag = useRef<{ startX: number; startW: number } | null>(null);
   useEffect(() => {
@@ -23,7 +23,8 @@ export function SidePanel({ label, testId, dataId, width, onWidth, onClose, chil
     if (e.key !== "Escape" || e.defaultPrevented) return;
     if ((e.target as HTMLElement).closest("dialog, [role='menu'], [role='listbox']")) return;
     e.stopPropagation();
-    onClose();
+    if (maximized && onRestore) onRestore();
+    else onClose();
   };
   const onHandleDown = (e: PointerEvent<HTMLDivElement>): void => {
     drag.current = { startX: e.clientX, startW: width };
@@ -42,7 +43,7 @@ export function SidePanel({ label, testId, dataId, width, onWidth, onClose, chil
   };
 
   return (
-    <aside ref={ref} tabIndex={-1} aria-label={label} data-testid={testId} data-id={dataId} className="nx-side-panel" style={{ width: `min(${String(width)}px, 100%)` }} onKeyDown={onKeyDown}>
+    <aside ref={ref} tabIndex={-1} aria-label={label} data-testid={testId} data-id={dataId} className="nx-side-panel" style={{ width: maximized ? "100%" : `min(${String(width)}px, 100%)` }} onKeyDown={onKeyDown}>
       <div
         role="separator"
         aria-orientation="vertical"

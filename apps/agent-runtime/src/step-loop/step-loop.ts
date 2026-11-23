@@ -36,9 +36,14 @@ export class StepLoop {
   /** Spec 003 (R9): tokens-per-char observed on the previous step of this run; calibrates the next window guard. */
   private observedTokensPerChar: number | undefined;
   private readonly sleep: (ms: number) => Promise<void>;
+  /** Spec 004 (FR-048): the outcome of the last tool call of this run (including calls replayed after a resume). */
+  /** Spec 004 (R14): the tools offered now; `tools.find` appends to it and the next model request sees them. */
+  private tools: ClaimBundle["tools"];
+  private lastOutcome: "succeeded" | "failed" | "denied" | null = null;
 
   constructor(private readonly options: StepLoopOptions) {
     this.transcript = [...options.bundle.transcript];
+    this.tools = [...options.bundle.tools];
     this.version = options.bundle.execution.transcriptVersion;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
@@ -89,6 +94,15 @@ export class StepLoop {
         await this.append([assistant]);
         if (result.text) await gateway.sendEvents([{ type: "agent.message", payload: { text: result.text } }]);
 
+        // Spec 004: about to end after a failed or denied last action → ask for the platform's one reminder (it decides; it is idempotent)
+        if (result.stopReason === "end_turn" && bundle.agent.reminders === true && (this.lastOutcome === "failed" || this.lastOutcome === "denied")) {
+          const reminder = await gateway.requestReminder({ expectedVersion: this.version, stepIndex: index }, this.options.control);
+          if (reminder.sent) {
+            this.transcript.push(reminder.entry);
+            this.version = reminder.version;
+            continue; // the next model request carries the note (heartbeat and step limits are checked as usual)
+          }
+        }
         if (result.stopReason === "end_turn" || result.stopReason === "max_tokens" || result.stopReason === "refusal") {
           await gateway.finish({ outcome: "completed", result: result.text }); return;
         }
@@ -118,6 +132,8 @@ export class StepLoop {
     }, this.options.control)));
     const suspended = suspensionOf(responses.map((response) => response.status));
     if (suspended) { await this.suspend(suspended); return true; }
+    this.noteOutcome(responses);
+    this.offerAdded(responses);
     await this.append([{ role: "tool", content: responses.map((response, i) => ({
       type: "tool_result" as const,
       toolCallId: calls[i]?.id ?? "unknown",
@@ -129,7 +145,7 @@ export class StepLoop {
   /** Size of what the next request carries: system + tool manifest + transcript. */
   private promptChars(): number {
     const { bundle } = this.options;
-    return bundle.agent.instructions.length + JSON.stringify(bundle.tools).length + JSON.stringify(this.transcript).length;
+    return bundle.agent.instructions.length + JSON.stringify(this.tools).length + JSON.stringify(this.transcript).length;
   }
 
   /** Returns true (after finishing the turn failed) when the guard blocks the request. */
@@ -178,7 +194,7 @@ export class StepLoop {
     const { bundle, engine, gateway } = this.options;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await engine.step({ modelId: bundle.model.modelId, system: bundle.agent.instructions, messages: this.transcript, tools: bundle.tools, settings: bundle.model.settings, signal: this.options.control });
+        return await engine.step({ modelId: bundle.model.modelId, system: bundle.agent.instructions, messages: this.transcript, tools: this.tools, settings: bundle.model.settings, signal: this.options.control });
       } catch (error: unknown) {
         if (error instanceof EngineAbortedError || this.options.control.aborted) throw error;
         const e = error instanceof EngineError ? error : new EngineError(error instanceof Error ? error.message : "Provider failed", "PROVIDER_ERROR", false);
@@ -192,6 +208,20 @@ export class StepLoop {
         await this.sleep(delayMs);
       }
     }
+  }
+
+  /** Tools a `tools.find` call added are offered from the next model request (deduplicated by key). */
+  private offerAdded(responses: ReadonlyArray<{ status: string; addedTools?: ClaimBundle["tools"] | undefined }>): void {
+    for (const r of responses) {
+      if (r.status !== "succeeded" || !r.addedTools) continue;
+      for (const t of r.addedTools) if (!this.tools.some((x) => x.key === t.key)) this.tools.push(t);
+    }
+  }
+
+  /** Remembers how the last call of a batch ended (spec 004): only a failed or denied last call can lead to the platform's reminder. */
+  private noteOutcome(responses: ReadonlyArray<{ status: string }>): void {
+    const last = responses[responses.length - 1]?.status;
+    this.lastOutcome = last === "succeeded" || last === "failed" || last === "denied" ? last : this.lastOutcome;
   }
 
   private async append(entries: TranscriptEntry[]): Promise<void> {

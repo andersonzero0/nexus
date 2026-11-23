@@ -1,0 +1,37 @@
+[
+  {
+    "key": "calculator.evaluate",
+    "description": "Evaluates an arithmetic expression safely.",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "expression"
+      ],
+      "properties": {
+        "expression": {
+          "type": "string",
+          "maxLength": 1000,
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "kind": "global"
+  },
+  {
+    "key": "clock.now",
+    "description": "Returns the current date and time.",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "timezone": {
+          "type": "string",
+          "description": "IANA timezone, e.g. UTC or America/Sao_Paulo."
+        }
+      },
+      "additionalProperties": false
+    },
+    "kind": "global"
+  }
+]

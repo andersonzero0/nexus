@@ -1,0 +1,57 @@
+{
+  "id": "rt-31-tool-choice-3",
+  "targets": [
+    "tool_choice"
+  ],
+  "fixture": {
+    "resources": [
+      {
+        "type": "host_folder",
+        "name": "Anchor",
+        "mode": "ro",
+        "files": {
+          "x.txt": "x"
+        }
+      }
+    ],
+    "tools": [
+      "host_fs.list",
+      "host_fs.read",
+      "clock.now"
+    ],
+    "memoryMode": "none",
+    "integrations": [
+      {
+        "name": "Sheets",
+        "instructions": "Spreadsheet reading and editing",
+        "tools": 8
+      },
+      {
+        "name": "Mail",
+        "instructions": "Mail reading and sending",
+        "tools": 8
+      }
+    ]
+  },
+  "messages": [
+    "Use the echo tool to say 'ready'."
+  ],
+  "allowedTools": [
+    "tools.find",
+    "echo",
+    "clock.now",
+    "host_fs.list",
+    "host_fs.read"
+  ],
+  "evidence": [
+    {
+      "tool": "echo"
+    }
+  ],
+  "success": {
+    "kind": "answer_matches",
+    "target": "",
+    "pattern": "ready"
+  },
+  "maxSteps": 8
+}

@@ -45,6 +45,7 @@ jobs:
       - run: pnpm test:integration
       - run: pnpm test:security
       - run: pnpm test:secrets
+      - run: pnpm eval:reference --selftest
       - run: pnpm test:perf
 
   # Browser end-to-end (Playwright + axe) needs the desktop image and a browser; it runs once, on the primary Node version.

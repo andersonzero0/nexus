@@ -109,11 +109,16 @@ describe("StepLoop suspend and resume around approvals (T191)", () => {
     const [req] = await pending(id);
     await c.post(`/approvals/${req?.id ?? ""}/reject`, { note: "no thanks" });
 
-    const second = new RecordingEngine(new ScriptedEngine({ name: "rej2", turns: [{ text: "Understood, I will not click.", toolCalls: [], stopReason: "end_turn", usage }] }));
+    const second = new RecordingEngine(new ScriptedEngine({ name: "rej2", turns: [
+      { text: "Understood, I will not click.", toolCalls: [], stopReason: "end_turn", usage },
+      // spec 004: ending right after a denial earns one platform note (reminders are on by default); the model answers it
+      { requireInTranscript: ["Platform note: the owner denied that action"], text: "I did not click: the owner said no, so that is not done.", toolCalls: [], stopReason: "end_turn", usage },
+    ] }));
     await run(id, "continue", second);
     expect(lastToolResults(second.requests[0] as EngineRequest)).toEqual(["DENIED: rejected by user"]);
+    expect(second.requests).toHaveLength(2);
     expect(envAgent.inputHits()).toHaveLength(0);
-    expect(await state(id)).toMatchObject({ state: "completed" });
+    expect(await state(id)).toMatchObject({ state: "completed", result: "I did not click: the owner said no, so that is not done." });
   });
 
   it("parallel calls: finished ones are not re-run, and all results come back in ONE tool message after the decision", async () => {

@@ -1,7 +1,7 @@
 import { Button } from "@heroui/react";
 import type { Note } from "@nexus/contracts";
 
-const ASPECT_LABEL: Record<string, string> = { instructions: "its instructions", model: "its model", provider: "its provider", tools: "its tools", grants: "what it may access", limits: "its limits" };
+const ASPECT_LABEL: Record<string, string> = { instructions: "its instructions", model: "its model", provider: "its provider", tools: "its tools", grants: "what it may access", limits: "its limits", prompt: "how it is prompted" };
 
 /** The text of a note. Notes are platform facts: they name what changed, never the values (FR-020). */
 export function noteText(note: Note): string {

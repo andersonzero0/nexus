@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ToolResultContentSchema, TranscriptEntrySchema } from "./claim.js";
+import { ToolManifestEntrySchema, ToolResultContentSchema, TranscriptEntrySchema } from "./claim.js";
 
 /** Postgres `text` and `jsonb` cannot hold U+0000: such a request is malformed, never a denial to record. */
 const noNul = (s: string): boolean => !s.includes("\u0000");
@@ -24,9 +24,16 @@ export const ToolResultForModelSchema = z.object({ content: ToolResultContentSch
 export type ToolResultForModel = z.infer<typeof ToolResultForModelSchema>;
 
 export const ToolCallResponseSchema = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("succeeded"), invocationId: z.uuid(), result: ToolResultForModelSchema, truncated: z.boolean() }),
+  z.object({
+    status: z.literal("succeeded"),
+    invocationId: z.uuid(),
+    result: ToolResultForModelSchema,
+    truncated: z.boolean(),
+    /** Spec 004: only from `tools.find`; offered from the next step. */
+    addedTools: z.array(ToolManifestEntrySchema).optional(),
+  }),
   z.object({ status: z.literal("failed"), invocationId: z.uuid(), error: z.object({ code: z.string(), message: z.string() }) }),
-  z.object({ status: z.literal("denied"), invocationId: z.uuid(), reason: z.string() }),
+  z.object({ status: z.literal("denied"), invocationId: z.uuid(), reason: z.string(), /** Spec 004: denial code (reminder kind, quality signals). */ code: z.string().optional() }),
   z.object({ status: z.literal("pending_approval"), invocationId: z.uuid(), approvalRequestId: z.uuid() }),
   z.object({
     status: z.literal("held"),
@@ -37,6 +44,20 @@ export const ToolCallResponseSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("cancelled"), invocationId: z.uuid() }),
 ]);
 export type ToolCallResponse = z.infer<typeof ToolCallResponseSchema>;
+
+/** `POST /internal/v1/executions/:id/reminder` (spec 004, FR-048). */
+export const ReminderRequestSchema = z.object({
+  runnerId: z.string().min(1).max(200),
+  expectedVersion: z.number().int().nonnegative(),
+  stepIndex: z.number().int().nonnegative(),
+});
+export type ReminderRequest = z.infer<typeof ReminderRequestSchema>;
+
+export const ReminderResponseSchema = z.discriminatedUnion("sent", [
+  z.object({ sent: z.literal(false) }),
+  z.object({ sent: z.literal(true), version: z.number().int().nonnegative(), entry: TranscriptEntrySchema, kind: z.enum(["failure", "denial"]) }),
+]);
+export type ReminderResponse = z.infer<typeof ReminderResponseSchema>;
 
 /** Denial code of any tool call made by a handoff turn (spec 003, R17). */
 export const HANDOFF_NO_TOOLS = "HANDOFF_NO_TOOLS";
@@ -73,5 +94,10 @@ export const INTERNAL_ROUTE_ALLOWLIST = [
   "POST /executions/:id/finish",
   // Spec 003: delivers pending owner messages of the caller's own reply turn; reads or changes no authority.
   "POST /executions/:id/inbox",
+  // Spec 004: appends one platform-owned note to the caller's own transcript after a failed or denied last action.
+  "POST /executions/:id/reminder",
+  // Spec 004: a prompt test is one model step with no tools; its bundle and result change no authority.
+  "POST /prompt-tests/:id/claim",
+  "POST /prompt-tests/:id/result",
 ] as const;
 export type InternalRoute = (typeof INTERNAL_ROUTE_ALLOWLIST)[number];

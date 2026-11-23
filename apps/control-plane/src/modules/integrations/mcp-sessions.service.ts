@@ -110,6 +110,11 @@ export class McpSessions implements McpPort, OnApplicationShutdown {
     return out;
   }
 
+  /** The `instructions` the server returned at `initialize` (untrusted text), or undefined. Needs a session opened by `discover`. */
+  instructionsOf(integrationId: string): string | undefined {
+    return this.sessions.get(integrationId)?.client.getInstructions();
+  }
+
   async close(integrationId: string): Promise<void> {
     const s = this.sessions.get(integrationId);
     this.sessions.delete(integrationId);

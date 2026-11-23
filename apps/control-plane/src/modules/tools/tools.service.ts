@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { getCapability, type ToolSummary } from "@nexus/contracts";
-import { asc } from "drizzle-orm";
+import { getCapability, toolGroupOf, type ToolSummary } from "@nexus/contracts";
+import { asc, eq } from "drizzle-orm";
 import { DATABASE, type Database } from "../../infra/db/client.js";
 import { tools } from "../../infra/db/schema/index.js";
 
@@ -9,7 +9,8 @@ export class ToolsService {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   async list(): Promise<ToolSummary[]> {
-    const rows = await this.db.select().from(tools).orderBy(asc(tools.key));
+    // platform aids are offered by the platform per run: never listed, never assignable (spec 004, R13)
+    const rows = await this.db.select().from(tools).where(eq(tools.platformAid, false)).orderBy(asc(tools.key));
     return rows.map((t) => {
       const cap = t.capabilityKey ? getCapability(t.capabilityKey) : undefined;
       return {
@@ -21,6 +22,7 @@ export class ToolsService {
         resourceType: (t.resourceType as ToolSummary["resourceType"]) ?? null,
         capability: cap ? { key: cap.key, access: cap.access, sensitivity: cap.sensitivity } : null,
         enabled: t.enabled,
+        group: toolGroupOf({ key: t.key, kind: t.kind as ToolSummary["kind"], resourceType: t.resourceType, integrationId: t.integrationId }),
       };
     });
   }

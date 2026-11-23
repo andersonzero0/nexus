@@ -1,4 +1,4 @@
-import { AgentSchema, ApprovalPolicySchema, GrantSchema, IntegrationDetailSchema, IntegrationRevokeResultSchema, IntegrationSchema, IntegrationToolSchema, type IntegrationCreate } from "@nexus/contracts";
+import { AgentSchema, ApprovalPolicySchema, GrantSchema, IntegrationDetailSchema, IntegrationRevokeResultSchema, IntegrationSchema, IntegrationToolSchema, type IntegrationCreate, type IntegrationPatch } from "@nexus/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
@@ -33,6 +33,13 @@ export function useRegisterIntegration() {
   const api = useApi();
   const refresh = useRefresh();
   return useMutation({ mutationFn: (body: IntegrationCreate) => api.post("/integrations", body, { schema: IntegrationDetailSchema }), onSettled: refresh });
+}
+
+/** The "use the server's description" switch and the owner's note (spec 004, FR-024/026). */
+export function usePatchIntegration(id: string) {
+  const api = useApi();
+  const refresh = useRefresh();
+  return useMutation({ mutationFn: (body: IntegrationPatch) => api.patch(`/integrations/${id}`, body, { schema: IntegrationDetailSchema }), onSettled: refresh });
 }
 
 export function useRefreshIntegration() {

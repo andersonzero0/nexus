@@ -4,6 +4,12 @@ import {
   FinishRequestSchema,
   HeartbeatRequestSchema,
   InboxRequestSchema,
+  PromptTestClaimRequestSchema,
+  ReminderRequestSchema,
+  ReminderResponseSchema,
+  type ReminderRequest,
+  type ReminderResponse,
+  PromptTestBundleSchema,
   type InboxRequest,
   type InboxResponse,
   RetryReportSchema,
@@ -38,7 +44,7 @@ export interface InternalRouteDef {
   readonly method: "GET" | "POST";
   readonly path: string;
   /** `service` = runtime service token (claim only); `execution` = the per-execution token. */
-  readonly auth: "service" | "execution";
+  readonly auth: "service" | "execution" | "prompt_test";
   readonly handle: (ctx: RouteContext) => Promise<RouteResult>;
 }
 
@@ -63,7 +69,18 @@ export interface InboxPort {
   deliver(execution: ExecutionRow, req: InboxRequest): Promise<InboxResponse>;
 }
 
-export function buildInternalRoutes(lifecycle: LifecycleService, gateway: GatewayService, inbox: InboxPort): InternalRouteDef[] {
+/** What the executions module offers the runtime for the platform reminder (spec 004): one note in the caller's own transcript. */
+export interface ReminderPort {
+  remind(executionId: string, req: ReminderRequest): Promise<ReminderResponse>;
+}
+
+/** What the prompt module offers the runtime (spec 004): a one-step request for a Test and its result. Reads or changes no authority. */
+export interface PromptTestPort {
+  claim(testId: string, runnerId: string): Promise<z.output<typeof PromptTestBundleSchema>>;
+  submitResult(testId: string, body: unknown): Promise<void>;
+}
+
+export function buildInternalRoutes(lifecycle: LifecycleService, gateway: GatewayService, inbox: InboxPort, promptTests: PromptTestPort, reminders: ReminderPort): InternalRouteDef[] {
   const id = (ctx: RouteContext): string => ctx.params["id"] ?? "";
   return [
     {
@@ -146,6 +163,33 @@ export function buildInternalRoutes(lifecycle: LifecycleService, gateway: Gatewa
       path: "/executions/:id/inbox",
       auth: "execution",
       handle: async (ctx) => ({ status: 200, body: await inbox.deliver(must(ctx.execution), parse(InboxRequestSchema, ctx.body)) }),
+    },
+    {
+      // Spec 004 (FR-048): the platform's one reminder per run. It appends a platform-owned note to the caller's OWN transcript.
+      id: "POST /executions/:id/reminder",
+      method: "POST",
+      path: "/executions/:id/reminder",
+      auth: "execution",
+      handle: async (ctx) => ({ status: 200, body: ReminderResponseSchema.parse(await reminders.remind(id(ctx), parse(ReminderRequestSchema, ctx.body))) }),
+    },
+    {
+      // Spec 004: claims one queued prompt Test (service token); the bundle is the request a run would send, with no tool authority.
+      id: "POST /prompt-tests/:id/claim",
+      method: "POST",
+      path: "/prompt-tests/:id/claim",
+      auth: "service",
+      handle: async (ctx) => ({ status: 200, body: PromptTestBundleSchema.parse(await promptTests.claim(id(ctx), parse(PromptTestClaimRequestSchema, ctx.body).runnerId)) }),
+    },
+    {
+      // Spec 004: the result of a Test (per-test token). It is labelled read-only; nothing is requested, run or recorded.
+      id: "POST /prompt-tests/:id/result",
+      method: "POST",
+      path: "/prompt-tests/:id/result",
+      auth: "prompt_test",
+      handle: async (ctx) => {
+        await promptTests.submitResult(id(ctx), ctx.body);
+        return { status: 204 };
+      },
     },
     {
       id: "POST /executions/:id/finish",

@@ -1,5 +1,5 @@
 import { Button } from "@heroui/react";
-import { AgentCreateSchema, LimitsSchema, ModelSettingsSchema, type Agent } from "@nexus/contracts";
+import { AgentCreateSchema, LimitsSchema, ModelSettingsSchema, type Agent, type EnvironmentTemplate, type ResourceSummary, type ToolSummary } from "@nexus/contracts";
 import { useMemo, useState } from "react";
 import { ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useSaveAgent, useTools } from "../../agents/api";
@@ -9,6 +9,12 @@ import { useResources } from "../../resources/api";
 import { QuickModel } from "./quick-model";
 
 const DEFAULT_INSTRUCTIONS = "You are a careful assistant. Use only the tools and resources you have been given, and say what you did.";
+
+/** Read-only tools that fit the kinds of resources that exist or can be created. Empty until resources/templates are known. */
+export function defaultToolKeys(tools: readonly ToolSummary[], resources: readonly Pick<ResourceSummary, "type">[], templates: readonly EnvironmentTemplate[]): string[] {
+  const types = new Set<string>([...resources.map((r) => r.type), ...templates.flatMap((t) => t.manifest.exposes.map((e) => e.type))]);
+  return tools.filter((t) => t.enabled && t.kind === "resource" && t.capability?.access === "read" && t.resourceType !== null && types.has(t.resourceType)).map((t) => t.key);
+}
 
 /**
  * Minimal agent: a name and a model. Everything else is defaulted (short instructions, no memory, default limits). Tools are the READ-ONLY
@@ -33,12 +39,10 @@ export function QuickAgent({ existingCount, onDone, onCancel, onAdvanced }: { ex
   const available = (models.data ?? []).filter((m) => m.available);
   const chosenModel = modelId ?? available[0]?.modelId ?? null;
 
-  const toolKeys = useMemo(() => {
-    const types = new Set<string>([...(resources.data ?? []).map((r) => r.type), ...(templates.data ?? []).flatMap((t) => t.manifest.exposes.map((e) => e.type))]);
-    return (tools.data ?? []).filter((t) => t.enabled && t.kind === "resource" && t.capability?.access === "read" && t.resourceType !== null && types.has(t.resourceType)).map((t) => t.key);
-  }, [tools.data, resources.data, templates.data]);
+  const toolKeys = useMemo(() => defaultToolKeys(tools.data ?? [], resources.data ?? [], templates.data ?? []), [tools.data, resources.data, templates.data]);
 
-  if (providers.isPending || tools.isPending) return <LoadingState label="Loading…" />;
+  // toolKeys depends on all of these: creating before they load would make an agent with no tools (it could only answer in text)
+  if (providers.isPending || tools.isPending || resources.isPending || templates.isPending) return <LoadingState label="Loading…" />;
   if (providers.isError) return <ErrorState error={providers.error} onRetry={() => void providers.refetch()} />;
   if (valid.length === 0) {
     return (

@@ -1,0 +1,6 @@
+{
+  "name": "prompt-echo-off",
+  "turns": [
+    { "forbidInSystem": ["You work for the owner", "Today:"], "text": "No base prompt here.", "usage": "transcript" }
+  ]
+}

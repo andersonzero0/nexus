@@ -71,6 +71,13 @@
       "when": 1795046892692,
       "tag": "0009_003_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795447780640,
+      "tag": "0010_004_prompt_memory",
+      "breakpoints": true
     }
   ]
 }
