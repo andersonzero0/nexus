@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { createConversation, waitForIdle } from "@nexus/testkit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RetentionService } from "../../src/modules/executions/retention.service.js";
@@ -59,4 +61,24 @@ describe("retention removes whole conversations (FR-024, R12)", () => {
     await waitForIdle(t.c, conv.conversation.id, 30_000);
     await t.h.sql.query("UPDATE nexus.user_settings SET retention_execution_days = NULL");
   });
+
+  it("`pnpm nexus retention:run` removes an expired conversation too (the CLI has no running control plane)", async () => {
+    await t.h.sql.query("UPDATE nexus.user_settings SET retention_execution_days = 30");
+    const agent = await t.agent();
+    const old = await createConversation(t.c, agent.id, "script:chat-tool cli");
+    await waitForIdle(t.c, old.conversation.id);
+    const aged = new Date(Date.now() - 40 * DAY);
+    await t.h.sql.query("UPDATE nexus.executions SET ended_at = $2, created_at = $2 WHERE conversation_id = $1", [old.conversation.id, aged]);
+    await t.h.sql.query("UPDATE nexus.conversations SET last_activity_at = $2 WHERE id = $1", [old.conversation.id, aged]);
+    const cli = spawnSync("npx", ["tsx", "src/cli.ts", "retention:run"], {
+      cwd: join(import.meta.dirname, "..", ".."),
+      env: { ...process.env, DATABASE_URL: t.h.postgres.url, REDIS_URL: "redis://127.0.0.1:1", NEXUS_DATA: t.h.dataDir, NEXUS_LOG_LEVEL: "silent" },
+      encoding: "utf8",
+      timeout: 90_000,
+    });
+    expect(cli.status, cli.stderr).toBe(0);
+    expect(cli.stdout).toMatch(/conversations:\s*1/);
+    expect(await n("SELECT count(*) AS n FROM nexus.conversations WHERE id = $1", [old.conversation.id])).toBe(0);
+    await t.h.sql.query("UPDATE nexus.user_settings SET retention_execution_days = NULL");
+  }, 120_000);
 });

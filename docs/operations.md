@@ -45,7 +45,7 @@ Retention runs hourly inside the control plane (first run about a minute after s
 
 A conversation is removed whole (messages, turns, tool entries, captures, files; audit records stay) when its last activity is older than
 `retention_execution_days`, or when you delete it. A conversation with a reply running or a handoff note being written is skipped and kept.
-`pnpm nexus retention:run` (the CLI) runs the execution passes only; the conversation pass runs inside the control plane's hourly retention.
+`pnpm nexus retention:run` runs the conversation pass as well.
 
 ## Context windows (Ollama and other local models)
 

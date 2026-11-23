@@ -127,7 +127,7 @@ Host: shared dev machine, load average 7–12 and ~11 of 15 GB RAM in use by ano
 | perf | `pnpm test:perf` | pass. **SC-001 send→reply p95 86–104 ms** (median 55–75 ms, 55 sends; budget 1 s); SC-004 3.4 ms; SC-005 live view 256 ms |
 | e2e | `pnpm test:e2e` (fresh DB) | **27 passed** — us1–us9 unchanged plus `us90-conversations` US1…US6 and V-C7 accessibility (keyboard-only, axe light + dark, reduced motion) |
 | e2e redesign | `pnpm test:e2e:redesign` | 70 passed + 4 flaky that pass on retry (`connections` setup, `keyboard`, `machine-connections`, `sync`); the failing first attempts show `ECONNRESET` / "Not enough capacity: needs 1 CPU / 2048 MB, available 1964 MB" — host memory pressure, not the feature. `machine-panel` (changed assertion, T126) passes. |
-| opt-in live Ollama | `RUN_OLLAMA_TESTS=1 …ollama-live` | **not run**: no Ollama on this machine (V-C5 step 7 is by hand) |
+| opt-in live Ollama | `RUN_OLLAMA_TESTS=1 …ollama-live` | pass (run later the same day against a local Ollama, `qwen2.5:3b`) |
 
 Found and fixed while running the gates:
 - **Race: deleting an agent with a waiting message.** Deletion cancels the agent's turns first; that turn's terminal hook handed the waiting message to a NEW reply
@@ -138,4 +138,4 @@ Found and fixed while running the gates:
 - The conversation log is a scrollable region: it is now keyboard-focusable (`tabIndex=0`, axe `scrollable-region-focusable`).
 - `conversations-claim` expected no calibration; replies now report `promptChars`, so `tokensPerChar` is set after the first reply.
 
-Known gap (documented in `docs/operations.md`): the CLI `nexus retention:run` runs the execution passes only; the conversation retention pass runs inside the control plane.
+Resolved after this log: the CLI `nexus retention:run` now runs the conversation pass too (`conversation-removal.ts`, shared with the control plane; covered by `conversations-retention`). Live Ollama check done by hand against Ollama 0.40.15 with `qwen2.5:3b`: `ollama-live` passes and the probe reports `runtime_probe` 4,096 for the loaded model and `assumed_default` for the others.
