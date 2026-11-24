@@ -49,6 +49,20 @@ describe("OpenAI-compatible transcript mapping (R16)", () => {
     expect(last?.role).toBe("user");
     expect(JSON.stringify(last)).toContain("data:image/png;base64,QUJD");
   });
+  it("keeps only the 3 most recent images as image_url; older ones stay as placeholders", () => {
+    const step = (n: number): TranscriptEntry[] => [
+      { role: "assistant", content: [{ type: "tool_call", id: `s${String(n)}`, name: "browser.screenshot", input: {} }] },
+      { role: "tool", content: [{ type: "tool_result", toolCallId: `s${String(n)}`, content: [{ type: "text", text: `shot ${String(n)}` }, { type: "image", mediaType: "image/png", dataBase64: `IMG${String(n)}` }] }] },
+    ];
+    const out = JSON.stringify(mapTranscriptToOpenAI([user("go"), ...[1, 2, 3, 4, 5].flatMap(step)], { supportsImages: true }));
+    for (const n of [1, 2]) expect(out).not.toContain(`base64,IMG${String(n)}`);
+    for (const n of [3, 4, 5]) expect(out).toContain(`base64,IMG${String(n)}`);
+    expect(out.match(/image_url/g)).toHaveLength(3 * 2); // each part names image_url twice: the type and the key
+    expect(out).toContain("shot 1\\n[image: image/png]"); // the old ones keep their placeholder text
+    const two = JSON.stringify(mapTranscriptToOpenAI([user("go"), ...[1, 2, 3].flatMap(step)], { supportsImages: true, maxImages: 2 }));
+    expect(two).not.toContain("base64,IMG1");
+    expect(two).toContain("base64,IMG2");
+  });
   it("drops opaque blocks and opaque-only entries", () => {
     const out = mapTranscriptToOpenAI([user("hi"), { role: "assistant", content: [{ type: "opaque", provider: "anthropic", data: { sig: "x" } }, { type: "text", text: "hello" }] }, { role: "assistant", content: [{ type: "opaque", provider: "anthropic", data: 1 }] }]);
     expect(out).toEqual([{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }]);

@@ -12,7 +12,12 @@ export type OpenAIMessage =
 export interface MapOptions {
   /** Add the images of tool results as an `image_url` part on a following user message (servers that accept images). */
   readonly supportsImages?: boolean;
+  /** With `supportsImages`: only this many of the most recent images go as images; older ones stay as `[image: type]` text (default 3). */
+  readonly maxImages?: number;
 }
+
+/** How many images the model is sent when the options say nothing (keeps screenshots from filling the window). */
+export const DEFAULT_MAX_IMAGES = 3;
 
 const textOf = (blocks: ReadonlyArray<{ type: string; text?: string }>): string =>
   blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
@@ -34,6 +39,10 @@ function joinIfAllText(parts: OpenAIContentPart[]): string | OpenAIContentPart[]
  */
 export function mapTranscriptToOpenAI(messages: readonly TranscriptEntry[], options: MapOptions = {}): OpenAIMessage[] {
   const out: OpenAIMessage[] = [];
+  // the images of tool results, oldest first: only the last `maxImages` of them are sent as images
+  const totalImages = messages.reduce((n, m) => n + m.content.reduce((k, b) => k + (b.type === "tool_result" ? b.content.filter((c) => c.type === "image").length : 0), 0), 0);
+  const firstSent = totalImages - Math.max(0, options.maxImages ?? DEFAULT_MAX_IMAGES);
+  let imageIndex = 0;
   const pushUser = (parts: OpenAIContentPart[]): void => {
     const prev = out[out.length - 1];
     if (prev?.role === "user") {
@@ -74,7 +83,7 @@ export function mapTranscriptToOpenAI(messages: readonly TranscriptEntry[], opti
         if (c.type === "text") parts.push(c.text);
         else {
           parts.push(`[image: ${c.mediaType}]`);
-          if (options.supportsImages) images.push({ type: "image_url", image_url: { url: `data:${c.mediaType};base64,${c.dataBase64}` } });
+          if (options.supportsImages && imageIndex++ >= firstSent) images.push({ type: "image_url", image_url: { url: `data:${c.mediaType};base64,${c.dataBase64}` } });
         }
       }
       out.push({ role: "tool", tool_call_id: block.toolCallId, content: parts.join("\n") });
