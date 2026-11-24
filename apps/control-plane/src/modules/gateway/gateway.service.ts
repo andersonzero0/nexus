@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
 import { HANDOFF_NO_TOOLS, RUN_AIDS, describeResourceType, type ToolManifestEntry, isHostSecurityRejection, type CapabilityKey, type CaptureSource, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
@@ -62,6 +62,7 @@ interface Prepared {
  */
 @Injectable()
 export class GatewayService {
+  private readonly logger = new Logger("Gateway");
   private readonly ajv = new Ajv({ allErrors: true, strict: false });
   private readonly validators = new Map<string, ValidateFunction>();
 
@@ -696,6 +697,7 @@ export class GatewayService {
         }
       } catch (e) {
         captureError = e instanceof Error ? e.message : "The image could not be stored";
+        this.logger.warn(`capture failed: ${this.redaction.redact(captureError)} (execution ${executionId}, invocation ${invocationId}, tool ${tool.key})`);
       }
     } else if (tool.producesVisual && adapter?.capture && record) {
       try {
@@ -705,6 +707,7 @@ export class GatewayService {
         shots.push({ id: uuidv7(), blobId: b.id, width: img.width, height: img.height, deleteAfter, source: "screenshot" });
       } catch (e) {
         captureError = e instanceof Error ? e.message : "The capture failed";
+        this.logger.warn(`capture failed: ${this.redaction.redact(captureError)} (execution ${executionId}, invocation ${invocationId}, tool ${tool.key})`);
       }
     }
 

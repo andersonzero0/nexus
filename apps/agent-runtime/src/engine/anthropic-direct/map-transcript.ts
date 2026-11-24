@@ -1,4 +1,5 @@
 import type { TranscriptEntry } from "@nexus/contracts";
+import { firstSentImageIndex } from "../images.js";
 import { ToolNameMap } from "../port.js";
 
 type AnthropicBlock =
@@ -13,10 +14,13 @@ export interface AnthropicMessage {
 /**
  * Maps the neutral transcript to Anthropic messages: `tool_call` → `tool_use`, `tool_result` → `tool_result` inside a user message,
  * `opaque` blocks dropped (they are provider-specific and replayed only by their own provider), adjacent user entries merged so
- * an owner message injected after tool results stays in the same user turn (R16).
+ * an owner message injected after tool results stays in the same user turn (R16). Only the 3 most recent images go as image blocks;
+ * older ones stay as `[image: type]` text so a long run does not re-send every screenshot at every step.
  */
 export function mapTranscriptToAnthropic(messages: readonly TranscriptEntry[]): AnthropicMessage[] {
   const out: AnthropicMessage[] = [];
+  const firstSent = firstSentImageIndex(messages);
+  let imageIndex = 0;
   const push = (role: "user" | "assistant", content: AnthropicBlock[]): void => {
     if (content.length === 0) return;
     const prev = out[out.length - 1];
@@ -35,7 +39,7 @@ export function mapTranscriptToAnthropic(messages: readonly TranscriptEntry[]): 
         blocks.push({
           type: "tool_result",
           tool_use_id: b.toolCallId,
-          content: b.content.map((c) => (c.type === "text" ? { type: "text" as const, text: c.text } : { type: "image" as const, source: { type: "base64" as const, media_type: c.mediaType, data: c.dataBase64 } })),
+          content: b.content.map((c) => (c.type === "text" ? { type: "text" as const, text: c.text } : imageIndex++ >= firstSent ? { type: "image" as const, source: { type: "base64" as const, media_type: c.mediaType, data: c.dataBase64 } } : { type: "text" as const, text: `[image: ${c.mediaType}]` })),
           ...(b.isError ? { is_error: true } : {}),
         });
       }

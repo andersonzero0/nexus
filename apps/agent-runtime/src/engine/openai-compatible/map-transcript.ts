@@ -1,4 +1,5 @@
 import type { TranscriptEntry } from "@nexus/contracts";
+import { firstSentImageIndex } from "../images.js";
 import { ToolNameMap } from "../port.js";
 
 /** OpenAI chat message shapes the adapter sends (the subset NEXUS needs). */
@@ -16,8 +17,6 @@ export interface MapOptions {
   readonly maxImages?: number;
 }
 
-/** How many images the model is sent when the options say nothing (keeps screenshots from filling the window). */
-export const DEFAULT_MAX_IMAGES = 3;
 
 const textOf = (blocks: ReadonlyArray<{ type: string; text?: string }>): string =>
   blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
@@ -40,8 +39,7 @@ function joinIfAllText(parts: OpenAIContentPart[]): string | OpenAIContentPart[]
 export function mapTranscriptToOpenAI(messages: readonly TranscriptEntry[], options: MapOptions = {}): OpenAIMessage[] {
   const out: OpenAIMessage[] = [];
   // the images of tool results, oldest first: only the last `maxImages` of them are sent as images
-  const totalImages = messages.reduce((n, m) => n + m.content.reduce((k, b) => k + (b.type === "tool_result" ? b.content.filter((c) => c.type === "image").length : 0), 0), 0);
-  const firstSent = totalImages - Math.max(0, options.maxImages ?? DEFAULT_MAX_IMAGES);
+  const firstSent = firstSentImageIndex(messages, options.maxImages);
   let imageIndex = 0;
   const pushUser = (parts: OpenAIContentPart[]): void => {
     const prev = out[out.length - 1];

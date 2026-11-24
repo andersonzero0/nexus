@@ -49,3 +49,11 @@ describe("platform reminder (spec 004, FR-048)", () => {
     expect(denial?.detail).toContain("APPROVAL_REJECTED");
   });
 });
+
+describe("image pipeline", () => {
+  it("shows the owner a capture that could not be stored, with the reason", () => {
+    const d = describeEvent(ev("capture.failed", { error: "CDP session is gone" }));
+    expect(d).toMatchObject({ title: "Capture failed", tone: "warning" });
+    expect(d?.detail).toContain("CDP session is gone");
+  });
+});

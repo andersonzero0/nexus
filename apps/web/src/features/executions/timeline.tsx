@@ -45,6 +45,7 @@ export function describeEvent(e: ExecutionEvent): { title: string; detail?: stri
     case "execution.error": return { title: `Error ${e.payload.code}`, detail: e.payload.message, tone: "danger" };
     case "warning": return { title: `Warning ${e.payload.code}`, detail: e.payload.message, tone: "warning" };
     case "platform.reminder": return { title: e.payload.kind === "denial" ? "Platform note: do not try that again" : "Platform note: try another way", detail: `${e.payload.code}. ${e.payload.text}`, tone: "warning" };
+    case "capture.failed": return { title: "Capture failed", detail: `An image of this step could not be stored: ${e.payload.error}`, tone: "warning" };
     default: return null;
   }
 }

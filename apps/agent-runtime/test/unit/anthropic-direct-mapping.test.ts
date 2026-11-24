@@ -9,6 +9,19 @@ const assistant: TranscriptEntry = {
 };
 const results: TranscriptEntry = { role: "tool", content: [{ type: "tool_result", toolCallId: "toolu_1", content: [{ type: "text", text: "12:00" }], isError: true }] };
 
+describe("Anthropic-direct image cap", () => {
+  it("keeps only the 3 most recent images as image blocks; older ones become [image: type] text", () => {
+    const step = (n: number): TranscriptEntry[] => [
+      { role: "assistant", content: [{ type: "tool_call", id: `toolu_${String(n)}`, name: "browser.screenshot", input: {} }] },
+      { role: "tool", content: [{ type: "tool_result", toolCallId: `toolu_${String(n)}`, content: [{ type: "image", mediaType: "image/png", dataBase64: `IMG${String(n)}` }] }] },
+    ];
+    const out = JSON.stringify(mapTranscriptToAnthropic([{ role: "user", content: [{ type: "text", text: "go" }] }, ...[1, 2, 3, 4, 5].flatMap(step)]));
+    for (const n of [1, 2]) { expect(out).not.toContain(`"data":"IMG${String(n)}"`); }
+    for (const n of [3, 4, 5]) { expect(out).toContain(`"data":"IMG${String(n)}"`); }
+    expect(out.match(/\[image: image\/png\]/g)).toHaveLength(2);
+  });
+});
+
 describe("Anthropic-direct transcript mapping", () => {
   it("maps tool_call to tool_use (encoded name) and tool_result to a user tool_result block", () => {
     const out = mapTranscriptToAnthropic([{ role: "user", content: [{ type: "text", text: "go" }] }, assistant, results]);

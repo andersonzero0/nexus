@@ -1,5 +1,6 @@
 import type { ToolCallResponse } from "@nexus/contracts";
 import { seedDesktopAndBrowserGrants, seedRunningDesktopEnvironment, type TestApiClient } from "@nexus/testkit";
+import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { textResult, type ResourceAdapter } from "../../src/modules/adapters/adapter.js";
 import { CRYPTO, type CryptoService } from "../../src/infra/crypto/crypto.service.js";
@@ -46,7 +47,9 @@ afterAll(async () => {
 
 describe("gateway: a failing after-action capture", () => {
   it("does not fail the tool call and leaves a trace", async () => {
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
     const r = await call("cf1", "browser.navigate", { url: "http://allowed.example/" });
+    expect(warn.mock.calls.some((args) => JSON.stringify(args).includes("CDP session is gone"))).toBe(true);
     expect(r.body).toMatchObject({ status: "succeeded" });
     const rows = await h.sql.query("SELECT id FROM nexus.visual_captures WHERE execution_id = $1", [executionId]);
     expect(rows.rows).toHaveLength(0);
