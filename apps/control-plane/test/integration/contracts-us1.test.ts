@@ -92,6 +92,8 @@ describe("WebSocket event catalog", () => {
         "conversation.message_delivered",
         // spec 004: the platform's one reminder after a failed or denied last action
         "platform.reminder",
+        // image pipeline: a capture that could not be stored leaves a trace instead of vanishing
+        "capture.failed",
       ].sort(),
     );
   });

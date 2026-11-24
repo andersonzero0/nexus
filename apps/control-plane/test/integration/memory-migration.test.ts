@@ -35,12 +35,13 @@ async function migrateTo(folder: string): Promise<void> {
 beforeAll(async () => {
   postgres = await startPostgres();
   sql = new pg.Pool({ connectionString: postgres.url, max: 2 });
-  // a copy of the migrations without 0010: the database looks like a pre-004 install
+  // a copy of the migrations before 0010: the database looks like a pre-004 install
   const old = mkdtempSync(join(tmpdir(), "nexus-mig-"));
   cpSync(MIGRATIONS_FOLDER, old, { recursive: true });
   const journalPath = join(old, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
-  journal.entries = journal.entries.filter((e) => !e.tag.startsWith("0010"));
+  // 0010 and every later migration are left out: drizzle orders by date, so a later one applied first would make it skip 0010
+  journal.entries = journal.entries.filter((e) => Number(e.tag.slice(0, 4)) < 10);
   writeFileSync(journalPath, JSON.stringify(journal));
   await migrateTo(old);
 
