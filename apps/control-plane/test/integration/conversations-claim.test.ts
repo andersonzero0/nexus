@@ -46,6 +46,20 @@ describe("claim bundle of a turn (R1, R13)", () => {
     expect(bundle.tools.map((x) => x.key).sort()).toEqual(["calculator.evaluate", "clock.now"]);
   });
 
+  it("tells the runtime whether the model sees images (the catalog's vision flag; unknown means no)", async () => {
+    t.startRuntime();
+    const agent = await t.agent();
+    const conv = await createConversation(t.c, agent.id, "script:chat-basic first message");
+    await waitForIdle(t.c, conv.conversation.id);
+    await t.stopRuntime();
+    const first = await claim((await sendMessage(t.c, conv.conversation.id, "no vision yet")).turn?.id ?? "");
+    expect(first.model.supportsVision).toBe(false);
+    await t.h.sql.query("UPDATE nexus.model_catalog_entries SET supports_vision = true, vision_source = 'owner' WHERE model_id = $1", [first.model.modelId]);
+    await waitForIdle(t.c, conv.conversation.id).catch(() => undefined);
+    const second = await claim((await sendMessage(t.c, conv.conversation.id, "now it sees")).turn?.id ?? "", "claim-test-2");
+    expect(second.model.supportsVision).toBe(true);
+  });
+
   it("tells the agent which machines and resources it works on, by the names the owner gave them", async () => {
     const env = await seedRunningDesktopEnvironment(t.h.sql, { name: "Machine Main" });
     t.startRuntime();

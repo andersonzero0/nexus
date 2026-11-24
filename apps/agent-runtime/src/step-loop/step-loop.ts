@@ -194,7 +194,7 @@ export class StepLoop {
     const { bundle, engine, gateway } = this.options;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await engine.step({ modelId: bundle.model.modelId, system: bundle.agent.instructions, messages: this.transcript, tools: this.tools, settings: bundle.model.settings, signal: this.options.control });
+        return await engine.step({ modelId: bundle.model.modelId, system: bundle.agent.instructions, messages: this.transcript, tools: this.tools, settings: bundle.model.settings, imageMode: bundle.model.supportsVision === true ? "native" : "placeholder", signal: this.options.control });
       } catch (error: unknown) {
         if (error instanceof EngineAbortedError || this.options.control.aborted) throw error;
         const e = error instanceof EngineError ? error : new EngineError(error instanceof Error ? error.message : "Provider failed", "PROVIDER_ERROR", false);

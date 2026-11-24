@@ -16,6 +16,8 @@ export interface EngineRequest {
   readonly messages: readonly TranscriptEntry[];
   readonly tools: readonly EngineTool[];
   readonly settings: ModelSettings;
+  /** `native`: images of tool results go to the model as images. `placeholder` (or absent): the model gets `[image: type]` text only. */
+  readonly imageMode?: "native" | "placeholder";
   /** Aborting must stop the in-flight request promptly (SC-008) and reject with `EngineAbortedError`. */
   readonly signal: AbortSignal;
 }

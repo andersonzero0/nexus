@@ -331,6 +331,7 @@ export class LifecycleService {
           modelId,
           settings: ModelSettingsSchema.parse(turnConfig?.modelSettings ?? agent.modelSettings),
           captureEnabled: settings?.modelCaptureEnabled ?? true,
+          supportsVision: catalogEntry?.supportsVision ?? false,
           ...(assembled ? { excerptChars: assembled.excerptChars } : {}),
           ...(turn
             ? {

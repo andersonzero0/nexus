@@ -77,6 +77,8 @@ export const ClaimBundleSchema = z.object({
     contextWindow: z.number().int().positive().nullable().optional(),
     contextWindowSource: z.enum(["provider", "runtime_probe", "assumed_default"]).nullable().optional(),
     tokensPerChar: z.number().positive().nullable().optional(),
+    /** Image pipeline: the model sees images (catalog flag; absent = no). The runtime sends `image_url` parts only when true. */
+    supportsVision: z.boolean().optional(),
     /** Spec 004: chars the gateway keeps of a text tool result (informative for the runtime guard). */
     excerptChars: z.number().int().positive().optional(),
   }),
