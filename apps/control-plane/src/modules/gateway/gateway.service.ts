@@ -676,6 +676,7 @@ export class GatewayService {
 
     // After-action capture (FR-047). A failed capture never fails the action that already happened.
     let shot: { id: string; blobId: string; width: number; height: number; deleteAfter: Date } | undefined;
+    let captureError: string | undefined;
     if (tool.producesVisual && adapter?.capture && record) {
       try {
         const img = await adapter.capture(this.adapterCtx, record);
@@ -683,8 +684,9 @@ export class GatewayService {
         const deleteAfter = new Date(Date.now() + days * 86_400_000);
         const b = await this.blobs.put({ kind: "visual_capture", contentType: img.contentType, data: img.data, deleteAfter });
         shot = { id: uuidv7(), blobId: b.id, width: img.width, height: img.height, deleteAfter };
-      } catch {
+      } catch (e) {
         shot = undefined;
+        captureError = e instanceof Error ? e.message : "The capture failed";
       }
     }
 
@@ -694,6 +696,7 @@ export class GatewayService {
         if (resourceId) await ctx.emit(executionId, { type: "input.activity", actor: "platform", toolInvocationId: invocationId, resourceId, payload: { resourceId, kind: a.kind, ...(a.x !== undefined ? { x: a.x } : {}), ...(a.y !== undefined ? { y: a.y } : {}), ...(a.keys ? { keys: [...a.keys] } : {}), ...(a.textMasked ? { textMasked: a.textMasked } : {}) } });
       }
       await ctx.emit(executionId, { type: "tool.succeeded", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { durationMs, resultSummary: forModel.slice(0, 2000), truncated } });
+      if (captureError !== undefined) await ctx.emit(executionId, { type: "capture.failed", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), error: this.redaction.redact(captureError).slice(0, 500) } });
       if (shot && resourceId) {
         await ctx.tx.insert(visualCaptures).values({ id: shot.id, executionId, resourceId, toolInvocationId: invocationId, phase: "after_action", blobId: shot.blobId, width: shot.width, height: shot.height, deleteAfter: shot.deleteAfter });
         const ev = await ctx.emit(executionId, { type: "visual.captured", actor: "platform", toolInvocationId: invocationId, resourceId, visualCaptureId: shot.id, payload: { visualCaptureId: shot.id, resourceId, toolInvocationId: invocationId, width: shot.width, height: shot.height } });

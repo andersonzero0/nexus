@@ -100,6 +100,7 @@ export const ExecutionEventSchema = z.discriminatedUnion("type", [
   ev("resource.control_taken", { resourceId: z.uuid() }),
   ev("resource.control_returned", { resourceId: z.uuid() }),
   ev("visual.captured", { visualCaptureId: z.uuid(), resourceId: z.uuid(), toolInvocationId: z.uuid().optional(), width: z.number().int().positive(), height: z.number().int().positive() }),
+  ev("capture.failed", { toolInvocationId: z.uuid().optional(), resourceId: z.uuid().optional(), error: z.string() }),
   ev("input.activity", {
     resourceId: z.uuid(),
     kind: z.enum(INPUT_KINDS),
