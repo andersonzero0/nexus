@@ -118,3 +118,19 @@ Novo:
 - Teste: só as 3 imagens mais recentes vão como imagem.
 - Teste: falha de captura deixa rastro e não derruba a ação.
 - Repetir o cenário do print (Machine Main, `browser.screenshot`) e ver a imagem no chat.
+
+## Resultado da implementação (2026-11-23)
+
+- Implementado em `feat/image-pipeline` (tarefas 1 a 6 do plano), com testes: domain 414, contracts 61, agent-runtime
+  unit 25 e integração 30, control-plane unit 82 e integração (exceto `adapters-visual`, que exige a imagem Docker do
+  desktop), web 534. `tsc --noEmit` limpo em todos os pacotes.
+- **Passo zero (diagnóstico):** o banco mostrou 36 capturas inseridas e 36 apagadas ao longo do tempo: a captura
+  funcionava. Os 4 turnos do Mario Kart foram apagados com a conversa (`conversation.deleted` por `user`), então a causa
+  da ausência de captura no browser não pôde ser reproduzida. Agora a falha deixa o evento `capture.failed` na execução,
+  e o `browser.screenshot` guarda a própria imagem do resultado em vez de tirar uma segunda foto.
+- **Pendente (precisa do dono):** verificação ao vivo. Reinicie o control-plane e o runtime, marque
+  `qwen2.5-vl-7b-instruct-abliterated` com "Sees images" na página de modelos e peça a um agente da Machine Main para
+  abrir uma página qualquer e descrever o que aparece (`browser.navigate` + `browser.screenshot`). Esperado: imagem
+  inline no chat, uma linha em `visual_captures`, `image_url` no corpo da requisição em `model_capture`, e a descrição
+  correta da página.
+- Fora do plano, anotado: apagar uma conversa deixa blobs `visual_capture` órfãos (31 vistos).
