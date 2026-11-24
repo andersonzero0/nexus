@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
-import { HANDOFF_NO_TOOLS, RUN_AIDS, describeResourceType, type ToolManifestEntry, isHostSecurityRejection, type CapabilityKey, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
+import { HANDOFF_NO_TOOLS, RUN_AIDS, describeResourceType, type ToolManifestEntry, isHostSecurityRejection, type CapabilityKey, type CaptureSource, type ResourceType, type ToolCallRequest, type ToolCallResponse, type ToolResultContent } from "@nexus/contracts";
 import { PERMISSION_DENIAL_CODES, closestTools, evaluateLimits, excerpt, outputRef, isNameRejection, quotedNames, uuidv7 } from "@nexus/domain";
 import { withSpan } from "@nexus/telemetry";
 import { and, eq, isNull } from "drizzle-orm";
@@ -14,6 +14,7 @@ import { RedactionService } from "../../infra/redaction/redaction.module.js";
 import { AuditService } from "../audit/audit.service.js";
 import { MemoryService } from "../memory/memory.service.js";
 import { fail as adapterFail, type AdapterContext, type AdapterRegistry, type OperationResult, type ResourceRecord } from "../adapters/adapter.js";
+import { captureSourceFor, imageSize } from "./result-images.js";
 import { EnvironmentsService } from "../environments/environments.service.js";
 import { EventWriterService, type TxContext } from "../executions/event-writer.service.js";
 import { InFlightOperations } from "../executions/in-flight.registry.js";
@@ -674,18 +675,35 @@ export class GatewayService {
     const content: ToolResultContent = [...(forModel.length > 0 ? [{ type: "text" as const, text: forModel }] : []), ...outcome.content.filter((c) => c.type === "image")];
     const blob = shaped.blobId ? { id: shaped.blobId } : undefined;
 
-    // After-action capture (FR-047). A failed capture never fails the action that already happened.
-    let shot: { id: string; blobId: string; width: number; height: number; deleteAfter: Date } | undefined;
+    // Images of the turn: the ones the result already carries are stored as they are; only a visual tool whose result had
+    // no image gets an after-action photo (FR-047). A failed capture never fails the action that already happened.
+    const shots: Array<{ id: string; blobId: string; width: number; height: number; deleteAfter: Date; source: CaptureSource }> = [];
     let captureError: string | undefined;
-    if (tool.producesVisual && adapter?.capture && record) {
+    const resultImages = outcome.content.filter((c) => c.type === "image");
+    const retentionDeleteAfter = async (): Promise<Date> => {
+      const days = (await this.db.select({ d: userSettings.retentionVisualDays }).from(userSettings).where(eq(userSettings.ownerId, execution.ownerId)).limit(1))[0]?.d ?? 30;
+      return new Date(Date.now() + days * 86_400_000);
+    };
+    if (resultImages.length > 0) {
+      try {
+        const deleteAfter = await retentionDeleteAfter();
+        for (const img of resultImages) {
+          const data = Buffer.from(img.dataBase64, "base64");
+          const size = imageSize(img.mediaType, data);
+          if (!size) throw new Error(`The ${img.mediaType} result image has an unreadable header`);
+          const b = await this.blobs.put({ kind: "visual_capture", contentType: img.mediaType, data, deleteAfter });
+          shots.push({ id: uuidv7(), blobId: b.id, width: size.width, height: size.height, deleteAfter, source: captureSourceFor(tool) });
+        }
+      } catch (e) {
+        captureError = e instanceof Error ? e.message : "The image could not be stored";
+      }
+    } else if (tool.producesVisual && adapter?.capture && record) {
       try {
         const img = await adapter.capture(this.adapterCtx, record);
-        const days = (await this.db.select({ d: userSettings.retentionVisualDays }).from(userSettings).where(eq(userSettings.ownerId, execution.ownerId)).limit(1))[0]?.d ?? 30;
-        const deleteAfter = new Date(Date.now() + days * 86_400_000);
+        const deleteAfter = await retentionDeleteAfter();
         const b = await this.blobs.put({ kind: "visual_capture", contentType: img.contentType, data: img.data, deleteAfter });
-        shot = { id: uuidv7(), blobId: b.id, width: img.width, height: img.height, deleteAfter };
+        shots.push({ id: uuidv7(), blobId: b.id, width: img.width, height: img.height, deleteAfter, source: "screenshot" });
       } catch (e) {
-        shot = undefined;
         captureError = e instanceof Error ? e.message : "The capture failed";
       }
     }
@@ -697,9 +715,9 @@ export class GatewayService {
       }
       await ctx.emit(executionId, { type: "tool.succeeded", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { durationMs, resultSummary: forModel.slice(0, 2000), truncated } });
       if (captureError !== undefined) await ctx.emit(executionId, { type: "capture.failed", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), payload: { toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), error: this.redaction.redact(captureError).slice(0, 500) } });
-      if (shot && resourceId) {
-        await ctx.tx.insert(visualCaptures).values({ id: shot.id, executionId, resourceId, toolInvocationId: invocationId, phase: "after_action", blobId: shot.blobId, width: shot.width, height: shot.height, deleteAfter: shot.deleteAfter });
-        const ev = await ctx.emit(executionId, { type: "visual.captured", actor: "platform", toolInvocationId: invocationId, resourceId, visualCaptureId: shot.id, payload: { visualCaptureId: shot.id, resourceId, toolInvocationId: invocationId, width: shot.width, height: shot.height } });
+      for (const shot of shots) {
+        await ctx.tx.insert(visualCaptures).values({ id: shot.id, executionId, resourceId, toolInvocationId: invocationId, phase: "after_action", source: shot.source, blobId: shot.blobId, width: shot.width, height: shot.height, deleteAfter: shot.deleteAfter });
+        const ev = await ctx.emit(executionId, { type: "visual.captured", actor: "platform", toolInvocationId: invocationId, ...(resourceId ? { resourceId } : {}), visualCaptureId: shot.id, payload: { visualCaptureId: shot.id, ...(resourceId ? { resourceId } : {}), toolInvocationId: invocationId, width: shot.width, height: shot.height } });
         await ctx.tx.update(visualCaptures).set({ eventId: String(ev.id) }).where(eq(visualCaptures.id, shot.id));
       }
     });

@@ -34,6 +34,7 @@ export class CapturesController {
       id: c.id,
       executionId: c.executionId,
       resourceId: c.resourceId,
+      source: c.source as VisualCapture["source"],
       toolInvocationId: c.toolInvocationId,
       eventSeq: seq,
       phase: c.phase as VisualCapture["phase"],

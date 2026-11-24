@@ -16,7 +16,9 @@ const isVisual = (r: ResourceSummary): boolean => VISUAL_RESOURCE_TYPES.includes
 export function usedResourceIds(resourceScope: readonly string[], events: readonly ExecutionEvent[]): Set<string> {
   const ids = new Set(resourceScope);
   for (const e of events) {
-    if (e.type === "resource.in_use" || e.type === "resource.acquired" || e.type === "input.activity" || e.type === "visual.captured") ids.add(e.payload.resourceId);
+    if (e.type === "resource.in_use" || e.type === "resource.acquired" || e.type === "input.activity" || e.type === "visual.captured") {
+      if (e.payload.resourceId !== undefined) ids.add(e.payload.resourceId); // an image can come from a tool that has no resource (MCP)
+    }
   }
   return ids;
 }
