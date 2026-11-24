@@ -16,6 +16,14 @@ export function pngSize(buf: Buffer): { width: number; height: number } {
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
 
+/**
+ * The code of a request the egress guard refused. A host that does not resolve is a network failure (the site is down or the name is
+ * wrong), so the agent and the owner must not read it as a permission block; everything else is a policy block.
+ */
+export function blockedRequestCode(reason: string): "HOST_UNRESOLVED" | "URL_NOT_ALLOWED" {
+  return /could not be resolved/i.test(reason) ? "HOST_UNRESOLVED" : "URL_NOT_ALLOWED";
+}
+
 export class BrowserAdapter implements ResourceAdapter {
   readonly type = "browser" as const;
   readonly toolKeys = ["browser.navigate", "browser.read_page", "browser.screenshot", "browser.click", "browser.type", "browser.select", "browser.press"] as const;
@@ -62,7 +70,7 @@ export class BrowserAdapter implements ResourceAdapter {
       return result;
     } catch (e) {
       const blocked = session.blocked[0] ?? (await session.blockedByProxy())[0];
-      if (blocked) return fail("URL_NOT_ALLOWED", `Blocked request to ${blocked.url}: ${blocked.reason}`);
+      if (blocked) return fail(blockedRequestCode(blocked.reason), `Blocked request to ${blocked.url}: ${blocked.reason}`);
       const msg = e instanceof Error ? e.message.split("\n")[0] ?? "browser action failed" : "browser action failed";
       return fail(/Timeout/i.test(msg) ? "TOOL_TIMEOUT" : "BROWSER_ACTION_FAILED", msg.slice(0, 300), /Timeout|closed|disconnected/i.test(msg));
     }

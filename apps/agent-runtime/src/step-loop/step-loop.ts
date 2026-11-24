@@ -3,6 +3,7 @@ import { promptGuard } from "@nexus/domain/conversations/context";
 import type { ExecutionGateway, GatewayError } from "../gateway-client/client.js";
 import { EngineAbortedError, EngineError, type EngineResult, type ReasoningEngine } from "../engine/port.js";
 import { redactCapture } from "./capture.js";
+import { RepeatGuard } from "./repeat-guard.js";
 import { suspensionOf, unansweredToolCalls, type SuspendReason } from "./suspension.js";
 
 export interface StepLoopOptions {
@@ -13,6 +14,10 @@ export interface StepLoopOptions {
   readonly control: AbortSignal;
   readonly sleep?: (ms: number) => Promise<void>;
 }
+
+/** What a finished call came back with, for spotting repeats: its status and text (an image counts as one marker, not its bytes). */
+const outcomeOf = (response: Awaited<ReturnType<ExecutionGateway["callTool"]>>): string =>
+  `${response.status}:${toolContent(response).content.map((c) => (c.type === "text" ? c.text : "[image]")).join("\n")}`;
 
 const retryDelay = (attempt: number): number => Math.min(5_000, 1_000 * 2 ** (attempt - 1));
 const toolContent = (response: Awaited<ReturnType<ExecutionGateway["callTool"]>>): { content: ToolResultContent; isError?: boolean } => {
@@ -40,6 +45,7 @@ export class StepLoop {
   /** Spec 004 (R14): the tools offered now; `tools.find` appends to it and the next model request sees them. */
   private tools: ClaimBundle["tools"];
   private lastOutcome: "succeeded" | "failed" | "denied" | null = null;
+  private readonly repeatGuard = new RepeatGuard();
 
   constructor(private readonly options: StepLoopOptions) {
     this.transcript = [...options.bundle.transcript];
@@ -139,6 +145,23 @@ export class StepLoop {
       toolCallId: calls[i]?.id ?? "unknown",
       ...toolContent(response),
     })) }]);
+    return this.guardRepeats(calls, responses);
+  }
+
+  /**
+   * A model stuck asking for the same thing and getting the same answer: at the 3rd identical step it is told so (a user note after the
+   * results; the runtime may not emit warning events), at the 6th the run ends failed with a clear error instead of burning steps until a limit.
+   * Returns true when the run ended.
+   */
+  private async guardRepeats(calls: ReadonlyArray<{ id: string; name: string; input: unknown }>, responses: Awaited<ReturnType<ExecutionGateway["callTool"]>>[]): Promise<boolean> {
+    const verdict = this.repeatGuard.record(calls.map((call, i) => ({ toolKey: call.name, input: call.input, outcome: responses[i] ? outcomeOf(responses[i]) : "" })));
+    if (verdict === "stop") {
+      await this.fail("REPEATED_CALLS", "The agent kept asking for the same thing and getting the same answer, so the run was stopped. Check what blocks it (a page that did not load, a missing permission) and try again.");
+      return true;
+    }
+    if (verdict === "nudge") {
+      await this.append([{ role: "user", content: [{ type: "text", text: "Platform note: you asked for the same thing 3 times in a row and got the same answer each time. It will not change. Try something different, or finish and tell the owner what is stopping you." }] }]);
+    }
     return false;
   }
 
