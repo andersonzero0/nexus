@@ -31,7 +31,7 @@
 
 ---
 
-### Tarefa 1: Passo zero, diagnosticar e tornar visível a falha de captura
+### Task 1: Passo zero, diagnosticar e tornar visível a falha de captura
 
 Contexto: em `gateway.service.ts` (bloco "After-action capture", `executeResource`, ~linha 679) `catch { shot = undefined; }` engole qualquer erro. O banco tinha 36 capturas inseridas no histórico, então a captura funcionou antes; nos 4 turnos do Mario Kart (browser) não houve linha. Esses dados foram apagados (`conversation.deleted` por `user`), então a causa precisa ser reproduzida ao vivo.
 
@@ -51,7 +51,7 @@ Contexto: em `gateway.service.ts` (bloco "After-action capture", `executeResourc
 
 ---
 
-### Tarefa 2: Schema e contrato (`source`, `resource_id` opcional) e gravação da imagem do resultado
+### Task 2: Schema e contrato (`source`, `resource_id` opcional) e gravação da imagem do resultado
 
 **Files:**
 - Create: `apps/control-plane/drizzle/0011_image_pipeline.sql` (+ entrada em `drizzle/meta/_journal.json`, gerada pelo fluxo do projeto)
@@ -76,7 +76,7 @@ Contexto: em `gateway.service.ts` (bloco "After-action capture", `executeResourc
 
 ---
 
-### Tarefa 3: Visão por modelo (`supports_vision`) no catálogo
+### Task 3: Visão por modelo (`supports_vision`) no catálogo
 
 **Files:**
 - Create: `packages/domain/src/prompt/vision.ts` (ou `packages/domain/src/models/vision.ts`, seguindo onde o domínio guarda regras de modelo), migração `0012_model_vision.sql`
@@ -99,7 +99,7 @@ Contexto: em `gateway.service.ts` (bloco "After-action capture", `executeResourc
 
 ---
 
-### Tarefa 4: Flag de visão no claim e no engine
+### Task 4: Flag de visão no claim e no engine
 
 **Files:**
 - Modify: `packages/contracts/src/internal/claim.ts` (`model.supportsVision: z.boolean().optional()`), `apps/control-plane/src/modules/executions/lifecycle.service.ts` (onde o claim monta `model`, perto da linha 278: `catalogEntry`), `apps/agent-runtime/src/engine/port.ts` (`EngineRequest.imageMode?: "native" | "placeholder"`), `apps/agent-runtime/src/step-loop/step-loop.ts` (preenche `imageMode`), `apps/agent-runtime/src/engine/openai-compatible/openai-compatible-engine.ts`
@@ -119,7 +119,7 @@ Contexto: em `gateway.service.ts` (bloco "After-action capture", `executeResourc
 
 ---
 
-### Tarefa 5: Limite das 3 imagens mais recentes
+### Task 5: Limite das 3 imagens mais recentes
 
 **Files:**
 - Modify: `apps/agent-runtime/src/engine/openai-compatible/map-transcript.ts`
@@ -136,7 +136,7 @@ Contexto: em `gateway.service.ts` (bloco "After-action capture", `executeResourc
 
 ---
 
-### Tarefa 6: Imagens inline no chat
+### Task 6: Imagens inline no chat
 
 **Files:**
 - Modify: `apps/web/src/features/conversations/tool-entry.tsx` (mover a lista de capturas para fora de `open`), `apps/web/src/features/conversations/model/project.ts` só se faltar dado
@@ -156,7 +156,7 @@ Contexto: em `gateway.service.ts` (bloco "After-action capture", `executeResourc
 
 ---
 
-### Tarefa 7: Verificação ponta a ponta
+### Task 7: Verificação ponta a ponta
 
 **Files:** nenhum novo; atualizar `docs/superpowers/specs/2026-11-23-image-pipeline-design.md` com o resultado.
 
