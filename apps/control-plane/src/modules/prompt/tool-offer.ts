@@ -28,12 +28,16 @@ export function aidManifest(key: string): ToolManifestEntry | undefined {
   return t ? { ...projectTool({ key: t.key, kind: "global", description: t.description, inputSchema: t.inputSchema }, { shorten: false }) } : undefined;
 }
 
+/** Catalog position of each built-in tool: the tools that lead a resource group when only some of it fits. */
+const CATALOG_ORDER: ReadonlyMap<string, number> = new Map(TOOL_CATALOG.map((t, i) => [t.key as string, i]));
+
 const selectable = (r: ResolvedTool): SelectableTool => ({
   key: r.tool.key,
   kind: r.tool.kind as SelectableTool["kind"],
   description: r.tool.description,
   inputSchema: r.tool.inputSchema,
   group: toolGroupOf({ key: r.tool.key, kind: r.tool.kind as "global" | "resource" | "mcp", resourceType: r.tool.resourceType, integrationId: r.tool.integrationId }),
+  ...(CATALOG_ORDER.has(r.tool.key) ? { order: CATALOG_ORDER.get(r.tool.key) as number } : {}),
 });
 
 /** What each group is about, for the relevance ranking: resource names and notes, the integration's line, tool names. In card order. */

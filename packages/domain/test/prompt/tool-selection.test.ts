@@ -68,6 +68,22 @@ describe("tool selection (R13)", () => {
     expect(r.sent.length).toBeGreaterThan(0);
   });
 
+  it("a built-in resource group that does not fit whole still sends its leading tools, in catalog order; the rest is over_budget", () => {
+    const browser = ["browser.click", "browser.download", "browser.navigate", "browser.read_page", "browser.type"].map((k, i): SelectableTool => ({ ...tool(k, "type:browser"), order: [3, 4, 0, 1, 2][i] as number }));
+    const fs = ["fs.list", "fs.read", "fs.write", "fs.delete"].map((k) => tool(k, "type:filesystem"));
+    const r = selectTools(base({
+      tools: [...browser, ...fs, ...desktop], persistent: false, limitCount: 9, limitTokens: 5000, request: "baixe um arquivo da internet",
+      groupTexts: [{ group: "type:filesystem", text: "Files" }, { group: "type:desktop", text: "Desktop" }, { group: "type:browser", text: "Browser" }],
+    }));
+    const keys = r.sent.map((s) => s.key);
+    expect(keys).toEqual(expect.arrayContaining(["browser.navigate", "browser.read_page"]));
+    expect(keys).not.toContain("browser.click"); // later in catalog order than the leading tools that fit
+    expect(keys.length).toBeLessThanOrEqual(9);
+    expect(r.leftOut.filter((l) => l.key.startsWith("browser.")).every((l) => l.reason === "over_budget")).toBe(true);
+    expect(r.sent.find((s) => s.key === "browser.navigate")?.why).toBe("group");
+    expect(r.aids).toContain("tools.find");
+  });
+
   it("the owner's pins are kept (even from a group left out); one that is not usable is reported as pin_not_permitted", () => {
     const r = selectTools(base({ pinned: ["mcp.mail.tool_03", "mcp.mail.gone"], request: "screenshot" }));
     expect(r.sent.find((s) => s.key === "mcp.mail.tool_03")?.why).toBe("pinned");

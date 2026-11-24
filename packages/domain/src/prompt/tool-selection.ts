@@ -84,6 +84,8 @@ export interface SelectableTool {
   readonly inputSchema: Readonly<Record<string, unknown>>;
   /** `type:<resourceType>` | `integration:<id>` | `utility` | `memory`. */
   readonly group: string;
+  /** Position in the built-in catalog: which tools of a group lead when only some of it fits. Absent = last. */
+  readonly order?: number;
 }
 
 export interface GroupText {
@@ -137,7 +139,8 @@ const toolTokens = (t: SelectableTool, shorten: boolean): number => {
 /**
  * Which tools the model is sent (FR-049–FR-051). Within the owner's limits, or with selection off, every usable tool goes out as is.
  * Over the limits: platform pins (`memory.*` for persistent agents), the owner's pins, then WHOLE groups in order of relevance to the
- * request (ties: the card's order), a group that does not fit is skipped and the next one tried. Pure and deterministic.
+ * request (ties: the card's order), a group that does not fit is skipped and the next one tried; a built-in resource group that
+ * does not fit whole still sends its leading tools (catalog order) as far as they fit. Pure and deterministic.
  */
 export function selectTools(input: SelectionInput): SelectionResult {
   const aidFind = input.aidTokens?.toolsFind ?? 0;
@@ -181,10 +184,15 @@ export function selectTools(input: SelectionInput): SelectionResult {
     const members = input.tools.filter((t) => t.group === r.item.id && !chosen.has(t.key));
     const size = members.reduce((n, t) => n + toolTokens(t, true), 0);
     const fits = chosen.size + members.length <= input.limitCount && tokens + size <= budget;
-    if (!fits) continue; // skipped whole; the next group is tried
-    for (const t of members) add(t, "group");
+    if (fits) { for (const t of members) add(t, "group"); continue; }
+    // does not fit whole: an MCP group is skipped (its tools have no lead); a built-in resource group still sends the tools
+    // that lead it in catalog order, as many as fit, so the model is never left without a way to act on a resource it was given
+    if (members.some((t) => t.kind !== "resource")) continue;
+    const lead = [...members].sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
+    for (const t of lead) if (!add(t, "group")) break;
   }
-  for (const t of input.tools) if (!chosen.has(t.key) && !leftOut.some((l) => l.key === t.key)) leftOut.push({ key: t.key, reason: "group_not_selected" });
+  const partial = new Set(input.tools.filter((t) => chosen.has(t.key)).map((t) => t.group));
+  for (const t of input.tools) if (!chosen.has(t.key) && !leftOut.some((l) => l.key === t.key)) leftOut.push({ key: t.key, reason: partial.has(t.group) ? "over_budget" : "group_not_selected" });
   const sent = input.tools.filter((t) => chosen.has(t.key)).map((t) => chosen.get(t.key) as SelectedTool);
   const aids = [...(leftOut.length > 0 ? ["tools.find"] : []), ...(nonGlobal(sent.map((s) => s.key)) ? ["output.read"] : [])];
   return { sent, leftOut, aids, active: true, totalTokens: sent.reduce((n, s) => n + s.tokens, 0) + (aids.includes("output.read") ? aidRead : 0) + (aids.includes("tools.find") ? aidFind : 0) };
