@@ -152,6 +152,9 @@ export const ModelCatalogEntrySchema = z.object({
   priceOutputPerMTok: Price.nullable(),
   priceCacheReadPerMTok: Price.nullable(),
   priceSource: PriceSourceSchema,
+  /** Image pipeline: whether the model is sent images. `detected` is a guess from the name; `owner` is the owner's choice and survives a refresh. */
+  supportsVision: z.boolean(),
+  visionSource: z.enum(["detected", "owner"]),
   refreshedAt: IsoDateTimeSchema,
 });
 export type ModelCatalogEntry = z.infer<typeof ModelCatalogEntrySchema>;
@@ -160,6 +163,9 @@ export const PricingPatchSchema = z
   .object({ inputPerMTok: Price, outputPerMTok: Price, cacheReadPerMTok: Price.optional() })
   .strict();
 export type PricingPatch = z.infer<typeof PricingPatchSchema>;
+
+export const VisionPatchSchema = z.object({ supportsVision: z.boolean() }).strict();
+export type VisionPatch = z.infer<typeof VisionPatchSchema>;
 
 export const ModelsQuerySchema = z.object({ refresh: z.enum(["true", "false"]).optional() });
 

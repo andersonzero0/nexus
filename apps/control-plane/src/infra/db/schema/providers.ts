@@ -50,11 +50,15 @@ export const modelCatalogEntries = nexus.table(
     priceOutputPerMtok: numeric("price_output_per_mtok", { precision: 10, scale: 4 }),
     priceCacheReadPerMtok: numeric("price_cache_read_per_mtok", { precision: 10, scale: 4 }),
     priceSource: text("price_source").notNull().default("none"),
+    /** Image pipeline: sent images only when true. `vision_source` 'owner' is never overwritten by a catalog refresh. */
+    supportsVision: boolean("supports_vision").notNull().default(false),
+    visionSource: text("vision_source").notNull().default("detected"),
     refreshedAt: tstz("refreshed_at").notNull().defaultNow(),
   },
   (t) => [
     unique("model_catalog_credential_model_uq").on(t.providerCredentialId, t.modelId),
     check("model_catalog_price_source_chk", inList(t.priceSource, PRICE_SOURCES)),
+    check("model_catalog_vision_source_chk", sql`${t.visionSource} IN ('detected','owner')`),
     check("model_catalog_window_source_chk", sql`${t.contextWindowSource} IS NULL OR ${inList(t.contextWindowSource, CONTEXT_WINDOW_SOURCES)}`),
     check("model_catalog_window_pair_chk", sql`${t.contextWindow} IS NOT NULL OR ${t.contextWindowSource} IS NULL`),
   ],

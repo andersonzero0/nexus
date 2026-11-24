@@ -85,6 +85,13 @@
       "when": 1795481451561,
       "tag": "0011_image_pipeline",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795481636769,
+      "tag": "0012_model_vision",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { ModelCatalogEntrySchema, ProviderCredentialSchema, ProviderDeleteResultSchema, type PricingPatch, type ProviderCreate, type ProviderPatch } from "@nexus/contracts";
+import { ModelCatalogEntrySchema, ProviderCredentialSchema, ProviderDeleteResultSchema, type PricingPatch, type ProviderCreate, type ProviderPatch, type VisionPatch } from "@nexus/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useApi } from "../../app/providers";
@@ -72,6 +72,17 @@ export function useSetModelPricing() {
   return useMutation({
     mutationFn: ({ providerId, modelId, body }: { providerId: string; modelId: string; body: PricingPatch }) =>
       api.patch(`/providers/${providerId}/models/${encodeURIComponent(modelId)}/pricing`, body, { schema: ModelCatalogEntrySchema }),
+    onSuccess: (_entry, v) => invalidateAndSync(qc, ["providers", v.providerId, "models"]),
+  });
+}
+
+/** The owner says whether a model sees images (image pipeline); a refresh of the catalog never overwrites it. */
+export function useSetModelVision() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ providerId, modelId, body }: { providerId: string; modelId: string; body: VisionPatch }) =>
+      api.patch(`/providers/${providerId}/models/${encodeURIComponent(modelId)}/vision`, body, { schema: ModelCatalogEntrySchema }),
     onSuccess: (_entry, v) => invalidateAndSync(qc, ["providers", v.providerId, "models"]),
   });
 }

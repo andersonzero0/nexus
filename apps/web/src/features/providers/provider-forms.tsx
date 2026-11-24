@@ -6,7 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import { Dialog } from "../../shared/ui/dialog";
 import { ErrorState, QueryState, errorMessage } from "../../shared/ui/states";
 import { StatusMark } from "../../shared/ui/status-mark";
-import { useCreateProvider, useDeleteProvider, useProviderModels, useRefreshModels, useSetModelPricing, useUpdateProvider, useVerifyProvider } from "./api";
+import { useCreateProvider, useDeleteProvider, useProviderModels, useRefreshModels, useSetModelPricing, useSetModelVision, useUpdateProvider, useVerifyProvider } from "./api";
 
 export const registry = createModelProviderRegistry();
 export const KINDS = [...registry.kinds(), ...(import.meta.env.DEV ? ["scripted"] : [])];
@@ -287,6 +287,7 @@ function PricingForm({ providerId, model, onDone }: { providerId: string; model:
 export function ModelList({ provider }: { provider: ProviderCredential }) {
   const models = useProviderModels(provider.id);
   const refresh = useRefreshModels();
+  const setVision = useSetModelVision();
   const [editing, setEditing] = useState<string | null>(null);
   return (
     <section aria-label={`Models of ${provider.label}`} className="flex flex-col gap-2">
@@ -311,6 +312,15 @@ export function ModelList({ provider }: { provider: ProviderCredential }) {
                 <p className="text-xs text-[var(--nx-ink-2)]">
                   in {price(m.priceInputPerMTok)} · out {price(m.priceOutputPerMTok)} per M tokens{m.available ? "" : " · not offered now"}
                 </p>
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={m.supportsVision}
+                    disabled={setVision.isPending}
+                    onChange={(e) => { setVision.mutate({ providerId: provider.id, modelId: m.modelId, body: { supportsVision: e.target.checked } }); }}
+                  />
+                  <span>Sees images{m.visionSource === "detected" ? " (guessed from the name)" : ""}</span>
+                </label>
                 {editing === m.id ? <PricingForm providerId={provider.id} model={m} onDone={() => { setEditing(null); }} /> : null}
               </li>
             ))}

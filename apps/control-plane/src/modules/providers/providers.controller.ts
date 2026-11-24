@@ -4,12 +4,14 @@ import {
   PricingPatchSchema,
   ProviderCreateSchema,
   ProviderPatchSchema,
+  VisionPatchSchema,
   type ModelCatalogEntry,
   type PricingPatch,
   type ProviderCreate,
   type ProviderCredential,
   type ProviderDeleteResult,
   type ProviderPatch,
+  type VisionPatch,
 } from "@nexus/contracts";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { validationFailed } from "../../common/errors.js";
@@ -67,5 +69,15 @@ export class ProvidersController {
     @Body(new ZodValidationPipe(PricingPatchSchema)) body: PricingPatch,
   ): Promise<ModelCatalogEntry> {
     return this.providers.patchPricing(owner(req), id, modelId, body);
+  }
+
+  @Patch(":id/models/:modelId/vision")
+  vision(
+    @Req() req: AuthedRequest,
+    @Param("id", IdPipe) id: string,
+    @Param("modelId") modelId: string,
+    @Body(new ZodValidationPipe(VisionPatchSchema)) body: VisionPatch,
+  ): Promise<ModelCatalogEntry> {
+    return this.providers.patchVision(owner(req), id, modelId, body);
   }
 }

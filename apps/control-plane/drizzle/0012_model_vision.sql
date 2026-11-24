@@ -1,0 +1,3 @@
+ALTER TABLE "nexus"."model_catalog_entries" ADD COLUMN "supports_vision" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "nexus"."model_catalog_entries" ADD COLUMN "vision_source" text DEFAULT 'detected' NOT NULL;--> statement-breakpoint
+ALTER TABLE "nexus"."model_catalog_entries" ADD CONSTRAINT "model_catalog_vision_source_chk" CHECK ("nexus"."model_catalog_entries"."vision_source" IN ('detected','owner'));

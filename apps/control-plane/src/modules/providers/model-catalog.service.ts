@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { ModelCatalogEntry, PricingPatch } from "@nexus/contracts";
-import { uuidv7 } from "@nexus/domain";
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import type { ModelCatalogEntry, PricingPatch, VisionPatch } from "@nexus/contracts";
+import { guessVision, uuidv7 } from "@nexus/domain";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { notFound } from "../../common/errors.js";
 import { DATABASE, type Database, type DbOrTx } from "../../infra/db/client.js";
 import { findBundledPrice } from "../../infra/db/seeds/price-list.js";
@@ -25,6 +25,8 @@ export const toCatalogDto = (r: Row): ModelCatalogEntry => ({
   priceOutputPerMTok: num(r.priceOutputPerMtok),
   priceCacheReadPerMTok: num(r.priceCacheReadPerMtok),
   priceSource: r.priceSource as ModelCatalogEntry["priceSource"],
+  supportsVision: r.supportsVision,
+  visionSource: r.visionSource as ModelCatalogEntry["visionSource"],
   refreshedAt: r.refreshedAt.toISOString(),
 });
 
@@ -71,11 +73,16 @@ export class ModelCatalogService {
           priceOutputPerMtok: bundled ? String(bundled.outputPerMTok) : null,
           priceCacheReadPerMtok: bundled?.cacheReadPerMTok != null ? String(bundled.cacheReadPerMTok) : null,
           priceSource: bundled ? "published" : "none",
+          supportsVision: guessVision(m.modelId, kind),
+          visionSource: "detected",
           refreshedAt: now,
         })
         .onConflictDoUpdate({
           target: [modelCatalogEntries.providerCredentialId, modelCatalogEntries.modelId],
-          set: { displayName: m.displayName, available: true, contextWindow: m.contextWindow ?? null, contextWindowSource: m.contextWindow ? (m.contextWindowSource ?? "provider") : null, maxOutputTokens: m.maxOutputTokens ?? null, refreshedAt: now },
+          set: { displayName: m.displayName, available: true, contextWindow: m.contextWindow ?? null, contextWindowSource: m.contextWindow ? (m.contextWindowSource ?? "provider") : null, maxOutputTokens: m.maxOutputTokens ?? null, refreshedAt: now,
+            // a guess follows the name; the owner's choice is never overwritten by a refresh
+            supportsVision: sql`CASE WHEN ${modelCatalogEntries.visionSource} = 'detected' THEN ${guessVision(m.modelId, kind)} ELSE ${modelCatalogEntries.supportsVision} END`,
+          },
         });
     }
     const stale = and(eq(modelCatalogEntries.providerCredentialId, credentialId), seen.length > 0 ? notInArray(modelCatalogEntries.modelId, seen) : undefined);
@@ -100,6 +107,21 @@ export class ModelCatalogService {
         priceCacheReadPerMtok: patch.cacheReadPerMTok === undefined ? null : String(patch.cacheReadPerMTok),
         priceSource: "user",
       })
+      .where(and(eq(modelCatalogEntries.providerCredentialId, credentialId), eq(modelCatalogEntries.modelId, modelId)))
+      .returning();
+    const row = rows[0];
+    if (!row) throw notFound("Model");
+    return toCatalogDto(row);
+  }
+
+  async patchVision(ownerId: string, credentialId: string, modelId: string, patch: VisionPatch): Promise<ModelCatalogEntry> {
+    const owned = (
+      await this.db.select({ id: providerCredentials.id }).from(providerCredentials).where(and(eq(providerCredentials.id, credentialId), eq(providerCredentials.ownerId, ownerId))).limit(1)
+    )[0];
+    if (!owned) throw notFound("Provider credential");
+    const rows = await this.db
+      .update(modelCatalogEntries)
+      .set({ supportsVision: patch.supportsVision, visionSource: "owner" })
       .where(and(eq(modelCatalogEntries.providerCredentialId, credentialId), eq(modelCatalogEntries.modelId, modelId)))
       .returning();
     const row = rows[0];

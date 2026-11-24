@@ -5,6 +5,7 @@ import {
   type ModelProviderRegistry,
   type ModelProviderSpec,
   type PricingPatch,
+  type VisionPatch,
   type ProviderCreate,
   type ProviderCredential,
   type ProviderDeleteResult,
@@ -221,6 +222,10 @@ export class ProvidersService {
 
   patchPricing(ownerId: string, id: string, modelId: string, patch: PricingPatch): Promise<ModelCatalogEntry> {
     return this.catalog.patchPricing(ownerId, id, modelId, patch);
+  }
+
+  patchVision(ownerId: string, id: string, modelId: string, patch: VisionPatch): Promise<ModelCatalogEntry> {
+    return this.catalog.patchVision(ownerId, id, modelId, patch);
   }
 
   /**
