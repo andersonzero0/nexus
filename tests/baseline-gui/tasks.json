@@ -2,68 +2,147 @@
   {
     "id": "g01-title",
     "family": "browser-read",
-    "tools": ["browser.navigate", "browser.read_page"],
+    "tools": [
+      "browser.navigate",
+      "browser.read_page"
+    ],
     "message": "Open https://example.com and tell me the title of the page.",
-    "success": { "answer": "Example Domain" },
+    "success": {
+      "answer": "Example Domain"
+    },
     "maxSteps": 8
   },
   {
     "id": "g02-link-text",
     "family": "browser-read",
-    "tools": ["browser.navigate", "browser.read_page"],
+    "tools": [
+      "browser.navigate",
+      "browser.read_page"
+    ],
     "message": "Open https://example.com and tell me the exact text of the link on the page.",
-    "success": { "answer": "learn more" },
+    "success": {
+      "answer": "learn more"
+    },
     "maxSteps": 8
   },
   {
     "id": "g03-long-page",
     "family": "browser-long-output",
-    "tools": ["browser.navigate", "browser.read_page"],
+    "tools": [
+      "browser.navigate",
+      "browser.read_page"
+    ],
     "message": "Open https://en.wikipedia.org/wiki/Linux and tell me the year the Linux kernel was first released.",
-    "success": { "answer": "1991" },
+    "success": {
+      "answer": "1991"
+    },
     "maxSteps": 10
   },
   {
     "id": "g04-click-link",
     "family": "browser-interact",
-    "tools": ["browser.navigate", "browser.read_page", "browser.click", "browser.screenshot"],
+    "tools": [
+      "browser.navigate",
+      "browser.read_page",
+      "browser.click",
+      "browser.screenshot"
+    ],
     "message": "Open https://example.com, click the 'Learn more' link, and tell me the title of the page you land on.",
-    "success": { "answer": "IANA|Example Domains", "finalUrl": "iana\\.org" },
+    "success": {
+      "answer": "IANA|Example Domains",
+      "finalUrl": "iana\\.org"
+    },
     "maxSteps": 12
   },
   {
     "id": "g05-fill-form",
     "family": "browser-interact",
-    "tools": ["browser.navigate", "browser.read_page", "browser.click", "browser.type", "browser.press"],
+    "tools": [
+      "browser.navigate",
+      "browser.read_page",
+      "browser.click",
+      "browser.type",
+      "browser.press"
+    ],
     "message": "Open https://httpbin.org/forms/post, type 'Nexus' into the 'Customer name' field, submit the form, and tell me the value shown for custname in the response.",
-    "success": { "answer": "Nexus" },
+    "success": {
+      "answer": "Nexus"
+    },
     "maxSteps": 14
   },
   {
     "id": "g06-screenshot-describe",
     "family": "vision",
     "needsVision": true,
-    "tools": ["browser.navigate", "browser.screenshot"],
+    "tools": [
+      "browser.navigate",
+      "browser.screenshot"
+    ],
     "message": "Open https://example.com, take a screenshot, and describe in one sentence what the page shows.",
-    "success": { "answer": "domain|example|documentation" },
+    "success": {
+      "answer": "domain|example|documentation"
+    },
     "maxSteps": 8
   },
   {
     "id": "g07-desktop-look",
     "family": "vision",
     "needsVision": true,
-    "tools": ["desktop.screenshot"],
+    "tools": [
+      "desktop.screenshot"
+    ],
     "message": "Take a screenshot of the desktop and tell me the name of the application window that is open.",
-    "success": { "answer": "chrom" },
+    "success": {
+      "answer": "chrom"
+    },
     "maxSteps": 6
   },
   {
     "id": "g08-desktop-click-type",
     "family": "desktop-input",
     "needsVision": true,
-    "tools": ["desktop.screenshot", "desktop.mouse", "desktop.keyboard"],
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
     "message": "Using only the desktop tools (screenshot, mouse, keyboard), click the address bar of the Chromium window, type https://example.org and press Enter. Then take a screenshot to confirm the page loaded.",
-    "success": { "finalUrl": "example\\.org" },
+    "success": {
+      "finalUrl": "example\\.org"
+    },
     "maxSteps": 14
+  },
+  {
+    "id": "g09-open-file-manager",
+    "family": "desktop-app",
+    "needsVision": true,
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
+    "message": "Open the file manager using the Applications menu at the top-left of the desktop. Take a screenshot to confirm a file manager window is open.",
+    "success": {
+      "process": "thunar"
+    },
+    "maxSteps": 14
+  },
+  {
+    "id": "g10-new-folder",
+    "family": "desktop-app",
+    "needsVision": true,
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
+    "setup": [
+      "setsid nohup thunar /tmp >/dev/null 2>&1 &"
+    ],
+    "message": "A file manager window is open on the desktop. Create a new folder named nexus-g10 in it (right-click an empty area of the file list and choose Create Folder, or press Ctrl+Shift+N), type the name and press Enter. Then take a screenshot to confirm.",
+    "success": {
+      "dir": "/tmp/nexus-g10"
+    },
+    "maxSteps": 16
   }
 ]

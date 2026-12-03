@@ -86,11 +86,28 @@ Geometry of the Machine (1280x720): the address bar is at y of about 92 px, a ba
 is above it. The clicks gemma makes (y of 100 on the grid is 72 px) land a few pixels above the bar. The `xdotool` typing itself is correct: `:` and every
 other character arrive; when a `:` is missing the model wrote it that way.
 
+## Desktop applications that are not a browser (g09, g10)
+
+`g09` opens the file manager from the Applications menu and `g10` creates a folder in an open file manager; the runner checks the Machine itself (a process, a
+directory), not the model's words. Result: **gemma4:e2b 0/4 and qwen3.5 9B 0/6 (0/2 even with 900 s)**. The 9B keeps clicking near the target, then ends its turn
+saying it will try again; the gemma creates the folder with Ctrl+Shift+N but cannot rename it. Picking menu items and dialog widgets by position is beyond both
+models, which is the case for an accessibility tree (AT-SPI) with element refs for the desktop.
+
+The tasks use Thunar on purpose. The base image strips the execute bit from the terminal emulators (`xterm`, `uxterm`, `stterm`, `xfce4-terminal`), so
+`terminal.exec` stays the only way to a shell, and the first version of these tasks (type a command in a terminal) cannot work and should not. One related
+thing to decide: `xfce4-appfinder` (the "Run Program" dialog, also `xfrun4`) is executable, and a command typed in it would probably run as the desktop user, which
+puts a shell behind `desktop.input`. This was not tried; ADR-0006 already says a `terminal.exec` grant is full control of the environment, and the container is the boundary.
+
+## Image budget by context window
+
+The after-action screenshot made the 9B die with `CONTEXT_WINDOW_EXCEEDED` (4548 tokens against Ollama's 4096): three pictures plus the system prompt and tool list do not
+fit. The number of images sent now depends on the window (1 up to 8k tokens, 2 up to 16k, 3 above or unknown), and the window guard counts the same number.
+
 ## Open (what this baseline says to do next)
 
 - **gemma4:e2b places clicks within a few pixels but not reliably** (`g08` about 55 %); the 9B is reliable (3/3 and 8/8 runs). Nothing in the harness explains the remaining misses. The next step is to give the model exact boxes instead of asking it to estimate them: an accessibility tree for the desktop (AT-SPI) with element refs and positions, as `browser.read_page` already does for pages.
 - `g05` still loses steps to wrong selectors on both models (the model writes `textbox:has-text(...)`); refs are the intended path.
 - Only two models; use `--repeat 3` or more before drawing conclusions about a single task. The 9B was not run through the chat path.
-- The desktop tasks all go through Chromium. Tasks for apps that are not a browser (terminal, file manager) would show whether the desktop tools matter beyond what the browser tools already do.
+- The 9B takes about 100 s per step with pictures on this 4 GB GPU, so multi-step desktop tasks need a long timeout; the 4B is 10 to 30 s per step.
 - `g07` (name the application window) is brittle: with the window on `about:blank` gemma4:e2b often answers "about:blank" (the tab title) instead of "Chromium", 1/5 and 0/5 in two repeats after the container was recreated, while it passed 4/4 before. It fails the same without the latest change, so it is the question, not the tools.
 - `g08` passes when the final URL matches, which includes Chromium's error page for a URL that did not load; it checks that the model typed and sent the URL, not that the site answered.

@@ -23,7 +23,18 @@ interface GuiTask {
   readonly needsVision?: boolean;
   readonly tools: readonly string[];
   readonly message: string;
-  readonly success: { readonly answer?: string; readonly finalUrl?: string };
+  /** Shell commands run in the Machine before the run (as the desktop user, on its display), e.g. to open a window the task starts from. */
+  readonly setup?: readonly string[];
+  readonly success: {
+    readonly answer?: string;
+    readonly finalUrl?: string;
+    /** A directory inside the Machine that must exist. */
+    readonly dir?: string;
+    /** A file inside the Machine that must exist and contain this text. */
+    readonly file?: { readonly path: string; readonly contains: string };
+    /** A process name that must be running in the Machine at the end. */
+    readonly process?: string;
+  };
   readonly maxSteps: number;
 }
 
@@ -71,6 +82,34 @@ function resetBrowser(container: string): void {
   cdp(container, "/json/new?about:blank", "PUT");
   for (const p of before.filter((x) => x.type === "page")) cdp(container, `/json/close/${p.id}`);
 }
+/** Runs a command in the Machine as the desktop user, on its display. Returns stdout, or "" when it fails. */
+function inMachine(container: string, command: string): string {
+  try {
+    return execFileSync("docker", ["exec", "-u", "abc", "-e", "DISPLAY=:1", container, "sh", "-c", command], { encoding: "utf8", timeout: 20_000 });
+  } catch {
+    return "";
+  }
+}
+
+/** Clean slate for the non-browser tasks: no file-manager windows and none of the files or folders the tasks create. */
+function resetMachine(container: string, task: GuiTask): void {
+  inMachine(container, "pkill -x thunar; rm -rf /tmp/nexus-g*; true");
+  for (const command of task.setup ?? []) inMachine(container, command);
+  if ((task.setup ?? []).length > 0) execFileSync("sleep", ["2"]);
+}
+
+/** What the Machine itself shows at the end (file, process); undefined when every such check holds. */
+function machineCheck(container: string, task: GuiTask): string | undefined {
+  const f = task.success.file;
+  if (f) {
+    const text = inMachine(container, `cat ${f.path} 2>/dev/null`);
+    if (!text.includes(f.contains)) return `file ${f.path} ${text ? `has "${text.trim().slice(0, 60)}"` : "does not exist"}, expected "${f.contains}"`;
+  }
+  if (task.success.dir && inMachine(container, `test -d ${task.success.dir} && echo yes`).trim() !== "yes") return `directory ${task.success.dir} does not exist`;
+  if (task.success.process && inMachine(container, `pgrep -x ${task.success.process}`).trim() === "") return `process ${task.success.process} is not running`;
+  return undefined;
+}
+
 function finalUrl(container: string): string {
   const pages = JSON.parse(cdp(container, "/json/list") || "[]") as Array<{ type: string; url: string }>;
   return pages.filter((p) => p.type === "page").map((p) => p.url).join(" | ");
@@ -94,9 +133,10 @@ async function waitEnd(c: TestApiClient, id: string, timeoutMs: number): Promise
   }
 }
 
-function judge(task: GuiTask, run: RunRecord, url: string, state: string): { ok: boolean; why: string } {
+function judge(task: GuiTask, run: RunRecord, url: string, state: string, machine?: string): { ok: boolean; why: string } {
   if (state !== "completed") return { ok: false, why: `state ${state}` };
   if (task.success.answer && !new RegExp(task.success.answer, "i").test(run.answer)) return { ok: false, why: `answer does not match /${task.success.answer}/` };
+  if (machine) return { ok: false, why: machine };
   if (task.success.finalUrl && !new RegExp(task.success.finalUrl, "i").test(url)) return { ok: false, why: `final URL ${url || "(none)"} does not match /${task.success.finalUrl}/` };
   return { ok: true, why: "" };
 }
@@ -129,6 +169,7 @@ async function main(): Promise<void> {
     for (const task of tasks) {
       for (let n = 1; n <= repeat; n++) {
         resetBrowser(container);
+        resetMachine(container, task);
         const made = await c.post<{ id: string }>("/agents", {
           name: `GUI baseline ${task.id} ${Math.random().toString(36).slice(2, 6)}`.slice(0, 80), instructions: "You use the computer through the tools you are given. Be brief.",
           providerCredentialId: provider.id, modelId: model, memoryMode: "none", limits: { maxSteps: task.maxSteps }, toolKeys: [...task.tools],
@@ -160,7 +201,7 @@ async function main(): Promise<void> {
         const seconds = Math.round((Date.now() - started) / 1000);
         const run = await recordOf(c, executionId, {});
         const url = finalUrl(container);
-        const verdict = judge(task, run, url, state);
+        const verdict = judge(task, run, url, state, machineCheck(container, task));
         const detail = (await c.get<{ steps?: Array<{ usage?: { inputTokens?: number; outputTokens?: number } }> }>(`/executions/${executionId}/steps`)).body;
         const steps = Array.isArray(detail) ? detail as Array<{ usage?: { inputTokens?: number; outputTokens?: number } }> : (detail.steps ?? []);
         const failed = run.calls.filter((x) => x.status !== "succeeded");
