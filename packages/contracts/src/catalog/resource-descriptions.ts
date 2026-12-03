@@ -10,7 +10,7 @@ export interface ResourceDescription {
 }
 
 export const RESOURCE_DESCRIPTIONS: Readonly<Record<ResourceType, ResourceDescription>> = {
-  desktop: { label: "desktop", line: "a graphical computer screen: open and use applications with the mouse and keyboard; take a screenshot to see it" },
+  desktop: { label: "desktop", line: "a graphical computer screen: take a screenshot first to see it, then click and type at positions in that image to use applications" },
   browser: { label: "browser", line: "a web browser: open pages, read them, click, type and download" },
   terminal: { label: "terminal", line: "a command line on that machine: run commands" },
   filesystem: { label: "files", line: "the files of that machine: list, read, write or delete them as your permissions allow" },

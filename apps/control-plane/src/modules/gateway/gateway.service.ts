@@ -60,6 +60,20 @@ interface Prepared {
  * The single Tool Gateway (T099, Principles I/III/VIII): the runtime only *requests*; this decides and executes.
  * Algorithm = contracts/runtime-gateway.md §4 steps 1–9, one short transaction per state change, events for each.
  */
+/**
+ * What a model that sent bad input needs to fix it: the fields the tool accepts, which are required, and which alternatives
+ * exclude each other. A bare "must match exactly one schema in oneOf" teaches a small model nothing.
+ */
+export function schemaHint(schema: unknown): string {
+  const s = (schema ?? {}) as { properties?: Record<string, unknown>; required?: readonly string[]; oneOf?: ReadonlyArray<{ required?: readonly string[] }>; anyOf?: ReadonlyArray<{ required?: readonly string[] }> };
+  const fields = Object.keys(s.properties ?? {}).filter((k) => k !== "resourceId");
+  const parts = [`Accepted fields: ${fields.join(", ")}`];
+  if (s.required?.length) parts.push(`required: ${s.required.join(", ")}`);
+  const alternatives = [...(s.oneOf ?? []), ...(s.anyOf ?? [])].map((o) => (o.required ?? []).join("+")).filter((a) => a.length > 0);
+  if (alternatives.length > 0) parts.push(`give exactly one of: ${alternatives.join(" or ")}`);
+  return `${parts.join("; ")}.`;
+}
+
 @Injectable()
 export class GatewayService {
   private readonly logger = new Logger("Gateway");
@@ -295,7 +309,7 @@ export class GatewayService {
       const validate = this.validatorFor(tool);
       if (!validate(input)) {
         const msg = (validate.errors ?? []).map((e) => `${e.instancePath || "input"} ${e.message ?? "is invalid"}`).join("; ");
-        return fail("INVALID_INPUT", this.redaction.redact(msg || "input does not match the tool schema"));
+        return fail("INVALID_INPUT", this.redaction.redact(`${msg || "input does not match the tool schema"}. ${schemaHint(tool.inputSchema)}`));
       }
 
       // 6. resource resolution (resource-bound tools)

@@ -55,8 +55,8 @@ const resource = { type: "string", minLength: 1, maxLength: 200, description: "N
 const selectorProps = {
   resourceId,
   resource,
-  selector: { type: "string", minLength: 1 },
-  ref: { type: "string", minLength: 1 },
+  selector: { type: "string", minLength: 1, description: "CSS selector, e.g. a[href*=\"iana\"] or button:has-text(\"Submit\"). Not an accessibility role name such as textbox or link." },
+  ref: { type: "string", minLength: 1, description: "Element ref printed as [ref=e12] by browser.read_page with mode accessibility. Pass e12 without brackets. Not the resource name." },
 };
 
 /** Built-in tools: every row of contracts/resource-adapters.md "Tool catalog" except dynamic `mcp.*` tools. */
@@ -103,7 +103,7 @@ export const TOOL_CATALOG = [
     producesVisual: true, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
-    key: "desktop.mouse", kind: "resource", description: "Moves, clicks, drags or scrolls the mouse.", capability: "desktop.input", resourceType: "desktop",
+    key: "desktop.mouse", kind: "resource", description: "Moves, clicks, drags or scrolls the mouse. x and y are pixel positions in the image of your latest desktop.screenshot (origin top-left).", capability: "desktop.input", resourceType: "desktop",
     inputSchema: {
       type: "object",
       properties: {
@@ -120,16 +120,17 @@ export const TOOL_CATALOG = [
     producesVisual: true, safeToRetry: false, sensitiveParams: [], milestone: "M1",
   },
   {
-    key: "desktop.keyboard", kind: "resource", description: "Presses keys or types text.", capability: "desktop.input", resourceType: "desktop",
+    key: "desktop.keyboard", kind: "resource", description: "Types text OR presses keys; send one per call. To type words or a URL use text (\"https://example.org\"). To press keys use keys with key names (\"ctrl\", \"l\", \"Return\", \"Tab\"), not letters of a sentence. Click the field first.", capability: "desktop.input", resourceType: "desktop",
     inputSchema: {
       type: "object",
       properties: {
         resourceId,
         resource,
-        keys: { type: "array", items: { type: "string" }, minItems: 1 },
-        text: { type: "string", maxLength: 10000 },
+        keys: { type: "array", items: { type: "string" }, minItems: 1, description: "Key names pressed together as a chord, e.g. [\"ctrl\", \"l\"] or [\"Return\"]. Not for typing words: use text." },
+        text: { type: "string", maxLength: 10000, description: "Text to type into the focused field, e.g. a URL or a sentence. Do not send keys with it." },
       },
-      oneOf: [{ required: ["keys"] }, { required: ["text"] }],
+      // small models send both (letters in keys AND the sentence in text); the adapter types the text and says keys was ignored
+      anyOf: [{ required: ["keys"] }, { required: ["text"] }],
       additionalProperties: false,
     },
     producesVisual: true, safeToRetry: false, sensitiveParams: ["/text"], milestone: "M1",
@@ -140,7 +141,7 @@ export const TOOL_CATALOG = [
     producesVisual: true, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
-    key: "browser.read_page", kind: "resource", description: "Reads the current page as text or accessibility tree.", capability: "browser.read", resourceType: "browser",
+    key: "browser.read_page", kind: "resource", description: "Reads the current page. mode text: plain text. mode accessibility: the element tree where each element ends with [ref=e12]; pass e12 as ref to browser.click, browser.type or browser.select.", capability: "browser.read", resourceType: "browser",
     inputSchema: obj({ resourceId, resource, mode: { enum: ["text", "accessibility"] }, maxChars: { type: "integer", minimum: 1, maximum: 32768 } }, ["mode"]),
     producesVisual: false, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },

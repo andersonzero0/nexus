@@ -104,7 +104,7 @@ Generic lines (`catalog/resource-descriptions.ts`, FR-023):
 
 | Type | Label | Line |
 |---|---|---|
-| `desktop` | desktop | a graphical computer screen: open and use applications with the mouse and keyboard; take a screenshot to see it |
+| `desktop` | desktop | a graphical computer screen: take a screenshot first to see it, then click and type at positions in that image to use applications |
 | `browser` | browser | a web browser: open pages, read them, click, type and download |
 | `terminal` | terminal | a command line on that machine: run commands |
 | `filesystem` | files | the files of that machine: list, read, write or delete them as your permissions allow |

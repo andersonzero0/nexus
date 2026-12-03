@@ -7,8 +7,46 @@ const INPUT_TIMEOUT_MS = 30_000;
 
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
 
+/**
+ * The agent points at the screenshot it was shown, which is `scale` times the real screen (default 0.5). A position taken from it is
+ * divided by that scale here, so a click lands where the agent saw the element and not at half the distance.
+ */
+export function toScreenSpace(input: Readonly<Record<string, unknown>>, scale: number): Record<string, unknown> {
+  if (!(scale > 0) || scale === 1) return { ...input };
+  const out: Record<string, unknown> = { ...input };
+  for (const key of ["x", "y", "toX", "toY"]) {
+    const v = input[key];
+    if (typeof v === "number") out[key] = Math.round(v / scale);
+  }
+  return out;
+}
+
+/** The line that tells the agent how big the picture it was given is: a vision model cannot read the size off its pixels. */
+export const screenshotCaption = (width: number, height: number): string =>
+  `Screenshot ${String(width)}x${String(height)} px. For desktop.mouse give x (0-${String(width - 1)}, to the right) and y (0-${String(height - 1)}, down) as pixels of this image; the origin is its top-left corner.`;
+
+/**
+ * The env-agent reports a position outside the screen in real-screen pixels ("target (1560,480) is outside the 1280x720 screen"), a frame the agent never
+ * saw. Say it in the frame of the screenshot it pointed at.
+ */
+export function inImageFrame(message: string, input: Readonly<Record<string, unknown>>, scale: number): string {
+  const m = /outside the (\d+)x(\d+) screen/.exec(message);
+  if (!m || !(scale > 0) || scale === 1) return message;
+  const w = Math.round(Number(m[1]) * scale);
+  const h = Math.round(Number(m[2]) * scale);
+  const at = typeof input["x"] === "number" && typeof input["y"] === "number" ? ` (${String(input["x"])},${String(input["y"])})` : "";
+  return `The position${at} is outside the ${String(w)}x${String(h)} screenshot. Use x from 0 to ${String(w - 1)} and y from 0 to ${String(h - 1)}.`;
+}
+
+/** Actions that point at a place. A missing x/y used to become (0, 0): the click landed in the screen corner and still answered "ok". */
+const NEEDS_POINT = new Set(["move", "click", "double_click", "right_click", "drag", "scroll"]);
+
 /** Maps the agent-facing `desktop.mouse` input to the env-agent action plus the overlay activity for the live view. */
 export function mouseAction(input: Readonly<Record<string, unknown>>): { action: DesktopInput; activity: InputActivity } | { error: string } {
+  const named = typeof input["action"] === "string" ? input["action"] : "";
+  if (NEEDS_POINT.has(named) && (typeof input["x"] !== "number" || typeof input["y"] !== "number")) {
+    return { error: `${named} needs x and y: the pixel position in the latest desktop.screenshot (x to the right, y down, origin top-left). Take a screenshot, pick the position, and call again.` };
+  }
   const x = num(input["x"]);
   const y = num(input["y"]);
   switch (input["action"]) {
@@ -30,9 +68,37 @@ export function mouseAction(input: Readonly<Record<string, unknown>>): { action:
   }
 }
 
+/**
+ * `desktop.keyboard`: text types words, keys press named keys. A model that sends both (letters of its sentence in `keys` and the sentence in
+ * `text`) wants the text typed; refusing it four times in a row did not teach a 4B model, so the text wins and the result says what was ignored.
+ */
+export function keyboardAction(input: Readonly<Record<string, unknown>>): { action: DesktopInput; activity: InputActivity; note: string } | { error: string } {
+  const text = input["text"];
+  const keys = input["keys"];
+  if (typeof text === "string" && text.length > 0) {
+    return {
+      action: { action: "type", text },
+      activity: { kind: "type", textMasked: `••• (${String(text.length)} characters)` },
+      note: Array.isArray(keys) && keys.length > 0 ? " (keys was ignored: send text to type words, or keys to press named keys, one per call)" : "",
+    };
+  }
+  if (Array.isArray(keys) && keys.length > 0) {
+    // four or more one-character entries is a word spelled out letter by letter, not a chord (["ctrl","shift","t"] has named keys)
+    const spelled = keys.length >= 4 && keys.every((k) => typeof k === "string" && (k.length === 1 || /^[^\w\s]+$/.test(k)));
+    if (spelled) {
+      const word = keys.join("");
+      return { action: { action: "type", text: word }, activity: { kind: "type", textMasked: `••• (${String(word.length)} characters)` }, note: " (keys looked like typed letters, so they were typed as text; use text for words)" };
+    }
+    return { action: { action: "key", keys: keys.map(String) }, activity: { kind: "key", keys: keys.map(String) }, note: "" };
+  }
+  return { error: "keyboard needs text (to type words) or keys (named keys such as [\"ctrl\",\"l\"] or [\"Return\"])" };
+}
+
 export class DesktopAdapter implements ResourceAdapter {
   readonly type = "desktop" as const;
   readonly toolKeys = ["desktop.screenshot", "desktop.mouse", "desktop.keyboard"] as const;
+  /** Scale of the last screenshot shown to the agent, per desktop resource: the frame its coordinates refer to. */
+  private readonly shotScale = new Map<string, number>();
 
   private async target(ctx: AdapterContext, resource: ResourceRecord): Promise<{ url: string; token: string }> {
     if (!resource.environmentId) throw new Error("desktop resource has no environment");
@@ -50,29 +116,35 @@ export class DesktopAdapter implements ResourceAdapter {
     const timeout = Math.max(1000, Math.min(INPUT_TIMEOUT_MS, op.deadline.getTime() - Date.now()));
     try {
       if (op.toolKey === "desktop.screenshot") {
-        const shot = await this.shoot(t, typeof op.input["scale"] === "number" ? op.input["scale"] : 0.5, op.signal);
-        return { ok: true, content: [{ type: "image", mediaType: shot.contentType, dataBase64: shot.data.toString("base64") }], display: { width: shot.width, height: shot.height }, truncated: false };
+        const scale = typeof op.input["scale"] === "number" ? op.input["scale"] : 0.5;
+        const shot = await this.shoot(t, scale, op.signal);
+        this.shotScale.set(op.resource.id, scale);
+        return {
+          ok: true,
+          content: [
+            { type: "image", mediaType: shot.contentType, dataBase64: shot.data.toString("base64") },
+            { type: "text", text: screenshotCaption(shot.width, shot.height) },
+          ],
+          display: { width: shot.width, height: shot.height },
+          truncated: false,
+        };
       }
       let action: DesktopInput;
       let activity: InputActivity;
+      let note = "";
       if (op.toolKey === "desktop.mouse") {
-        const m = mouseAction(op.input);
+        const m = mouseAction(toScreenSpace(op.input, this.shotScale.get(op.resource.id) ?? 1));
         if ("error" in m) return fail("INVALID_INPUT", m.error);
         ({ action, activity } = m);
       } else {
-        const keys = op.input["keys"];
-        const text = op.input["text"];
-        if (Array.isArray(keys)) {
-          action = { action: "key", keys: keys.map(String) };
-          activity = { kind: "key", keys: keys.map(String) };
-        } else if (typeof text === "string") {
-          action = { action: "type", text };
-          activity = { kind: "type", textMasked: `••• (${String(text.length)} characters)` };
-        } else return fail("INVALID_INPUT", "keyboard needs keys or text");
+        const k = keyboardAction(op.input);
+        if ("error" in k) return fail("INVALID_INPUT", k.error);
+        ({ action, activity } = k);
+        note = k.note;
       }
       const res = await callEnvAgent(t.url, t.token, "POST", "/desktop/input", action, timeout, op.signal);
-      if (res.status !== 200) return fail("DESKTOP_COMMAND_FAILED", agentMessage(res.body, res.status), res.status >= 500);
-      return textResult(`ok: ${activity.kind}`, { activity }, [activity]);
+      if (res.status !== 200) return fail("DESKTOP_COMMAND_FAILED", inImageFrame(agentMessage(res.body, res.status), op.input, this.shotScale.get(op.resource.id) ?? 1), res.status >= 500);
+      return textResult(`ok: ${activity.kind}${note}`, { activity }, [activity]);
     } catch (e) {
       return fail("RESOURCE_UNAVAILABLE", e instanceof Error ? e.message : "desktop call failed", true);
     }
