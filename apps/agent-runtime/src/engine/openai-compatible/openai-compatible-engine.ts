@@ -5,7 +5,7 @@ import {
 import { mapTranscriptToOpenAI } from "./map-transcript.js";
 
 interface OpenAIResponse {
-  choices?: Array<{ finish_reason?: string; message?: { content?: string | null; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> } }>;
+  choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> } }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
@@ -43,8 +43,14 @@ export class OpenAICompatibleEngine implements ReasoningEngine {
     try { parsed = JSON.parse(raw) as OpenAIResponse; } catch { throw new EngineError("Provider returned invalid JSON", "PROVIDER_RESPONSE", false, response.status); }
     const choice = parsed.choices?.[0];
     const calls = choice?.message?.tool_calls ?? [];
+    // Models that think (qwen3, qwen3.5, gemma4 on Ollama) can put the whole reply in `reasoning` and leave `content` empty. Read only as
+    // `content`, the run would end "completed" with nothing to show, so with no tool call the reasoning is the reply.
+    const content = choice?.message?.content ?? "";
+    const reasoning = choice?.message?.reasoning ?? choice?.message?.reasoning_content ?? "";
+    const text = content.trim().length > 0 || calls.length > 0 ? content : reasoning;
     return {
-      text: choice?.message?.content ?? "",
+      text,
+      ...(content.trim().length > 0 && reasoning.trim().length > 0 ? { thinkingSummary: reasoning.slice(0, 2000) } : {}),
       toolCalls: calls.map((call, index) => {
         let input: unknown = {};
         try { input = JSON.parse(call.function?.arguments ?? "{}"); } catch { /* gateway will return INVALID_INPUT */ }

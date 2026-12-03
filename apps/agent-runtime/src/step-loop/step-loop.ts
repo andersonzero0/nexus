@@ -1,6 +1,7 @@
 import { idempotencyKeyOf, type ClaimBundle, type ToolResultContent, type TranscriptEntry } from "@nexus/contracts";
 import { promptGuard } from "@nexus/domain/conversations/context";
 import type { ExecutionGateway, GatewayError } from "../gateway-client/client.js";
+import { transcriptChars } from "../engine/images.js";
 import { EngineAbortedError, EngineError, type EngineResult, type ReasoningEngine } from "../engine/port.js";
 import { redactCapture } from "./capture.js";
 import { RepeatGuard } from "./repeat-guard.js";
@@ -168,7 +169,7 @@ export class StepLoop {
   /** Size of what the next request carries: system + tool manifest + transcript. */
   private promptChars(): number {
     const { bundle } = this.options;
-    return bundle.agent.instructions.length + JSON.stringify(this.tools).length + JSON.stringify(this.transcript).length;
+    return bundle.agent.instructions.length + JSON.stringify(this.tools).length + transcriptChars(this.transcript, { native: bundle.model.supportsVision === true });
   }
 
   /** Returns true (after finishing the turn failed) when the guard blocks the request. */
