@@ -134,8 +134,11 @@ export class EnvironmentService {
    */
   recreate(input: RuntimeEnvironmentCreate): Promise<{ containerId: string; networkId: string }> {
     return this.serialized(async () => {
-      const info = await this.require(input.id);
-      if (info.state === "running") throw new RuntimeError(409, "NOT_STOPPED", "stop the environment before changing its parameters");
+      // A missing container is allowed: that is how an environment whose container was removed outside NEXUS gets a new one
+      // (the network and home volume are kept, and the docker gateway tolerates the absence).
+      const info = await this.docker.inspect(input.id);
+      if (!info && !(await this.docker.hasHome(input.id))) throw new RuntimeError(404, "NOT_FOUND", `environment ${input.id} does not exist`);
+      if (info?.state === "running") throw new RuntimeError(409, "NOT_STOPPED", "stop the environment before changing its parameters");
       const v = await this.validated(input);
       await this.requireCapacity({ cpuCores: input.cpuCores, memoryMb: input.memoryMb }, input.id);
       return this.docker.recreate({ id: input.id, imageRef: v.imageRef, cpuCores: input.cpuCores, memoryMb: input.memoryMb, resolution: v.resolution, secrets: input.secrets });

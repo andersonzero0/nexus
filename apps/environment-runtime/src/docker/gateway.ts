@@ -43,6 +43,8 @@ export interface DockerGateway {
   /** Replaces the (stopped) container with one built from `input`, keeping the environment's network and volume. */
   recreate(input: ContainerInput): Promise<{ containerId: string; networkId: string }>;
   inspect(environmentId: string): Promise<ContainerInfo | undefined>;
+  /** Whether the environment's home volume still exists (it outlives its container, so it tells a known environment from an unknown id). */
+  hasHome(environmentId: string): Promise<boolean>;
   list(): Promise<ContainerInfo[]>;
   stats(environmentId: string): Promise<ContainerStats>;
   logs(environmentId: string, tail: number): Promise<string[]>;
@@ -167,6 +169,16 @@ export class DockerodeGateway implements DockerGateway {
       return { containerId: container.id, networkId };
     } catch (e) {
       if (statusCode(e) === 404) throw new RuntimeError(424, "TEMPLATE_UNAVAILABLE", `image ${input.imageRef} is not available`);
+      throw e;
+    }
+  }
+
+  async hasHome(id: string): Promise<boolean> {
+    try {
+      await this.docker.getVolume(volumeName(id)).inspect();
+      return true;
+    } catch (e) {
+      if (statusCode(e) === 404) return false;
       throw e;
     }
   }

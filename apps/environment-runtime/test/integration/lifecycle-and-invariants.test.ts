@@ -185,6 +185,21 @@ describe("recreate (new CPU/memory/resolution applied on next start)", () => {
     expect((await t.api("GET", `/environments/${id}/status`)).body).toMatchObject({ state: "running" });
   });
 
+  it("gives a new container to an environment whose container was removed outside NEXUS, keeping network and home volume", async () => {
+    const sec = secrets();
+    const { id, res } = await t.createEnv({ cpuCores: 1, memoryMb: 2048, secrets: sec });
+    expect(res.status).toBe(201);
+    const first = RuntimeCreatedSchema.parse(res.body);
+    await t.docker.getContainer(containerName(id)).remove({ force: true });
+    expect((await t.api("POST", `/environments/${id}/start`)).status).toBe(404);
+
+    const body = { id, templateKey: TEMPLATE_READY, cpuCores: 1, memoryMb: 2048, secrets: sec };
+    const re = await t.api("POST", `/environments/${id}/recreate`, body);
+    expect(re.status).toBe(200);
+    expect(RuntimeCreatedSchema.parse(re.body).networkId).toBe(first.networkId);
+    expect((await t.api("POST", `/environments/${id}/start`)).status).toBe(200);
+  });
+
   it("validates like create: bounds, id mismatch, unknown environment", async () => {
     const sec = secrets();
     const { id } = await t.createEnv({ secrets: sec });

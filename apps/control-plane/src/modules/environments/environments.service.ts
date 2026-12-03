@@ -422,7 +422,22 @@ export class EnvironmentsService implements OnApplicationShutdown {
       try {
         const fresh = await this.applyPendingParams(moved, template);
         await this.ensureContainer(fresh, template);
-        this.endpoints.set(id, await this.runtime.start(id));
+        try {
+          this.endpoints.set(id, await this.runtime.start(id));
+        } catch (e) {
+          // The row remembers a container Docker no longer has (removed by hand, pruned, image rebuilt): make a new one instead of staying failed forever.
+          if (!(e instanceof RuntimeClientError) || e.code !== "NOT_FOUND") throw e;
+          const created = await this.runtime.recreateEnvironment({
+            id,
+            templateKey: template.key,
+            cpuCores: Number(fresh.cpuCores),
+            memoryMb: fresh.memoryMb,
+            ...(fresh.resolution ? { resolution: fresh.resolution } : {}),
+            secrets: this.secretsFor(fresh),
+          });
+          await this.db.update(environments).set({ containerId: created.containerId, networkId: created.networkId }).where(eq(environments.id, id));
+          this.endpoints.set(id, await this.runtime.start(id));
+        }
         await this.move(id, ["starting"], "running", null, { lastStartedAt: new Date() });
       } catch (e) {
         this.endpoints.delete(id);

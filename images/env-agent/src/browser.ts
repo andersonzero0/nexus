@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { request as httpRequest } from "node:http";
 import { connect, type Socket } from "node:net";
 import type { IncomingMessage } from "node:http";
@@ -116,7 +118,18 @@ export class BrowserControl {
   }
 }
 
+/**
+ * The profile lives on the persistent home volume, so after the container is replaced (or killed) it still holds a
+ * lock naming the old container's hostname and pid. Chromium then refuses to open it ("profile in use by another
+ * computer") and waits on a dialog nobody can see, so the CDP port never comes up. We only get here when nothing answers
+ * on the CDP port and this agent is the only thing that launches Chromium, so the lock cannot belong to a live browser.
+ */
+export function clearStaleProfileLock(userDataDir: string): void {
+  for (const name of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) rmSync(join(userDataDir, name), { force: true });
+}
+
 function launchChromium(cfg: EnvAgentConfig): void {
+  clearStaleProfileLock(cfg.userDataDir);
   const child = spawn(
     cfg.chromiumPath,
     [
