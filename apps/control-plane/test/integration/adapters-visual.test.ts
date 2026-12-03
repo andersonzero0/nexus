@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AdapterContext, AuthorizedOperation, GrantRestrictions, ResourceRecord } from "../../src/modules/adapters/adapter.js";
 import { BrowserAdapter } from "../../src/modules/adapters/browser/browser.adapter.js";
 import { DesktopAdapter } from "../../src/modules/adapters/desktop/desktop.adapter.js";
+import { GatewayService } from "../../src/modules/gateway/gateway.service.js";
 import { CRYPTO, type CryptoService } from "../../src/infra/crypto/crypto.service.js";
 import { startHarness, type Harness } from "../helpers/app-harness.js";
 import { FakeRuntime } from "../helpers/fake-runtime.js";
@@ -301,5 +302,24 @@ describe.skipIf(!desktopImageBuilt)("gateway: resource tools, after-action captu
     await h.sql.query("UPDATE nexus.resources SET status = 'available' WHERE id = $1", [env.desktop.id]);
     await h.sql.query("DELETE FROM nexus.agent_tool_assignments WHERE tool_id = (SELECT id FROM nexus.tools WHERE key = 'desktop.screenshot')");
     expect((await call("h4", "desktop.screenshot", {})).body).toMatchObject({ status: "denied" });
+  }, 60_000);
+
+  it("fails closed when the grant is revoked after authorize() and before the adapter runs (restrictions are never dropped)", async () => {
+    const gw = h.app.get<GatewayService, { authorizer: { authorize: (...args: unknown[]) => Promise<unknown> } }>(GatewayService);
+    const original = gw.authorizer.authorize.bind(gw.authorizer);
+    gw.authorizer.authorize = async (...args: unknown[]) => {
+      const decision = await original(...args);
+      await h.sql.query("UPDATE nexus.permission_grants SET revoked_at = now() WHERE id = $1", [grantIds.desktopGrantId]);
+      return decision;
+    };
+    try {
+      const acted = async (): Promise<number> => (await events()).filter((e) => e.type === "input.activity").length;
+      const before = await acted();
+      const r = await call("rv1", "desktop.mouse", { action: "click", x: 10, y: 10 });
+      expect(r.body).toMatchObject({ status: "failed", error: { code: "CAPABILITY_REVOKED" } });
+      expect(await acted()).toBe(before); // the click never reached the environment
+    } finally {
+      gw.authorizer.authorize = original;
+    }
   }, 60_000);
 });

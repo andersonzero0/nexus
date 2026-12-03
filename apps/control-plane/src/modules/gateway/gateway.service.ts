@@ -41,7 +41,7 @@ const TRUNCATION_MARKER = "\n…[output truncated]";
 type InvocationRow = typeof toolInvocations.$inferSelect;
 
 /** Adapter failures that are security decisions, not faults: they must be audited (host bridge codes, env-agent confinement, grant restrictions). */
-const isSecurityRejection = (code: string): boolean => isHostSecurityRejection(code) || code === "RESTRICTION_VIOLATION" || code === "PATH_OUTSIDE_ROOT";
+const isSecurityRejection = (code: string): boolean => isHostSecurityRejection(code) || code === "RESTRICTION_VIOLATION" || code === "PATH_OUTSIDE_ROOT" || code === "CAPABILITY_REVOKED";
 
 /** Key-order independent form for comparing JSON values. */
 function canonical(v: unknown): unknown {
@@ -642,26 +642,32 @@ export class GatewayService {
       outcome = adapterFail("TOOL_UNAVAILABLE", `No adapter is registered for ${tool.key}`);
     } else {
       record = { id: row.id, type: row.type as ResourceType, name: row.name, ownerId: row.ownerId, environmentId: row.originKind === "environment" || row.originKind === "manual" ? row.originId : null, config: row.config };
-      const grant = grantId ? (await this.db.select({ restrictions: permissionGrants.restrictions, capabilities: permissionGrants.capabilities }).from(permissionGrants).where(and(eq(permissionGrants.id, grantId), isNull(permissionGrants.revokedAt))).limit(1))[0] : undefined;
-      const mayShowScreen = tool.key.startsWith("desktop.") && (grant?.capabilities.includes("desktop.view") ?? false) && (await this.hasTool(execution.agentId, "desktop.screenshot"));
-      const timeoutMs = RESOURCE_OP_TIMEOUT_MS;
-      // The platform aborts this call when the environment behind the resource stops, dies or is deleted (T204).
-      const flight = this.inFlight.begin(invocationId, row.id);
-      const timer = setTimeout(() => { flight.controller.abort(); }, timeoutMs);
-      timer.unref();
-      try {
-        outcome = await adapter.execute(this.adapterCtx, {
-          invocationId, executionId, agentId: execution.agentId, resource: record, toolKey: tool.key, capabilityKey: tool.capabilityKey as CapabilityKey, input,
-          restrictions: grant?.restrictions ?? {}, mayShowScreen, deadline: new Date(started + timeoutMs), signal: flight.controller.signal,
-        });
-      } catch (e) {
-        outcome = adapterFail("TOOL_ERROR", e instanceof Error ? e.message : "The tool failed unexpectedly");
-      } finally {
-        clearTimeout(timer);
+      const grant = grantId ? (await this.db.select({ restrictions: permissionGrants.restrictions, capabilities: permissionGrants.capabilities, revokedAt: permissionGrants.revokedAt }).from(permissionGrants).where(eq(permissionGrants.id, grantId)).limit(1))[0] : undefined;
+      // The grant was active when authorize() ran. If it is gone or revoked now, the call must not run with the restrictions dropped ({}):
+      // that would be a call with LESS than the owner allowed. Fail closed (SC-007).
+      if (grantId && (!grant || grant.revokedAt !== null)) {
+        outcome = adapterFail("CAPABILITY_REVOKED", "The permission for this action was revoked before it ran");
+      } else {
+        const mayShowScreen = tool.key.startsWith("desktop.") && (grant?.capabilities.includes("desktop.view") ?? false) && (await this.hasTool(execution.agentId, "desktop.screenshot"));
+        const timeoutMs = RESOURCE_OP_TIMEOUT_MS;
+        // The platform aborts this call when the environment behind the resource stops, dies or is deleted (T204).
+        const flight = this.inFlight.begin(invocationId, row.id);
+        const timer = setTimeout(() => { flight.controller.abort(); }, timeoutMs);
+        timer.unref();
+        try {
+          outcome = await adapter.execute(this.adapterCtx, {
+            invocationId, executionId, agentId: execution.agentId, resource: record, toolKey: tool.key, capabilityKey: tool.capabilityKey as CapabilityKey, input,
+            restrictions: grant?.restrictions ?? {}, mayShowScreen, deadline: new Date(started + timeoutMs), signal: flight.controller.signal,
+          });
+        } catch (e) {
+          outcome = adapterFail("TOOL_ERROR", e instanceof Error ? e.message : "The tool failed unexpectedly");
+        } finally {
+          clearTimeout(timer);
+        }
+        const lost = flight.end();
+        // An operation the platform cut short reports WHY, whatever low-level error the aborted call produced.
+        if (lost !== undefined && !outcome.ok) outcome = adapterFail("RESOURCE_UNAVAILABLE", lost, true);
       }
-      const lost = flight.end();
-      // An operation the platform cut short reports WHY, whatever low-level error the aborted call produced.
-      if (lost !== undefined && !outcome.ok) outcome = adapterFail("RESOURCE_UNAVAILABLE", lost, true);
     }
     const durationMs = Date.now() - started;
 
