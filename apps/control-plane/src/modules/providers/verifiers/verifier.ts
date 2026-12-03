@@ -5,6 +5,8 @@ export interface DiscoveredModel {
   /** Spec 003 (R10): where `contextWindow` came from; ignored when the window is unknown. */
   readonly contextWindowSource?: "provider" | "runtime_probe" | "assumed_default" | null;
   readonly maxOutputTokens?: number | null;
+  /** Whether the server itself says the model accepts images (Ollama `capabilities`). Absent when the server does not say: the name is guessed instead. */
+  readonly supportsVision?: boolean;
 }
 
 export interface VerificationResult {

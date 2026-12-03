@@ -73,15 +73,15 @@ export class ModelCatalogService {
           priceOutputPerMtok: bundled ? String(bundled.outputPerMTok) : null,
           priceCacheReadPerMtok: bundled?.cacheReadPerMTok != null ? String(bundled.cacheReadPerMTok) : null,
           priceSource: bundled ? "published" : "none",
-          supportsVision: guessVision(m.modelId, kind),
+          supportsVision: m.supportsVision ?? guessVision(m.modelId, kind),
           visionSource: "detected",
           refreshedAt: now,
         })
         .onConflictDoUpdate({
           target: [modelCatalogEntries.providerCredentialId, modelCatalogEntries.modelId],
           set: { displayName: m.displayName, available: true, contextWindow: m.contextWindow ?? null, contextWindowSource: m.contextWindow ? (m.contextWindowSource ?? "provider") : null, maxOutputTokens: m.maxOutputTokens ?? null, refreshedAt: now,
-            // a guess follows the name; the owner's choice is never overwritten by a refresh
-            supportsVision: sql`CASE WHEN ${modelCatalogEntries.visionSource} = 'detected' THEN ${guessVision(m.modelId, kind)} ELSE ${modelCatalogEntries.supportsVision} END`,
+            // a detected value follows what the server says (else the name); the owner's choice is never overwritten by a refresh
+            supportsVision: sql`CASE WHEN ${modelCatalogEntries.visionSource} = 'detected' THEN ${m.supportsVision ?? guessVision(m.modelId, kind)} ELSE ${modelCatalogEntries.supportsVision} END`,
           },
         });
     }
