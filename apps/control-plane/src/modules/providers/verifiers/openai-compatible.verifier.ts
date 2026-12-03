@@ -65,6 +65,48 @@ export async function probeOllama(baseUrl: string, headers: Record<string, strin
   return { windows: out, vision };
 }
 
+const OpenRouterModelsSchema = z.object({
+  data: z.array(z.object({
+    id: z.string(),
+    name: z.string().optional(),
+    context_length: z.number().int().positive().nullish(),
+    architecture: z.object({ input_modalities: z.array(z.string()).optional(), output_modalities: z.array(z.string()).optional() }).partial().optional(),
+    top_provider: z.object({ context_length: z.number().int().positive().nullish(), max_completion_tokens: z.number().int().positive().nullish() }).partial().nullish(),
+    supported_parameters: z.array(z.string()).optional(),
+  })),
+});
+
+/** OpenRouter (https://openrouter.ai/api/v1) speaks the OpenAI protocol, and its model list says what the Ollama probes would otherwise have to find out. */
+export const isOpenRouter = (baseUrl: string): boolean => {
+  try {
+    return new URL(baseUrl).hostname === "openrouter.ai";
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The models of OpenRouter that an agent can use: they accept `tools` (an agent without tool calls does nothing) and answer in text. The window, the image
+ * input and the output cap come from the list itself, so nothing is guessed from the name and no request goes to the Ollama endpoints.
+ * Returns undefined when the body is not an OpenRouter list.
+ */
+export function openRouterModels(body: unknown): DiscoveredModel[] | undefined {
+  const parsed = OpenRouterModelsSchema.safeParse(body);
+  if (!parsed.success) return undefined;
+  return parsed.data.data
+    .filter((m) => (m.supported_parameters ?? []).includes("tools") && (m.architecture?.output_modalities ?? ["text"]).includes("text"))
+    .map((m) => {
+      const window = m.top_provider?.context_length ?? m.context_length ?? null;
+      return {
+        modelId: m.id,
+        displayName: m.name ?? m.id,
+        ...(window ? { contextWindow: window, contextWindowSource: "provider" as const } : {}),
+        ...(m.top_provider?.max_completion_tokens ? { maxOutputTokens: m.top_provider.max_completion_tokens } : {}),
+        supportsVision: (m.architecture?.input_modalities ?? []).includes("image"),
+      };
+    });
+}
+
 /** Verifies any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, …) via `GET {baseUrl}/models`. */
 export class OpenAiCompatibleVerifier implements ProviderVerifier {
   readonly kind = "openai_compatible";
@@ -76,6 +118,10 @@ export class OpenAiCompatibleVerifier implements ProviderVerifier {
       const { status, body } = await getJson(`${base}/models`, input.secret ? { authorization: `Bearer ${input.secret}` } : {});
       if (status === 401 || status === 403) return { ok: false, reason: `endpoint rejected the credentials (HTTP ${String(status)})`, models: [] };
       if (status < 200 || status >= 300) return { ok: false, reason: `endpoint returned HTTP ${String(status)}`, models: [] };
+      if (isOpenRouter(base)) {
+        const models = openRouterModels(body);
+        return models ? { ok: true, models } : { ok: false, reason: "unexpected response from the models endpoint", models: [] };
+      }
       const parsed = ModelsSchema.safeParse(body);
       if (!parsed.success) return { ok: false, reason: "unexpected response from the models endpoint", models: [] };
       const headers = input.secret ? { authorization: `Bearer ${input.secret}` } : {};
