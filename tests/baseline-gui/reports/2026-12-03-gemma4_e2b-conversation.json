@@ -1,0 +1,20 @@
+[
+  {
+    "task": "g06-screenshot-describe",
+    "family": "vision",
+    "repeat": 1,
+    "via": "conversation",
+    "state": "completed",
+    "ok": true,
+    "why": "",
+    "steps": 3,
+    "toolCalls": 2,
+    "failedCalls": 0,
+    "firstFailure": "",
+    "seconds": 49,
+    "inputTokens": 2786,
+    "outputTokens": 599,
+    "answer": "The page displays a disclaimer stating that the domain is for documentation examples only and should not be relied upon for testing or monitoring purposes.",
+    "finalUrl": "https://example.com/"
+  }
+]

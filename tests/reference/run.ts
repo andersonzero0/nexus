@@ -95,7 +95,7 @@ async function runTask(s: Stack, task: ReferenceTask, o: { providerId: string; m
     const conv = await createConversation(s.c, agentId, task.messages[0] ?? "");
     await waitForIdle(s.c, conv.conversation.id, o.timeoutMs);
     for (const m of task.messages.slice(1)) { await sendMessage(s.c, conv.conversation.id, m); await waitForIdle(s.c, conv.conversation.id, o.timeoutMs); }
-    id = (await s.c.get<{ executionId: string }>(`/conversations/${conv.conversation.id}/turns?limit=1`)).body.executionId;
+    id = (await s.c.get<{ turns: Array<{ id: string }> }>(`/conversations/${conv.conversation.id}/turns?limit=1`)).body.turns[0]?.id ?? "";
   }
   return recordOf(s.c, id, readFixtureFiles(s, task, tag));
 }
