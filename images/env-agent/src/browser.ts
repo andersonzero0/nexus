@@ -138,6 +138,9 @@ function launchChromium(cfg: EnvAgentConfig): void {
       `--user-data-dir=${cfg.userDataDir}`,
       "--no-first-run",
       "--no-default-browser-check",
+      // no "Restore pages?" bubble over the address bar after a container that was replaced or killed
+      "--hide-crash-restore-bubble",
+      "--noerrdialogs",
       // Every request goes through the filtering proxy, loopback included (`<-loopback>` removes Chromium's implicit bypass).
       `--proxy-server=http://127.0.0.1:${String(BROWSER_PROXY_PORT)}`,
       "--proxy-bypass-list=<-loopback>",
