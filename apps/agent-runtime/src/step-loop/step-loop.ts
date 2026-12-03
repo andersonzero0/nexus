@@ -1,7 +1,7 @@
 import { idempotencyKeyOf, type ClaimBundle, type ToolResultContent, type TranscriptEntry } from "@nexus/contracts";
 import { promptGuard } from "@nexus/domain/conversations/context";
 import type { ExecutionGateway, GatewayError } from "../gateway-client/client.js";
-import { transcriptChars } from "../engine/images.js";
+import { imageBudget, transcriptChars } from "../engine/images.js";
 import { EngineAbortedError, EngineError, type EngineResult, type ReasoningEngine } from "../engine/port.js";
 import { redactCapture } from "./capture.js";
 import { RepeatGuard } from "./repeat-guard.js";
@@ -169,7 +169,7 @@ export class StepLoop {
   /** Size of what the next request carries: system + tool manifest + transcript. */
   private promptChars(): number {
     const { bundle } = this.options;
-    return bundle.agent.instructions.length + JSON.stringify(this.tools).length + transcriptChars(this.transcript, { native: bundle.model.supportsVision === true });
+    return bundle.agent.instructions.length + JSON.stringify(this.tools).length + transcriptChars(this.transcript, { native: bundle.model.supportsVision === true, maxImages: imageBudget(bundle.model.contextWindow) });
   }
 
   /** Returns true (after finishing the turn failed) when the guard blocks the request. */
@@ -218,7 +218,7 @@ export class StepLoop {
     const { bundle, engine, gateway } = this.options;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await engine.step({ modelId: bundle.model.modelId, system: bundle.agent.instructions, messages: this.transcript, tools: this.tools, settings: bundle.model.settings, imageMode: bundle.model.supportsVision === true ? "native" : "placeholder", signal: this.options.control });
+        return await engine.step({ modelId: bundle.model.modelId, system: bundle.agent.instructions, messages: this.transcript, tools: this.tools, settings: bundle.model.settings, imageMode: bundle.model.supportsVision === true ? "native" : "placeholder", maxImages: imageBudget(bundle.model.contextWindow), signal: this.options.control });
       } catch (error: unknown) {
         if (error instanceof EngineAbortedError || this.options.control.aborted) throw error;
         const e = error instanceof EngineError ? error : new EngineError(error instanceof Error ? error.message : "Provider failed", "PROVIDER_ERROR", false);

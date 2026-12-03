@@ -4,6 +4,18 @@ import type { TranscriptEntry } from "@nexus/contracts";
 export const DEFAULT_MAX_IMAGES = 3;
 
 /**
+ * How many images a model gets, by the size of its context window. A local model on a 4,096-token window (Ollama's default) cannot hold three
+ * screenshots plus the system prompt and the tool manifest: the provider rejects the request and the run dies with CONTEXT_WINDOW_EXCEEDED.
+ * Only the latest picture matters to act on the screen, so small windows keep one.
+ */
+export function imageBudget(contextWindow: number | null | undefined): number {
+  if (!contextWindow || contextWindow <= 0) return DEFAULT_MAX_IMAGES;
+  if (contextWindow <= 8_192) return 1;
+  if (contextWindow <= 16_384) return 2;
+  return DEFAULT_MAX_IMAGES;
+}
+
+/**
  * Which images of the tool results (oldest first) are sent as images: returns the index of the first one that is. Everything
  * before it stays as `[image: type]` text. Counts every tool result of every entry.
  */

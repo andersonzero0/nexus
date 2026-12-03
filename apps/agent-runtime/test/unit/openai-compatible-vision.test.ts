@@ -23,6 +23,19 @@ describe("OpenAI-compatible engine: images by model vision", () => {
   it("sends image_url when imageMode is native", async () => {
     expect(await sentBody({ imageMode: "native" })).toContain("data:image/png;base64,QUJD");
   });
+  it("sends only the most recent maxImages images; the older ones become placeholders", async () => {
+    const two: TranscriptEntry[] = [
+      { role: "user", content: [{ type: "text", text: "look" }] },
+      { role: "assistant", content: [{ type: "tool_call", id: "c1", name: "desktop.screenshot", input: {} }] },
+      { role: "tool", content: [{ type: "tool_result", toolCallId: "c1", content: [{ type: "image", mediaType: "image/png", dataBase64: "T0xE" }] }] },
+      { role: "assistant", content: [{ type: "tool_call", id: "c2", name: "desktop.mouse", input: {} }] },
+      { role: "tool", content: [{ type: "tool_result", toolCallId: "c2", content: [{ type: "image", mediaType: "image/png", dataBase64: "TkVX" }] }] },
+    ];
+    const body = await sentBody({ messages: two, imageMode: "native", maxImages: 1 });
+    expect(body).toContain("data:image/png;base64,TkVX");
+    expect(body).not.toContain("data:image/png;base64,T0xE");
+    expect(body).toContain("[image: image/png]");
+  });
   it("sends only a placeholder when imageMode is placeholder or absent", async () => {
     const placeholder = await sentBody({ imageMode: "placeholder" });
     expect(placeholder).not.toContain("image_url");

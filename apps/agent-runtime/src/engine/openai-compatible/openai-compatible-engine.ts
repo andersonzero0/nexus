@@ -18,7 +18,7 @@ export class OpenAICompatibleEngine implements ReasoningEngine {
     const names = new ToolNameMap(req.tools);
     const body = {
       model: req.modelId,
-      messages: [{ role: "system", content: req.system }, ...mapTranscriptToOpenAI(req.messages, { supportsImages: req.imageMode === "native" })],
+      messages: [{ role: "system", content: req.system }, ...mapTranscriptToOpenAI(req.messages, { supportsImages: req.imageMode === "native", ...(req.maxImages !== undefined ? { maxImages: req.maxImages } : {}) })],
       tools: req.tools.map((tool) => ({ type: "function", function: { name: ToolNameMap.encode(tool.key), description: tool.description, parameters: tool.inputSchema } })),
       tool_choice: "auto",
       max_tokens: req.settings.maxOutputTokens,

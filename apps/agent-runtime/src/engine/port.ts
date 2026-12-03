@@ -18,6 +18,8 @@ export interface EngineRequest {
   readonly settings: ModelSettings;
   /** `native`: images of tool results go to the model as images. `placeholder` (or absent): the model gets `[image: type]` text only. */
   readonly imageMode?: "native" | "placeholder";
+  /** With `imageMode: native`: only this many of the most recent images are sent as images (default 3); the model's window decides. */
+  readonly maxImages?: number;
   /** Aborting must stop the in-flight request promptly (SC-008) and reject with `EngineAbortedError`. */
   readonly signal: AbortSignal;
 }
