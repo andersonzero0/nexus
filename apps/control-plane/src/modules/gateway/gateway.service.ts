@@ -625,6 +625,12 @@ export class GatewayService {
 
   // ---- resource tools (T151) -------------------------------------------------------------------------------
 
+  /** Whether the agent has the tool assigned (the same assignment the gateway checks before running it). */
+  private async hasTool(agentId: string, toolKey: string): Promise<boolean> {
+    const rows = await this.db.select({ id: agentToolAssignments.toolId }).from(agentToolAssignments).innerJoin(tools, eq(tools.id, agentToolAssignments.toolId)).where(and(eq(agentToolAssignments.agentId, agentId), eq(tools.key, toolKey))).limit(1);
+    return rows.length > 0;
+  }
+
   private async executeResource(execution: ExecutionRow, invocationId: string, tool: ToolRow, input: Record<string, unknown>, resourceId: string | null, grantId: string | null): Promise<ToolCallResponse> {
     const executionId = execution.id;
     const started = Date.now();
@@ -636,7 +642,8 @@ export class GatewayService {
       outcome = adapterFail("TOOL_UNAVAILABLE", `No adapter is registered for ${tool.key}`);
     } else {
       record = { id: row.id, type: row.type as ResourceType, name: row.name, ownerId: row.ownerId, environmentId: row.originKind === "environment" || row.originKind === "manual" ? row.originId : null, config: row.config };
-      const grant = grantId ? (await this.db.select({ restrictions: permissionGrants.restrictions }).from(permissionGrants).where(eq(permissionGrants.id, grantId)).limit(1))[0] : undefined;
+      const grant = grantId ? (await this.db.select({ restrictions: permissionGrants.restrictions, capabilities: permissionGrants.capabilities }).from(permissionGrants).where(and(eq(permissionGrants.id, grantId), isNull(permissionGrants.revokedAt))).limit(1))[0] : undefined;
+      const mayShowScreen = tool.key.startsWith("desktop.") && (grant?.capabilities.includes("desktop.view") ?? false) && (await this.hasTool(execution.agentId, "desktop.screenshot"));
       const timeoutMs = RESOURCE_OP_TIMEOUT_MS;
       // The platform aborts this call when the environment behind the resource stops, dies or is deleted (T204).
       const flight = this.inFlight.begin(invocationId, row.id);
@@ -645,7 +652,7 @@ export class GatewayService {
       try {
         outcome = await adapter.execute(this.adapterCtx, {
           invocationId, executionId, agentId: execution.agentId, resource: record, toolKey: tool.key, capabilityKey: tool.capabilityKey as CapabilityKey, input,
-          restrictions: grant?.restrictions ?? {}, deadline: new Date(started + timeoutMs), signal: flight.controller.signal,
+          restrictions: grant?.restrictions ?? {}, mayShowScreen, deadline: new Date(started + timeoutMs), signal: flight.controller.signal,
         });
       } catch (e) {
         outcome = adapterFail("TOOL_ERROR", e instanceof Error ? e.message : "The tool failed unexpectedly");

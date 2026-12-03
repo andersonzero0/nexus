@@ -92,4 +92,5 @@ other character arrive; when a `:` is missing the model wrote it that way.
 - `g05` still loses steps to wrong selectors on both models (the model writes `textbox:has-text(...)`); refs are the intended path.
 - Only two models; use `--repeat 3` or more before drawing conclusions about a single task. The 9B was not run through the chat path.
 - The desktop tasks all go through Chromium. Tasks for apps that are not a browser (terminal, file manager) would show whether the desktop tools matter beyond what the browser tools already do.
+- `g07` (name the application window) is brittle: with the window on `about:blank` gemma4:e2b often answers "about:blank" (the tab title) instead of "Chromium", 1/5 and 0/5 in two repeats after the container was recreated, while it passed 4/4 before. It fails the same without the latest change, so it is the question, not the tools.
 - `g08` passes when the final URL matches, which includes Chromium's error page for a URL that did not load; it checks that the model typed and sent the URL, not that the site answered.

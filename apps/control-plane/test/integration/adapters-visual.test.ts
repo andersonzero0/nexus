@@ -130,12 +130,17 @@ describe.skipIf(!desktopImageBuilt)("desktop adapter against the real desktop im
   it("screenshots, moves the mouse, clicks and types, reporting masked input activity", async () => {
     const shot = await desk.execute(ctx(), op("desktop.screenshot", { scale: 0.5 }, {}, "desktop"));
     expect(shot.ok && shot.content[0]?.type).toBe("image");
-    const click = await desk.execute(ctx(), op("desktop.mouse", { action: "click", x: 200, y: 200 }, {}, "desktop"));
+    const click = await desk.execute(ctx(), { ...op("desktop.mouse", { action: "click", x: 200, y: 200 }, {}, "desktop"), mayShowScreen: true });
     // positions are on the 0-1000 grid over the screenshot (the default): 200/1000 of the 1280x720 screen
     expect(click).toMatchObject({ ok: true, inputActivity: [{ kind: "click", x: 256, y: 144 }] });
     // the result also carries the screen after the click, so the agent sees where it landed
     expect(click.ok && click.content.some((c) => c.type === "image")).toBe(true);
-    const typed = await desk.execute(ctx(), op("desktop.keyboard", { text: "top secret" }, {}, "desktop"));
+    // an agent that may not see the screen (no desktop.view) gets no picture after its click, whatever the adapter could take
+    const blind = await desk.execute(ctx(), op("desktop.mouse", { action: "click", x: 200, y: 200 }, {}, "desktop"));
+    expect(blind.ok && blind.content.some((c) => c.type === "image")).toBe(false);
+    // what was typed is a sensitive parameter: no automatic picture of the screen after it, even for an agent that may see
+    const typed = await desk.execute(ctx(), { ...op("desktop.keyboard", { text: "top secret" }, {}, "desktop"), mayShowScreen: true });
+    expect(typed.ok && typed.content.some((c) => c.type === "image")).toBe(false);
     expect(JSON.stringify(typed)).not.toContain("top secret");
     expect(typed).toMatchObject({ ok: true, inputActivity: [{ kind: "type" }] });
     expect(await desk.execute(ctx(), op("desktop.keyboard", { keys: ["ctrl", "a"] }, {}, "desktop"))).toMatchObject({ ok: true });
@@ -194,6 +199,22 @@ describe.skipIf(!desktopImageBuilt)("gateway: resource tools, after-action captu
     expect(JSON.stringify(evs)).not.toContain("my-password-123");
     expect(acts[1]?.payload["textMasked"]).toMatch(/15 characters/);
     expect(evs.filter((e) => e.type === "visual.captured").length).toBe(3);
+  }, 60_000);
+
+  it("the picture that follows a click goes only to an agent that holds desktop.view, and never follows typed text", async () => {
+    const images = (r: { body: ToolCallResponse }): number => {
+      const b = r.body as { result?: { content?: Array<{ type: string }> } };
+      return (b.result?.content ?? []).filter((x) => x.type === "image").length;
+    };
+    const seen = await call("v1", "desktop.mouse", { action: "click", x: 300, y: 300 });
+    expect(seen.body).toMatchObject({ status: "succeeded" });
+    expect(images(seen)).toBe(1);
+    expect(images(await call("v2", "desktop.keyboard", { text: "another-secret" }))).toBe(0);
+    // the owner takes desktop.view away: the same click answers with text only
+    await h.sql.query("UPDATE nexus.permission_grants SET capabilities = (SELECT coalesce(jsonb_agg(c), '[]'::jsonb) FROM jsonb_array_elements_text(capabilities) c WHERE c <> 'desktop.view') WHERE id = $1", [grantIds.desktopGrantId]);
+    const blind = await call("v3", "desktop.mouse", { action: "click", x: 300, y: 300 });
+    expect(blind.body).toMatchObject({ status: "succeeded" });
+    expect(images(blind)).toBe(0);
   }, 60_000);
 
   it("read-only page reads produce no capture", async () => {

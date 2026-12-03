@@ -188,7 +188,8 @@ export class DesktopAdapter implements ResourceAdapter {
       const res = await callEnvAgent(t.url, t.token, "POST", "/desktop/input", action, timeout, op.signal);
       if (res.status !== 200) return fail("DESKTOP_COMMAND_FAILED", inImageFrame(agentMessage(res.body, res.status), op.input, this.shotScale.get(op.resource.id) ?? 1, this.space()), res.status >= 500);
       const done = `ok: ${activity.kind}${note}`;
-      const after = await this.afterShot(t, op, scale0);
+      // No picture for what was typed (the text is a sensitive parameter and may be on screen), and none for an agent that may not see the screen.
+      const after = op.mayShowScreen === true && action.action !== "type" ? await this.afterShot(t, op, scale0) : undefined;
       if (!after) return textResult(done, { activity }, [activity]);
       return { ok: true, content: [{ type: "text", text: `${done}. The screen after the action:` }, after.image, { type: "text", text: after.caption }], display: { activity }, truncated: false, inputActivity: [activity] };
     } catch (e) {

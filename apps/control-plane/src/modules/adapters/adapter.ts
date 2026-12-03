@@ -43,6 +43,11 @@ export interface AuthorizedOperation {
   /** Schema-validated by the gateway. */
   readonly input: Readonly<Record<string, unknown>>;
   readonly restrictions: GrantRestrictions;
+  /**
+   * Whether the agent may SEE this resource's screen: it holds `desktop.view` on it and has `desktop.screenshot`. Computed by the gateway; an adapter that
+   * would show the screen as a side effect of another tool (a picture after a click) does so only when this is true. Absent means no.
+   */
+  readonly mayShowScreen?: boolean;
   readonly deadline: Date;
   /** Aborted when the execution is cancelled. */
   readonly signal: AbortSignal;
