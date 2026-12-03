@@ -4,6 +4,8 @@ import { fail, textResult, type AdapterContext, type AuthorizedOperation, type C
 
 const SCREENSHOT_TIMEOUT_MS = 20_000;
 const INPUT_TIMEOUT_MS = 30_000;
+/** Time the screen gets to react to a click or a key before the picture that follows it is taken. */
+const SETTLE_MS = 400;
 
 const num = (v: unknown): number => (typeof v === "number" ? v : 0);
 
@@ -168,6 +170,7 @@ export class DesktopAdapter implements ResourceAdapter {
       let action: DesktopInput;
       let activity: InputActivity;
       let note = "";
+      const scale0 = this.shotScale.get(op.resource.id) ?? 0.5;
       if (op.toolKey === "desktop.mouse") {
         const screen = this.screenSize.get(op.resource.id);
         const outside = this.space() === "grid" ? gridError(op.input) : undefined;
@@ -184,9 +187,29 @@ export class DesktopAdapter implements ResourceAdapter {
       }
       const res = await callEnvAgent(t.url, t.token, "POST", "/desktop/input", action, timeout, op.signal);
       if (res.status !== 200) return fail("DESKTOP_COMMAND_FAILED", inImageFrame(agentMessage(res.body, res.status), op.input, this.shotScale.get(op.resource.id) ?? 1, this.space()), res.status >= 500);
-      return textResult(`ok: ${activity.kind}${note}`, { activity }, [activity]);
+      const done = `ok: ${activity.kind}${note}`;
+      const after = await this.afterShot(t, op, scale0);
+      if (!after) return textResult(done, { activity }, [activity]);
+      return { ok: true, content: [{ type: "text", text: `${done}. The screen after the action:` }, after.image, { type: "text", text: after.caption }], display: { activity }, truncated: false, inputActivity: [activity] };
     } catch (e) {
       return fail("RESOURCE_UNAVAILABLE", e instanceof Error ? e.message : "desktop call failed", true);
+    }
+  }
+
+  /**
+   * The screen right after a click or a key press, in the same frame as the last screenshot, so a model that cannot place a click exactly sees where it
+   * landed and corrects it instead of declaring success. `NEXUS_DESKTOP_RESULT_SHOT=off` returns only the text. A failed capture never fails the action.
+   */
+  private async afterShot(t: { url: string; token: string }, op: AuthorizedOperation, scale: number): Promise<{ image: { type: "image"; mediaType: "image/webp" | "image/png"; dataBase64: string }; caption: string } | undefined> {
+    if (process.env["NEXUS_DESKTOP_RESULT_SHOT"] === "off") return undefined;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+      const shot = await this.shoot(t, scale, op.signal);
+      this.shotScale.set(op.resource.id, scale);
+      this.screenSize.set(op.resource.id, { width: Math.round(shot.width / scale), height: Math.round(shot.height / scale) });
+      return { image: { type: "image", mediaType: shot.contentType, dataBase64: shot.data.toString("base64") }, caption: screenshotCaption(shot.width, shot.height, this.space()) };
+    } catch {
+      return undefined;
     }
   }
 

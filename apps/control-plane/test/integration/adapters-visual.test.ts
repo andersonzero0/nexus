@@ -133,6 +133,8 @@ describe.skipIf(!desktopImageBuilt)("desktop adapter against the real desktop im
     const click = await desk.execute(ctx(), op("desktop.mouse", { action: "click", x: 200, y: 200 }, {}, "desktop"));
     // positions are on the 0-1000 grid over the screenshot (the default): 200/1000 of the 1280x720 screen
     expect(click).toMatchObject({ ok: true, inputActivity: [{ kind: "click", x: 256, y: 144 }] });
+    // the result also carries the screen after the click, so the agent sees where it landed
+    expect(click.ok && click.content.some((c) => c.type === "image")).toBe(true);
     const typed = await desk.execute(ctx(), op("desktop.keyboard", { text: "top secret" }, {}, "desktop"));
     expect(JSON.stringify(typed)).not.toContain("top secret");
     expect(typed).toMatchObject({ ok: true, inputActivity: [{ kind: "type" }] });
