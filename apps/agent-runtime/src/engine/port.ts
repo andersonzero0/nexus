@@ -71,12 +71,26 @@ export const isContextWindowError = (status: number | undefined, message: string
   (status === undefined || status === 400 || status === 413 || status === 422) && CONTEXT_TOO_LONG.test(message);
 
 /** The provider's own error text, bounded; the control plane redacts it before it is stored. */
+/**
+ * A router such as OpenRouter answers a failed upstream call with a generic message ("Provider returned error") and keeps the cause in
+ * `error.metadata` (`provider_name`, `raw`). Without it a run fails with nothing to act on.
+ */
+function upstreamDetail(error: unknown): string {
+  if (typeof error !== "object" || error === null || !("metadata" in error)) return "";
+  const meta = (error as { metadata?: { provider_name?: unknown; raw?: unknown } }).metadata;
+  if (typeof meta !== "object" || meta === null) return "";
+  const raw = typeof meta.raw === "string" ? meta.raw : meta.raw === undefined ? "" : JSON.stringify(meta.raw);
+  const who = typeof meta.provider_name === "string" ? meta.provider_name : "";
+  const detail = raw.replace(/\s+/g, " ").trim().slice(0, 300);
+  return who || detail ? ` (${[who, detail].filter(Boolean).join(": ")})` : "";
+}
+
 export function providerErrorMessage(raw: string, fallback: string): string {
   try {
     const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown };
     const e = parsed.error;
     const text = typeof e === "string" ? e : typeof e === "object" && e !== null && "message" in e && typeof e.message === "string" ? e.message : typeof parsed.message === "string" ? parsed.message : "";
-    if (text) return text.slice(0, 500);
+    if (text) return `${text}${upstreamDetail(e)}`.slice(0, 600);
   } catch {
     // not JSON
   }

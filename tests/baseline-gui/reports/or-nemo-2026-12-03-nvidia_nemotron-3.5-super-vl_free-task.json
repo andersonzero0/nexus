@@ -1,0 +1,38 @@
+[
+  {
+    "task": "g01-title",
+    "family": "browser-read",
+    "repeat": 1,
+    "via": "task",
+    "state": "timeout",
+    "ok": false,
+    "why": "state timeout",
+    "steps": 1,
+    "toolCalls": 1,
+    "failedCalls": 1,
+    "firstFailure": "browser.navigate:  resource_unavailable",
+    "seconds": 151,
+    "inputTokens": 1317,
+    "outputTokens": 75,
+    "answer": "",
+    "finalUrl": "about:blank"
+  },
+  {
+    "task": "g04-click-link",
+    "family": "browser-interact",
+    "repeat": 1,
+    "via": "task",
+    "state": "timeout",
+    "ok": false,
+    "why": "state timeout",
+    "steps": 1,
+    "toolCalls": 1,
+    "failedCalls": 1,
+    "firstFailure": "browser.navigate:  resource_unavailable",
+    "seconds": 151,
+    "inputTokens": 1766,
+    "outputTokens": 89,
+    "answer": "",
+    "finalUrl": "about:blank"
+  }
+]

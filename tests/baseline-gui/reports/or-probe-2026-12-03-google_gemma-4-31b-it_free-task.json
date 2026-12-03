@@ -1,0 +1,20 @@
+[
+  {
+    "task": "g01-title",
+    "family": "browser-read",
+    "repeat": 1,
+    "via": "task",
+    "state": "failed",
+    "ok": false,
+    "why": "state failed",
+    "steps": 1,
+    "toolCalls": 0,
+    "failedCalls": 0,
+    "firstFailure": "",
+    "seconds": 9,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "answer": "",
+    "finalUrl": "about:blank"
+  }
+]

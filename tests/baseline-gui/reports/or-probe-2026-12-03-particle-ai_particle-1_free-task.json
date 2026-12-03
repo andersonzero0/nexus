@@ -1,0 +1,20 @@
+[
+  {
+    "task": "g01-title",
+    "family": "browser-read",
+    "repeat": 1,
+    "via": "task",
+    "state": "failed",
+    "ok": false,
+    "why": "state failed",
+    "steps": 4,
+    "toolCalls": 3,
+    "failedCalls": 3,
+    "firstFailure": "browser.navigate: RESOURCE_UNAVAILABLE The browser environment is not reachable",
+    "seconds": 84,
+    "inputTokens": 4000,
+    "outputTokens": 246,
+    "answer": "",
+    "finalUrl": "about:blank"
+  }
+]

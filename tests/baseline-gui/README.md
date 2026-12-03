@@ -111,3 +111,18 @@ fit. The number of images sent now depends on the window (1 up to 8k tokens, 2 u
 - The 9B takes about 100 s per step with pictures on this 4 GB GPU, so multi-step desktop tasks need a long timeout; the 4B is 10 to 30 s per step.
 - `g07` (name the application window) is brittle: with the window on `about:blank` gemma4:e2b often answers "about:blank" (the tab title) instead of "Chromium", 1/5 and 0/5 in two repeats after the container was recreated, while it passed 4/4 before. It fails the same without the latest change, so it is the question, not the tools.
 - `g08` passes when the final URL matches, which includes Chromium's error page for a URL that did not load; it checks that the model typed and sent the URL, not that the site answered.
+
+## A larger model through OpenRouter (2026-12-03)
+
+The owner connected OpenRouter (provider kind `openai_compatible`, base URL `https://openrouter.ai/api/v1`; the key is typed in the UI, never in a file).
+Only models with price 0 were used, so the run cost nothing. Data goes to a third party (the provider is flagged "sends data externally").
+
+`nvidia/nemotron-3.5-super-vl:free`, all ten tasks once, with `--ui` (read_ui and target available): **10/10**, 4 to 67 s each (g01 4 s, g05 14 s, g08 9 s, g09 12 s, g10 22 s).
+The same tasks gave gemma4:e2b 7/8 and the 9B 8/8 on g01-g08 in 10 to 200 s each, and g09/g10 0/20 on both. So g09 and g10 were a limit of the small local models, not of the harness.
+
+What is NOT shown: whether `read_ui` and `target` mattered for that model. The A/B (g09 and g10 x3, without and with `--ui`) stopped after two runs because the free plan has a daily
+request limit (`free-models-per-day`, 50 requests; 1000 with 10 credits of balance). `google/gemma-4-26b-a4b-it:free`, `google/gemma-4-31b-it:free` and `particle-ai/particle-1:free`
+answered "temporarily rate-limited upstream" at the first call. A real A/B needs a day's quota or a paid model with the owner's say-so.
+
+The runtime now keeps the cause that a router puts in `error.metadata` (it used to say only "Provider returned error"), which is how the two limits above were told apart.
+`providers.ts` lists the providers, the agents' models and each provider's model catalog.

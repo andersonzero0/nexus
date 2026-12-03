@@ -1,0 +1,20 @@
+[
+  {
+    "task": "g01-title",
+    "family": "browser-read",
+    "repeat": 1,
+    "via": "task",
+    "state": "completed",
+    "ok": false,
+    "why": "answer does not match /Example Domain/",
+    "steps": 4,
+    "toolCalls": 2,
+    "failedCalls": 2,
+    "firstFailure": "browser.navigate: RESOURCE_UNAVAILABLE The browser environment is not reachable",
+    "seconds": 8,
+    "inputTokens": 5701,
+    "outputTokens": 451,
+    "answer": "The browser environment is still not reachable, so I cannot open https://example.com or read its title. The work is not done.",
+    "finalUrl": "about:blank"
+  }
+]
