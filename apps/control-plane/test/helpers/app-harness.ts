@@ -11,6 +11,7 @@ import { createApp } from "../../src/bootstrap.js";
 import { loadConfig, type NexusConfig } from "../../src/infra/config/config.js";
 import { createDatabase } from "../../src/infra/db/client.js";
 import { migrateAndSeed } from "../../src/infra/db/migrate.js";
+import { SHARED_PG_ENV, TEMPLATE_DB } from "./shared-postgres.js";
 
 export interface Harness {
   /** The running application; replaced by `restart()`. */
@@ -54,9 +55,41 @@ async function freePort(): Promise<number> {
   });
 }
 
+/** A database of its own, cloned from the migrated template of the shared container (see shared-postgres.ts); undefined when the suite runs without it. */
+async function sharedDatabase(): Promise<{ postgres: TestPostgres; migrated: true } | undefined> {
+  const adminUrl = process.env[SHARED_PG_ENV];
+  if (!adminUrl) return undefined;
+  const name = `h_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+  const admin = new pg.Client({ connectionString: adminUrl });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${TEMPLATE_DB}`);
+  } finally {
+    await admin.end();
+  }
+  const url = new URL(adminUrl);
+  url.pathname = `/${name}`;
+  return {
+    migrated: true,
+    postgres: {
+      url: url.toString(),
+      stop: async () => {
+        const a = new pg.Client({ connectionString: adminUrl });
+        await a.connect();
+        try {
+          await a.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+        } finally {
+          await a.end();
+        }
+      },
+    },
+  };
+}
+
 /** Boots the real control plane against a throwaway Postgres (no Redis; the queue is disabled). */
 export async function startHarness(extraEnv: Record<string, string> = {}, options: HarnessOptions = {}): Promise<Harness> {
-  const [postgres, redis] = await Promise.all([startPostgres(), options.redis ? startRedis() : Promise.resolve(undefined)]);
+  const shared = await sharedDatabase();
+  const [postgres, redis] = await Promise.all([shared ? Promise.resolve(shared.postgres) : startPostgres(), options.redis ? startRedis() : Promise.resolve(undefined)]);
   const dataDir = mkdtempSync(join(tmpdir(), "nexus-it-"));
   const port = await freePort();
   const config = loadConfig({
@@ -68,9 +101,11 @@ export async function startHarness(extraEnv: Record<string, string> = {}, option
     NEXUS_LOG_LEVEL: "silent",
     ...extraEnv,
   });
-  const { db, pool } = createDatabase(config.databaseUrl, { max: 2 });
-  await migrateAndSeed(db);
-  await pool.end();
+  if (!shared) {
+    const { db, pool } = createDatabase(config.databaseUrl, { max: 2 });
+    await migrateAndSeed(db);
+    await pool.end();
+  }
   let app = await createApp(config, { queue: redis !== undefined });
   await app.listen(config.port, config.host);
   const origin = `http://127.0.0.1:${String(port)}`;

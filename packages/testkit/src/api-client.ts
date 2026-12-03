@@ -105,7 +105,8 @@ export async function waitForIdle(c: TestApiClient, conversationId: string, time
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const d = await getConversation(c, conversationId);
-    if (d.activeTurn === null && d.pending.length === 0) return d;
+    // the status flips to idle in the transaction after the turn ends: a read between the two shows no active turn and still "replying"
+    if (d.activeTurn === null && d.pending.length === 0 && d.status !== "replying") return d;
     if (Date.now() > deadline) throw new Error(`conversation ${conversationId} not idle after ${String(timeoutMs)} ms (${d.status}, ${String(d.pending.length)} pending)`);
     await sleep(50);
   }
