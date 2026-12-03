@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSelector } from "../../src/modules/adapters/browser/browser.adapter.js";
-import { inImageFrame, keyboardAction, mouseAction, screenshotCaption, toScreenSpace } from "../../src/modules/adapters/desktop/desktop.adapter.js";
+import { gridError, gridToScreen, inImageFrame, keyboardAction, mouseAction, screenshotCaption, toScreenSpace } from "../../src/modules/adapters/desktop/desktop.adapter.js";
 import { schemaHint } from "../../src/modules/gateway/gateway.service.js";
 
 describe("desktop.mouse needs a position", () => {
@@ -101,5 +101,24 @@ describe("screenshot frame", () => {
   it("leaves every other message, and a full-size frame, alone", () => {
     expect(inImageFrame("env-agent answered 500", { x: 1, y: 1 }, 0.5)).toBe("env-agent answered 500");
     expect(inImageFrame("target (9,9) is outside the 1280x720 screen", { x: 9, y: 9 }, 1)).toBe("target (9,9) is outside the 1280x720 screen");
+  });
+});
+
+describe("0-1000 grid", () => {
+  it("maps the grid to the real screen, edge to edge", () => {
+    expect(gridToScreen({ action: "click", x: 0, y: 0 }, 1280, 720)).toMatchObject({ x: 0, y: 0 });
+    expect(gridToScreen({ action: "click", x: 1000, y: 1000 }, 1280, 720)).toMatchObject({ x: 1279, y: 719 });
+    expect(gridToScreen({ action: "click", x: 500, y: 500 }, 1280, 720)).toMatchObject({ x: 640, y: 360 });
+  });
+  it("refuses a position outside the grid instead of pulling it to the edge, and maps drag ends", () => {
+    expect(gridError({ action: "click", x: 99999, y: 5 })).toMatch(/x must be between 0 and 1000/);
+    expect(gridError({ action: "click", x: 10, y: -5 })).toMatch(/y must be between/);
+    expect(gridError({ action: "drag", x: 1, y: 2, toX: 1001, toY: 3 })).toMatch(/toX must be/);
+    expect(gridError({ action: "click", x: 0, y: 1000 })).toBeUndefined();
+    expect(gridToScreen({ action: "drag", x: 100, y: 100, toX: 900, toY: 900 }, 1000, 1000)).toMatchObject({ x: 100, y: 100, toX: 899, toY: 899 });
+  });
+  it("the caption and the out-of-range message speak the grid", () => {
+    expect(screenshotCaption(640, 360, "grid")).toMatch(/0-1000 grid.*center is 500,500/);
+    expect(inImageFrame("target (1,1) is outside the 1280x720 screen", {}, 0.5, "grid")).toMatch(/0 to 1000/);
   });
 });

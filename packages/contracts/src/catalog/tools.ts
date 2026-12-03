@@ -103,7 +103,7 @@ export const TOOL_CATALOG = [
     producesVisual: true, safeToRetry: true, sensitiveParams: [], milestone: "M1",
   },
   {
-    key: "desktop.mouse", kind: "resource", description: "Moves, clicks, drags or scrolls the mouse. x and y are pixel positions in the image of your latest desktop.screenshot (origin top-left).", capability: "desktop.input", resourceType: "desktop",
+    key: "desktop.mouse", kind: "resource", description: "Moves, clicks, drags or scrolls the mouse. x and y are positions in your latest desktop.screenshot; the line under that screenshot says the scale to use.", capability: "desktop.input", resourceType: "desktop",
     inputSchema: {
       type: "object",
       properties: {

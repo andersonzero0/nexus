@@ -21,16 +21,44 @@ export function toScreenSpace(input: Readonly<Record<string, unknown>>, scale: n
   return out;
 }
 
+/**
+ * How the agent names a place on the screen. `pixels`: pixels of the screenshot it was shown (converted by that screenshot's scale).
+ * `grid`: a 0-1000 grid laid over the picture (0,0 top-left, 1000,1000 bottom-right), the frame Gemini and Qwen-VL are trained on, which does not
+ * depend on the size the picture reaches the model at.
+ */
+export type CoordinateSpace = "pixels" | "grid";
+export const GRID = 1000;
+
+/** A position outside the grid is refused, not pulled to the edge: a click at 99999 landing on the screen corner and answering ok is the silent wrong action. */
+export function gridError(input: Readonly<Record<string, unknown>>): string | undefined {
+  const bad = ["x", "y", "toX", "toY"].filter((k) => typeof input[k] === "number" && ((input[k]) < 0 || (input[k]) > GRID));
+  return bad.length > 0 ? `${bad.join(", ")} must be between 0 and ${String(GRID)}: the position is on a 0-${String(GRID)} grid over the latest screenshot (0,0 top-left, ${String(GRID)},${String(GRID)} bottom-right).` : undefined;
+}
+
+/** A position on the 0-1000 grid, as pixels of the real screen. */
+export function gridToScreen(input: Readonly<Record<string, unknown>>, realWidth: number, realHeight: number): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...input };
+  const axis = (key: string, real: number): void => {
+    const v = input[key];
+    if (typeof v === "number") out[key] = Math.round((Math.min(GRID, Math.max(0, v)) / GRID) * (real - 1));
+  };
+  axis("x", realWidth); axis("y", realHeight); axis("toX", realWidth); axis("toY", realHeight);
+  return out;
+}
+
 /** The line that tells the agent how big the picture it was given is: a vision model cannot read the size off its pixels. */
-export const screenshotCaption = (width: number, height: number): string =>
-  `Screenshot ${String(width)}x${String(height)} px. For desktop.mouse give x (0-${String(width - 1)}, to the right) and y (0-${String(height - 1)}, down) as pixels of this image; the origin is its top-left corner.`;
+export const screenshotCaption = (width: number, height: number, space: CoordinateSpace = "pixels"): string =>
+  space === "grid"
+    ? `Screenshot ${String(width)}x${String(height)} px. For desktop.mouse give x and y on a 0-1000 grid over this image: x=0 is the left edge, x=1000 the right edge, y=0 the top edge, y=1000 the bottom edge (the center is 500,500).`
+    : `Screenshot ${String(width)}x${String(height)} px. For desktop.mouse give x (0-${String(width - 1)}, to the right) and y (0-${String(height - 1)}, down) as pixels of this image; the origin is its top-left corner.`;
 
 /**
  * The env-agent reports a position outside the screen in real-screen pixels ("target (1560,480) is outside the 1280x720 screen"), a frame the agent never
  * saw. Say it in the frame of the screenshot it pointed at.
  */
-export function inImageFrame(message: string, input: Readonly<Record<string, unknown>>, scale: number): string {
+export function inImageFrame(message: string, input: Readonly<Record<string, unknown>>, scale: number, space: CoordinateSpace = "pixels"): string {
   const m = /outside the (\d+)x(\d+) screen/.exec(message);
+  if (m && space === "grid") return "The position is outside the screenshot. Use x and y from 0 to 1000.";
   if (!m || !(scale > 0) || scale === 1) return message;
   const w = Math.round(Number(m[1]) * scale);
   const h = Math.round(Number(m[2]) * scale);
@@ -45,7 +73,7 @@ const NEEDS_POINT = new Set(["move", "click", "double_click", "right_click", "dr
 export function mouseAction(input: Readonly<Record<string, unknown>>): { action: DesktopInput; activity: InputActivity } | { error: string } {
   const named = typeof input["action"] === "string" ? input["action"] : "";
   if (NEEDS_POINT.has(named) && (typeof input["x"] !== "number" || typeof input["y"] !== "number")) {
-    return { error: `${named} needs x and y: the pixel position in the latest desktop.screenshot (x to the right, y down, origin top-left). Take a screenshot, pick the position, and call again.` };
+    return { error: `${named} needs x and y: a position in the latest desktop.screenshot, in the scale its caption gives. Take a screenshot, pick the position, and call again.` };
   }
   const x = num(input["x"]);
   const y = num(input["y"]);
@@ -99,6 +127,13 @@ export class DesktopAdapter implements ResourceAdapter {
   readonly toolKeys = ["desktop.screenshot", "desktop.mouse", "desktop.keyboard"] as const;
   /** Scale of the last screenshot shown to the agent, per desktop resource: the frame its coordinates refer to. */
   private readonly shotScale = new Map<string, number>();
+  /** Real screen size per desktop resource, from the last screenshot (image size divided by its scale). */
+  private readonly screenSize = new Map<string, { width: number; height: number }>();
+  /**
+   * The 0-1000 grid is the default: on `g08` of the GUI baseline the 9B model went from 0/3 (pixels) to 3/3, and gemma4:e2b stayed 3/3 and got faster.
+   * `NEXUS_DESKTOP_COORDS=pixels` brings back pixels of the screenshot. Read per call so a run can be repeated under both.
+   */
+  private space(): CoordinateSpace { return process.env["NEXUS_DESKTOP_COORDS"] === "pixels" ? "pixels" : "grid"; }
 
   private async target(ctx: AdapterContext, resource: ResourceRecord): Promise<{ url: string; token: string }> {
     if (!resource.environmentId) throw new Error("desktop resource has no environment");
@@ -119,11 +154,12 @@ export class DesktopAdapter implements ResourceAdapter {
         const scale = typeof op.input["scale"] === "number" ? op.input["scale"] : 0.5;
         const shot = await this.shoot(t, scale, op.signal);
         this.shotScale.set(op.resource.id, scale);
+        this.screenSize.set(op.resource.id, { width: Math.round(shot.width / scale), height: Math.round(shot.height / scale) });
         return {
           ok: true,
           content: [
             { type: "image", mediaType: shot.contentType, dataBase64: shot.data.toString("base64") },
-            { type: "text", text: screenshotCaption(shot.width, shot.height) },
+            { type: "text", text: screenshotCaption(shot.width, shot.height, this.space()) },
           ],
           display: { width: shot.width, height: shot.height },
           truncated: false,
@@ -133,7 +169,11 @@ export class DesktopAdapter implements ResourceAdapter {
       let activity: InputActivity;
       let note = "";
       if (op.toolKey === "desktop.mouse") {
-        const m = mouseAction(toScreenSpace(op.input, this.shotScale.get(op.resource.id) ?? 1));
+        const screen = this.screenSize.get(op.resource.id);
+        const outside = this.space() === "grid" ? gridError(op.input) : undefined;
+        if (outside) return fail("INVALID_INPUT", outside);
+        const placed = this.space() === "grid" && screen ? gridToScreen(op.input, screen.width, screen.height) : toScreenSpace(op.input, this.shotScale.get(op.resource.id) ?? 1);
+        const m = mouseAction(placed);
         if ("error" in m) return fail("INVALID_INPUT", m.error);
         ({ action, activity } = m);
       } else {
@@ -143,7 +183,7 @@ export class DesktopAdapter implements ResourceAdapter {
         note = k.note;
       }
       const res = await callEnvAgent(t.url, t.token, "POST", "/desktop/input", action, timeout, op.signal);
-      if (res.status !== 200) return fail("DESKTOP_COMMAND_FAILED", inImageFrame(agentMessage(res.body, res.status), op.input, this.shotScale.get(op.resource.id) ?? 1), res.status >= 500);
+      if (res.status !== 200) return fail("DESKTOP_COMMAND_FAILED", inImageFrame(agentMessage(res.body, res.status), op.input, this.shotScale.get(op.resource.id) ?? 1, this.space()), res.status >= 500);
       return textResult(`ok: ${activity.kind}${note}`, { activity }, [activity]);
     } catch (e) {
       return fail("RESOURCE_UNAVAILABLE", e instanceof Error ? e.message : "desktop call failed", true);
