@@ -71,9 +71,25 @@ database from it. Once the stale `dist` was rebuilt and the catalog re-applied, 
 10. The desktop screenshot carries a line with its size and the coordinate frame, and an out-of-range click is explained in that frame.
 11. `pnpm dev` ran on a stale `dist` of the workspace packages (the cause of the long detour above); it builds them first now.
 
+## After-action screenshot and the Chromium bubble
+
+`desktop.mouse` and `desktop.keyboard` now return the screen right after the action (`NEXUS_DESKTOP_RESULT_SHOT=off` returns only the text), so a model
+that cannot place a click exactly sees where it landed. On `g08` with gemma4:e2b: grid only 4/7 runs, grid plus the after-action screenshot 7/13
+(2/4, 2/4, 3/5), so no measurable change in success; runs are faster (38 to 70 s). It stays on because the feedback is what lets a model correct itself, and
+it is capped by the 3-image limit.
+
+Seeing the result also exposed an environment artifact: after a container is replaced, Chromium draws a "Restore pages? Chromium didn't shut down
+correctly" bubble over the address bar, and one model asked "do you want me to click Restore?". The profile is now marked clean and Chromium starts with
+`--hide-crash-restore-bubble --noerrdialogs`.
+
+Geometry of the Machine (1280x720): the address bar is at y of about 92 px, a band from 75 to 108, which is about 128 on the grid (104 to 150). The tab strip
+is above it. The clicks gemma makes (y of 100 on the grid is 72 px) land a few pixels above the bar. The `xdotool` typing itself is correct: `:` and every
+other character arrive; when a `:` is missing the model wrote it that way.
+
 ## Open (what this baseline says to do next)
 
-- **gemma4:e2b misses the vertical position on the grid** (clicks at y=50 for a bar at about 195) in about half of the `g08` runs and sometimes presses Enter before typing. The 9B is reliable. Candidates, cheapest first: return the screenshot taken after a click so the model sees where it landed (the capture already exists for the UI), then an accessibility tree for the desktop (AT-SPI) with element refs.
+- **gemma4:e2b places clicks within a few pixels but not reliably** (`g08` about 55 %); the 9B is reliable (3/3 and 8/8 runs). Nothing in the harness explains the remaining misses. The next step is to give the model exact boxes instead of asking it to estimate them: an accessibility tree for the desktop (AT-SPI) with element refs and positions, as `browser.read_page` already does for pages.
 - `g05` still loses steps to wrong selectors on both models (the model writes `textbox:has-text(...)`); refs are the intended path.
 - Only two models; use `--repeat 3` or more before drawing conclusions about a single task. The 9B was not run through the chat path.
 - The desktop tasks all go through Chromium. Tasks for apps that are not a browser (terminal, file manager) would show whether the desktop tools matter beyond what the browser tools already do.
+- `g08` passes when the final URL matches, which includes Chromium's error page for a URL that did not load; it checks that the model typed and sent the URL, not that the site answered.
