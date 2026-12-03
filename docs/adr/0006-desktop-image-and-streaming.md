@@ -49,6 +49,12 @@ The browser must never reach a container directly, secrets must not reach the br
    inside the container, so a command can read that user's other processes (for example `/proc/<env-agent pid>/environ`,
    which holds the env-agent token) and drive the X display. The container is the boundary, not the terminal: the token is
    only valid on the environment's own network. Treat a `terminal.exec` grant as full control of that one environment.
+   **The same holds for `desktop.input`** (tested 2026-12-03): Alt+F2 opens the Application Finder (`xfce4-appfinder`, "Run Program..."), and a
+   command typed there runs as the desktop user, so a grant with only mouse and keyboard is also a shell in that environment, without going
+   through `terminal.exec`. The base image strips the terminal emulators (`DISABLE_TERMINALS`) but not this dialog, and a graphical desktop has
+   other ways to start a program ("Open With" with a custom command, file-manager custom actions, launchers), so removing one entry would hide the
+   problem, not end it. Decision: both capabilities are medium sensitivity and carry the same trust; the grant screen says so, and the container
+   stays the boundary. Raising `desktop.input` to approval-by-default is a separate owner decision.
 8. **Isolation**: own `nexus-env-<id>` bridge, no published ports/socket/host mounts (S4 PASS). The one gap — host services
    on `0.0.0.0` reachable via the gateway — is closed by an opt-in `DOCKER-USER` rule installed by setup; `nexus doctor`
    warns without it.
