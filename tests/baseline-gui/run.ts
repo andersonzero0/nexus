@@ -93,7 +93,7 @@ function inMachine(container: string, command: string): string {
 
 /** Clean slate for the non-browser tasks: no file-manager windows and none of the files or folders the tasks create. */
 function resetMachine(container: string, task: GuiTask): void {
-  inMachine(container, "pkill -x thunar; rm -rf /tmp/nexus-g*; true");
+  inMachine(container, "pkill -i -x thunar; pkill -x xfce4-appfinder; rm -rf /tmp/nexus-g*; xdotool key Escape; sleep 1; true");
   for (const command of task.setup ?? []) inMachine(container, command);
   if ((task.setup ?? []).length > 0) execFileSync("sleep", ["2"]);
 }
