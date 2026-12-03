@@ -6,11 +6,12 @@ Measures what an agent actually gets done with the **browser** and the **desktop
 ```bash
 NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b                      # all 8 tasks, via POST /agents/:id/executions
 NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b --via conversation   # same tasks through the chat path
-NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b --tasks 'g04*,g08*' --repeat 3 --keep
+NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b --tasks 'g04*,g08*' --repeat 3 --keep --label probe
 ```
 
 Needs `pnpm dev`, a running Machine (browser and desktop resources), Ollama, and the owner passphrase in `NEXUS_PASSPHRASE` (never written to a file).
-Options: `NEXUS_URL` (default `http://127.0.0.1:7700/api`), `--provider "<label>"` (default `Local Ollama`), `--timeout <s>` (default 240).
+Options: `NEXUS_URL` (default `http://127.0.0.1:7700/api`), `--provider "<label>"` (default `Local Ollama`), `--timeout <s>` (default 240),
+`--keep` (keep the agents and their history to inspect the tool calls), `--label <prefix>` (prefix of the report files, so a run does not overwrite another).
 
 Each run gets a **throwaway agent** with only the tools of the task and a grant on the Machine's existing browser/desktop resources. The owner's
 approval policies are not touched (a run that needs an approval is recorded as `needs_approval`, not approved). The browser is reset to one blank
@@ -19,52 +20,60 @@ failure can also be the site; read a single result as direction, not as precisio
 
 Success is checked on the final answer (regex) and, for click/type tasks, on the **real URL of the browser** read from Chromium's CDP list.
 
-## Results (gemma4:e2b, 4.6B, Ollama, one run per task, 2026-12-03)
+**Before measuring after a change to `packages/contracts`:** the running services import its `dist`, and tool descriptions/schemas reach the database
+only through `pnpm db:migrate`. `pnpm dev` now builds the packages first; with a stack that is already running, run
+`pnpm --filter @nexus/contracts build && pnpm db:migrate`. (Not doing this made the first measurements below wrong: see "How the numbers moved".)
 
-| task | before the fixes | after |
+## Results with everything live (2026-12-03)
+
+| task | gemma4:e2b (4.6B) | qwen3.5 9B | what it does |
+|---|---|---|---|
+| g01 read the title | PASS 16 s | PASS 62 s | |
+| g02 read a link's text | PASS 16 s | PASS 79 s | |
+| g03 long page (Wikipedia) | PASS 9 s | PASS 99 s | |
+| g04 click a link | PASS 28 s | PASS 93 s | |
+| g05 fill and submit a form | PASS 80 s | PASS 200 s | 3 failed clicks/types on the way, recovers |
+| g06 screenshot, describe | PASS 21 s | PASS 137 s | |
+| g07 desktop, look | PASS 10 s | PASS 59 s | |
+| g08 desktop, click the address bar and type a URL | FAIL (1/4 in a repeat of 4) | PASS 199 s | |
+| **total** | **7/8** | **8/8** | |
+| through the chat (`--via conversation`) | 4/4 (g01, g04, g06, g08) | not run | |
+
+`g08` by coordinate frame (3 runs each, `reports/coords-*`):
+
+| model | pixels of the screenshot | 0-1000 grid (now the default) |
 |---|---|---|
-| g01 read the title | PASS 20 s | PASS 21 s |
-| g02 read a link's text | PASS 42 s | PASS 41 s |
-| g03 long page (Wikipedia) | PASS 24 s | PASS 35 s |
-| g04 click a link | **FAIL** 137 s (30 s click timeouts) | PASS 107 s |
-| g05 fill and submit a form | PASS 171 s (30 s timeouts) | PASS 191 s |
-| g06 screenshot, describe | PASS 59 s | PASS 58 s |
-| g07 desktop, look | PASS 19 s | PASS 22 s |
-| g08 desktop, click the address bar and type a URL | **FAIL** (clicked (0,0), "ok") | **FAIL** (looks, then misses the address bar) |
-| through the chat (`--via conversation`) | `g06` **failed**: `CONTEXT_WINDOW_EXCEEDED` after one screenshot | `g01`, `g04`, `g06`, `g07` PASS |
+| gemma4:e2b | 3/3, 84 to 175 s | 3/3, 61 to 84 s |
+| qwen3.5 9B | **0/3** | **3/3**, 168 to 214 s |
 
-6/8 → 7/8. Times are dominated by the model (about 10 to 30 s per step on this machine); the fixes mostly remove wasted steps and 30 s waits.
+The grid is the default; `NEXUS_DESKTOP_COORDS=pixels` brings pixels back.
 
-## Results (qwen3.5-abliterated:9b, 9.7B, 2 runs per task, 2026-12-03)
+## How the numbers moved
 
-| task | result | note |
-|---|---|---|
-| g01 to g04 | 8/8 PASS | 58 to 273 s per run (g04 loses steps to wrong selectors) |
-| g05 fill a form | 1/2 | the other run hit the 420 s limit after wrong clicks |
-| g06 screenshot, describe | 2/2 with vision on (was 1/2 blind) | blind, it answered from the title and "typical content" |
-| g07 desktop, look | 2/2 with vision on (was 0/2 blind) | blind, it answered "Notepad" (it was Chromium) |
-| g08 desktop, click and type | 0/2 | it finds the address bar and types, then points outside the 640x360 image |
+Before any fix (first run, gemma4:e2b): **6/8**, and `g04` took 137 s because every wrong click waited 30 s. The qwen3.5 9B first ran **blind** (its "sees
+images" flag was guessed from the name) and answered "Notepad" for a Chromium window; with vision detected it passed `g06` and `g07`.
 
-13/16 with vision on. Slower than the 4B (about 60 to 270 s per task) on this 4 GB GPU. The blind runs are the reason for fixes 8 and 9 below; the files
-`before-vision-*` and `g08-after-caption-*` in `reports/` keep those runs.
+For a while `g08` looked like a localisation problem of the models (0 of 8 runs over several changes). It was not: the tool descriptions and the
+`desktop.keyboard` schema fixes were in the code but **not live**, because `packages/contracts/dist` was from November and the catalog is loaded into the
+database from it. Once the stale `dist` was rebuilt and the catalog re-applied, `g08` went from 0 to 3/3 on gemma and the 9B needed only the grid.
 
-## What the baseline found (all fixed unless noted)
+## What the baseline found (all fixed)
 
 1. `desktop.mouse` with no `x`/`y` clicked at (0, 0) and answered `ok: click`. Now refused with how to get a position.
-2. The agent points at a half-size screenshot, the click landed on the real screen at half the distance. Positions are now converted from the latest screenshot's scale.
+2. The agent points at a half-size screenshot, the click landed on the real screen at half the distance. Positions are converted (pixels by the scale, grid by the real screen size). A position outside the grid is refused, not pulled to the edge.
 3. `browser.read_page` in accessibility mode printed **no element refs**, while `click`/`type` expect them. It now uses Playwright's `ai` mode (`[ref=e12]`).
 4. A click or type on a missing element waited 30 s. Now 8 s, with an error that says what to do; `:contains(...)` is accepted as `:has-text(...)`; a `ref` that is not a ref (the model passed the resource name) is refused at once.
-5. Bad input got `input must match exactly one schema in oneOf`. Errors now list the accepted fields and the exclusive alternatives. `desktop.keyboard` types `text` when the model also sends `keys` and says what was ignored.
+5. Bad input got `input must match exactly one schema in oneOf`. Errors now list the accepted fields and the exclusive alternatives. `desktop.keyboard` types `text` when the model also sends `keys`, and types `keys` that spell a word.
 6. The conversation window guard counted the base64 of a screenshot as prompt text, so one screenshot made a chat fail with `CONTEXT_WINDOW_EXCEEDED`. Images now cost a fixed amount, and only the ones actually sent.
 7. A removed container left the Machine `failed` forever, and a replaced container left a stale Chromium profile lock (`BROWSER_DOWN`). Both fixed in the environment code and the image.
-
 8. A thinking model on Ollama (qwen3, qwen3.5, gemma4) can put its whole reply in `message.reasoning` and leave `content` empty. The run ended "completed" with no result. With no tool call the reasoning is now the reply.
-9. The "sees images" flag was guessed from the model name, so `qwen3.5` ran blind and invented answers. Discovery now reads `capabilities` from Ollama's `/api/show` (the owner's choice still wins).
-10. The desktop screenshot now carries a line with its size and the x/y range, an out-of-range click is explained in the screenshot's frame (not the real screen's), and `keys` that spell a word are typed as text.
+9. The "sees images" flag was guessed from the model name. Discovery now reads `capabilities` from Ollama's `/api/show` (the owner's choice still wins).
+10. The desktop screenshot carries a line with its size and the coordinate frame, and an out-of-range click is explained in that frame.
+11. `pnpm dev` ran on a stale `dist` of the workspace packages (the cause of the long detour above); it builds them first now.
 
 ## Open (what this baseline says to do next)
 
-- **g08 (desktop by pixels) still fails for both models**: the 4B looks at the screen and misses the address bar, the 9B finds it but then gives positions outside the image it was shown (a vision model's coordinates can be in its own resized frame). The harness part is fixed; what is left is localisation, and a normalised 0-1000 grid like the one Gemini and Qwen use would not depend on the image size. Next candidates: an accessibility tree for the desktop (AT-SPI) with element refs, or a coordinate grid on the screenshot. Measure these on `g08` with `--repeat 3`.
-- `g04`/`g05` still lose steps to wrong selectors (the model writes `textbox:has-text(...)`); refs are the intended path now.
-- Premature "done" with zero tool calls on `g08` (the model asks the owner for coordinates). The spec 004 reminder only fires after a failed or denied action.
-- Two models, one to two runs per task: use `--repeat 3` before drawing conclusions. Another 9B-class model with vision would tell whether g08 is the model or the frame.
+- **gemma4:e2b misses the vertical position on the grid** (clicks at y=50 for a bar at about 195) in about half of the `g08` runs and sometimes presses Enter before typing. The 9B is reliable. Candidates, cheapest first: return the screenshot taken after a click so the model sees where it landed (the capture already exists for the UI), then an accessibility tree for the desktop (AT-SPI) with element refs.
+- `g05` still loses steps to wrong selectors on both models (the model writes `textbox:has-text(...)`); refs are the intended path.
+- Only two models; use `--repeat 3` or more before drawing conclusions about a single task. The 9B was not run through the chat path.
+- The desktop tasks all go through Chromium. Tasks for apps that are not a browser (terminal, file manager) would show whether the desktop tools matter beyond what the browser tools already do.

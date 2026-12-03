@@ -9,7 +9,7 @@ import type { RunRecord } from "../reference/types.ts";
 /**
  * GUI baseline (browser + desktop) against the RUNNING local stack, through the public REST API only.
  *
- *   NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b [--repeat 1] [--tasks 'g01*,g04*'] [--via task|conversation] [--timeout 240] [--keep] [--provider "Local Ollama"]
+ *   NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b [--repeat 1] [--tasks 'g01*,g04*'] [--via task|conversation] [--timeout 240] [--keep] [--label <prefix for the report files>] [--provider "Local Ollama"]
  *
  * Each run gets a fresh throwaway agent (least privilege: only the tools of the task, grants on the existing Machine's browser/desktop,
  * the owner's approval policies untouched). The browser is reset to one blank tab before each run. Agents are deleted at the end.
@@ -180,7 +180,8 @@ async function main(): Promise<void> {
 
   const dir = join(HERE, "reports");
   mkdirSync(dir, { recursive: true });
-  const stamp = `${new Date().toISOString().slice(0, 10)}-${model.replace(/[^\w.-]+/g, "_")}-${via}`;
+  const label = arg("label");
+  const stamp = `${label ? `${label}-` : ""}${new Date().toISOString().slice(0, 10)}-${model.replace(/[^\w.-]+/g, "_")}-${via}`;
   writeFileSync(join(dir, `${stamp}.json`), JSON.stringify(results, null, 2));
   const rows = results.map((r) => `| ${r.task} | ${r.ok ? "PASS" : "FAIL"} | ${r.state} | ${String(r.seconds)} | ${String(r.steps)} | ${String(r.toolCalls)}/${String(r.failedCalls)} | ${String(r.inputTokens)}/${String(r.outputTokens)} | ${(r.why || r.firstFailure).replace(/\|/g, "/")} |`);
   const pass = results.filter((r) => r.ok).length;
