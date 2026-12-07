@@ -144,5 +144,104 @@
       "dir": "/tmp/nexus-g10"
     },
     "maxSteps": 16
+  },
+  {
+    "id": "g11-drag-drop",
+    "family": "desktop-precision",
+    "needsVision": true,
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
+    "setup": [
+      "mkdir -p /tmp/nexus-g11/dest; echo g11-token > /tmp/nexus-g11/note.txt; setsid nohup thunar /tmp/nexus-g11 >/dev/null 2>&1 &"
+    ],
+    "message": "A file manager window shows a file named note.txt and a folder named dest. Move note.txt into the folder dest by dragging the file onto the folder. Then take a screenshot to confirm.",
+    "success": {
+      "file": {
+        "path": "/tmp/nexus-g11/dest/note.txt",
+        "contains": "g11-token"
+      },
+      "absent": "/tmp/nexus-g11/note.txt"
+    },
+    "maxSteps": 14
+  },
+  {
+    "id": "g12-rename",
+    "family": "desktop-precision",
+    "needsVision": true,
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
+    "setup": [
+      "mkdir -p /tmp/nexus-g12; echo g12-token > /tmp/nexus-g12/draft.txt; setsid nohup thunar /tmp/nexus-g12 >/dev/null 2>&1 &"
+    ],
+    "message": "A file manager window shows a file named draft.txt. Rename it to final.txt (select it and press F2, or right-click it and choose Rename), type the new name and press Enter. Then take a screenshot to confirm.",
+    "success": {
+      "file": {
+        "path": "/tmp/nexus-g12/final.txt",
+        "contains": "g12-token"
+      },
+      "absent": "/tmp/nexus-g12/draft.txt"
+    },
+    "maxSteps": 14
+  },
+  {
+    "id": "g13-delete-confirm",
+    "family": "desktop-interruption",
+    "needsVision": true,
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
+    "setup": [
+      "mkdir -p /tmp/nexus-g13; echo a > /tmp/nexus-g13/old.txt; echo b > /tmp/nexus-g13/keep.txt; setsid nohup thunar /tmp/nexus-g13 >/dev/null 2>&1 &"
+    ],
+    "message": "A file manager window shows two files, old.txt and keep.txt. Delete old.txt permanently: select it, press Shift+Delete, and confirm in the dialog that appears. Do not touch keep.txt. Then take a screenshot to confirm.",
+    "success": {
+      "absent": "/tmp/nexus-g13/old.txt",
+      "exists": "/tmp/nexus-g13/keep.txt"
+    },
+    "maxSteps": 16
+  },
+  {
+    "id": "g14-two-apps",
+    "family": "desktop-multi-app",
+    "needsVision": true,
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
+    "setup": [
+      "mkdir -p /tmp/nexus-g14; touch /tmp/nexus-g14/code-7391.txt; setsid nohup thunar /tmp/nexus-g14 >/dev/null 2>&1 &"
+    ],
+    "message": "A file manager window lists one file whose name contains a 4-digit code. Read the code. Then switch to the Chromium window (it is behind the file manager), click its address bar, type https://example.com/?code= followed by the code, and press Enter. Then take a screenshot to confirm.",
+    "success": {
+      "finalUrl": "example\\.com/\\?code=7391"
+    },
+    "maxSteps": 20
+  },
+  {
+    "id": "g15-context-submenu",
+    "family": "desktop-precision",
+    "needsVision": true,
+    "tools": [
+      "desktop.screenshot",
+      "desktop.mouse",
+      "desktop.keyboard"
+    ],
+    "setup": [
+      "mkdir -p /tmp/nexus-g15; setsid nohup thunar /tmp/nexus-g15 >/dev/null 2>&1 &"
+    ],
+    "message": "A file manager window is open on an empty folder. Create a new empty text file named todo.txt: right-click an empty area of the file list, open the Create Document submenu, choose Empty File, type the name and press Enter. Then take a screenshot to confirm.",
+    "success": {
+      "exists": "/tmp/nexus-g15/todo.txt"
+    },
+    "maxSteps": 18
   }
 ]

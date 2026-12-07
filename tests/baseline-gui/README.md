@@ -138,3 +138,17 @@ node tests/baseline-gui/compare.ts --since 2026-12-07 [--model <m>] [--variants 
 ```
 
 `compare.ts` prints one table per model: task x variant, `passes/runs`, the 95 % Wilson interval of the pass rate and the median seconds of the passing runs. With 3 runs the interval is wide (1/3 is 6 to 79 %), so only a gap that does not overlap counts; use `--repeat 5` or more for a close call. Reports written before this change have no `variant` and are ignored.
+
+## Harder desktop tasks (g11 to g15)
+
+g01 to g10 are at ceiling for a good model (Nemotron 10/10), so they cannot tell two tool layers apart. g11 to g15 follow the categories of Cua's driver bench (precision, interruptions, two apps), using only what the Machine has (Thunar, Chromium):
+
+| task | what it asks | success is judged by |
+|---|---|---|
+| g11 drag and drop | drag `note.txt` onto the folder `dest` | file in `dest` with the token, original gone |
+| g12 rename | `draft.txt` to `final.txt` (F2 or menu) | `final.txt` has the token, `draft.txt` gone |
+| g13 delete with confirm dialog | Shift+Delete `old.txt`, confirm, keep `keep.txt` | `old.txt` gone, `keep.txt` there |
+| g14 two apps | read a 4-digit code in a file name, type it into Chromium's URL | final URL has `?code=7391` |
+| g15 context submenu | right-click, Create Document, Empty File, name it | `todo.txt` exists (the submenu opens to the left of the menu) |
+
+`success` gained `exists` and `absent` (path checks inside the Machine). Checked without a model: each setup opens Thunar on its folder, and each check fails before and passes after the same action done by shell (g14 is judged on the final URL by the runner). Not yet run with a model.

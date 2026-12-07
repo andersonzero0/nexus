@@ -32,6 +32,10 @@ interface GuiTask {
     readonly dir?: string;
     /** A file inside the Machine that must exist and contain this text. */
     readonly file?: { readonly path: string; readonly contains: string };
+    /** A path inside the Machine that must exist (file or directory). */
+    readonly exists?: string;
+    /** A path inside the Machine that must NOT exist (e.g. a deleted or moved file). */
+    readonly absent?: string;
     /** A process name that must be running in the Machine at the end. */
     readonly process?: string;
   };
@@ -109,6 +113,8 @@ function machineCheck(container: string, task: GuiTask): string | undefined {
     if (!text.includes(f.contains)) return `file ${f.path} ${text ? `has "${text.trim().slice(0, 60)}"` : "does not exist"}, expected "${f.contains}"`;
   }
   if (task.success.dir && inMachine(container, `test -d ${task.success.dir} && echo yes`).trim() !== "yes") return `directory ${task.success.dir} does not exist`;
+  if (task.success.exists && inMachine(container, `test -e ${task.success.exists} && echo yes`).trim() !== "yes") return `${task.success.exists} does not exist`;
+  if (task.success.absent && inMachine(container, `test -e ${task.success.absent} && echo yes`).trim() === "yes") return `${task.success.absent} still exists`;
   if (task.success.process && inMachine(container, `pgrep -x ${task.success.process}`).trim() === "") return `process ${task.success.process} is not running`;
   return undefined;
 }
