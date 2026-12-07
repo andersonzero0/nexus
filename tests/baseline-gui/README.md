@@ -107,7 +107,7 @@ fit. The number of images sent now depends on the window (1 up to 8k tokens, 2 u
 
 - **gemma4:e2b places clicks within a few pixels but not reliably** (`g08` about 55 %); the 9B is reliable (3/3 and 8/8 runs). Nothing in the harness explains the remaining misses. The next step is to give the model exact boxes instead of asking it to estimate them: an accessibility tree for the desktop (AT-SPI) with element refs and positions, as `browser.read_page` already does for pages.
 - `g05` still loses steps to wrong selectors on both models (the model writes `textbox:has-text(...)`); refs are the intended path.
-- Only two models; use `--repeat 3` or more before drawing conclusions about a single task. The 9B was not run through the chat path.
+- Only two models; use `--repeat 3` (now the default) or more before drawing conclusions about a single task. The 9B was not run through the chat path.
 - The 9B takes about 100 s per step with pictures on this 4 GB GPU, so multi-step desktop tasks need a long timeout; the 4B is 10 to 30 s per step.
 - `g07` (name the application window) is brittle: with the window on `about:blank` gemma4:e2b often answers "about:blank" (the tab title) instead of "Chromium", 1/5 and 0/5 in two repeats after the container was recreated, while it passed 4/4 before. It fails the same without the latest change, so it is the question, not the tools.
 - `g08` passes when the final URL matches, which includes Chromium's error page for a URL that did not load; it checks that the model typed and sent the URL, not that the site answered.
@@ -126,3 +126,15 @@ answered "temporarily rate-limited upstream" at the first call. A real A/B needs
 
 The runtime now keeps the cause that a router puts in `error.metadata` (it used to say only "Provider returned error"), which is how the two limits above were told apart.
 `providers.ts` lists the providers, the agents' models and each provider's model catalog.
+
+## Comparing variants
+
+`run.ts` writes `model` and `variant` into every result (`--variant <name>`, default `base`; the report files get the variant as a prefix unless `--label` is given). `--repeat` now defaults to 3.
+
+```
+node tests/baseline-gui/run.ts --model <m> --tasks 'g09*,g10*' --variant base
+node tests/baseline-gui/run.ts --model <m> --tasks 'g09*,g10*' --variant ui     # other flag/branch under test
+node tests/baseline-gui/compare.ts --since 2026-12-07 [--model <m>] [--variants base,ui]
+```
+
+`compare.ts` prints one table per model: task x variant, `passes/runs`, the 95 % Wilson interval of the pass rate and the median seconds of the passing runs. With 3 runs the interval is wide (1/3 is 6 to 79 %), so only a gap that does not overlap counts; use `--repeat 5` or more for a close call. Reports written before this change have no `variant` and are ignored.

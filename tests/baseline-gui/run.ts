@@ -9,7 +9,7 @@ import type { RunRecord } from "../reference/types.ts";
 /**
  * GUI baseline (browser + desktop) against the RUNNING local stack, through the public REST API only.
  *
- *   NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b [--repeat 1] [--tasks 'g01*,g04*'] [--via task|conversation] [--timeout 240] [--keep] [--label <prefix for the report files>] [--provider "Local Ollama"]
+ *   NEXUS_PASSPHRASE=... node tests/baseline-gui/run.ts --model gemma4:e2b [--repeat 3] [--variant <name>] [--tasks 'g01*,g04*'] [--via task|conversation] [--timeout 240] [--keep] [--label <prefix for the report files>] [--provider "Local Ollama"]
  *
  * Each run gets a fresh throwaway agent (least privilege: only the tools of the task, grants on the existing Machine's browser/desktop,
  * the owner's approval policies untouched). The browser is reset to one blank tab before each run. Agents are deleted at the end.
@@ -39,6 +39,9 @@ interface GuiTask {
 }
 
 interface Result {
+  readonly model: string;
+  /** What is being compared (e.g. "base", "ui"); `compare.ts` puts one column per variant. */
+  readonly variant: string;
   readonly task: string;
   readonly family: string;
   readonly repeat: number;
@@ -146,7 +149,8 @@ async function main(): Promise<void> {
   const passphrase = process.env["NEXUS_PASSPHRASE"];
   if (!model || !passphrase) throw new Error("--model <name> and NEXUS_PASSPHRASE are required");
   const via = arg("via", "task") ?? "task";
-  const repeat = Number(arg("repeat", "1"));
+  const repeat = Number(arg("repeat", "3"));
+  const variant = arg("variant") ?? arg("label") ?? "base";
   const timeoutMs = Number(arg("timeout", "240")) * 1000;
   const globs = (arg("tasks") ?? "").split(",").filter(Boolean);
   const res = globs.map((g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`));
@@ -194,7 +198,7 @@ async function main(): Promise<void> {
           state = (await c.get<{ state: string }>(`/executions/${executionId}`)).body.state;
         } else {
           const submitted = await c.post<{ executionId: string }>(`/agents/${agent.id}/executions`, { task: task.message });
-          if (submitted.status !== 202) { results.push({ task: task.id, family: task.family, repeat: n, via, state: `refused:${String(submitted.status)}`, ok: false, why: submitted.text.slice(0, 500), steps: 0, toolCalls: 0, failedCalls: 0, firstFailure: "", seconds: 0, inputTokens: 0, outputTokens: 0, answer: "", finalUrl: "" }); console.log(`REFUSED ${task.id} ${String(submitted.status)} ${submitted.text.slice(0, 500)}`); continue; }
+          if (submitted.status !== 202) { results.push({ model, variant, task: task.id, family: task.family, repeat: n, via, state: `refused:${String(submitted.status)}`, ok: false, why: submitted.text.slice(0, 500), steps: 0, toolCalls: 0, failedCalls: 0, firstFailure: "", seconds: 0, inputTokens: 0, outputTokens: 0, answer: "", finalUrl: "" }); console.log(`REFUSED ${task.id} ${String(submitted.status)} ${submitted.text.slice(0, 500)}`); continue; }
           executionId = submitted.body.executionId;
           state = await waitEnd(c, executionId, timeoutMs);
         }
@@ -206,7 +210,7 @@ async function main(): Promise<void> {
         const steps = Array.isArray(detail) ? detail as Array<{ usage?: { inputTokens?: number; outputTokens?: number } }> : (detail.steps ?? []);
         const failed = run.calls.filter((x) => x.status !== "succeeded");
         const r: Result = {
-          task: task.id, family: task.family, repeat: n, via, state, ok: verdict.ok, why: verdict.why, steps: steps.length, toolCalls: run.calls.length, failedCalls: failed.length,
+          model, variant, task: task.id, family: task.family, repeat: n, via, state, ok: verdict.ok, why: verdict.why, steps: steps.length, toolCalls: run.calls.length, failedCalls: failed.length,
           firstFailure: failed[0] ? `${failed[0].tool}: ${failed[0].code ?? ""} ${failed[0].text}`.slice(0, 160) : "", seconds,
           inputTokens: steps.reduce((a, s) => a + (s.usage?.inputTokens ?? 0), 0), outputTokens: steps.reduce((a, s) => a + (s.usage?.outputTokens ?? 0), 0), answer: run.answer.slice(0, 200), finalUrl: url,
         };
@@ -222,7 +226,8 @@ async function main(): Promise<void> {
   const dir = join(HERE, "reports");
   mkdirSync(dir, { recursive: true });
   const label = arg("label");
-  const stamp = `${label ? `${label}-` : ""}${new Date().toISOString().slice(0, 10)}-${model.replace(/[^\w.-]+/g, "_")}-${via}`;
+  const prefix = label ?? (variant === "base" ? "" : variant);
+  const stamp = `${prefix ? `${prefix}-` : ""}${new Date().toISOString().slice(0, 10)}-${model.replace(/[^\w.-]+/g, "_")}-${via}`;
   writeFileSync(join(dir, `${stamp}.json`), JSON.stringify(results, null, 2));
   const rows = results.map((r) => `| ${r.task} | ${r.ok ? "PASS" : "FAIL"} | ${r.state} | ${String(r.seconds)} | ${String(r.steps)} | ${String(r.toolCalls)}/${String(r.failedCalls)} | ${String(r.inputTokens)}/${String(r.outputTokens)} | ${(r.why || r.firstFailure).replace(/\|/g, "/")} |`);
   const pass = results.filter((r) => r.ok).length;
