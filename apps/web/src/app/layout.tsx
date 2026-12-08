@@ -1,29 +1,22 @@
 import { Button } from "@heroui/react";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePendingCount, useApprovalsLive } from "../features/approvals/api";
 import { setThemePreference, type ThemePreference } from "../shared/theme";
 import { useThemePreference } from "../shared/theme/use-theme";
-import { ApprovalIcon, AuditIcon, ExternalLinkIcon, ShieldIcon, ExecutionsIcon, HomeIcon, MachineIcon, MoonIcon, PlugIcon, ProvidersIcon, SettingsIcon, SignOutIcon, SunIcon, ThemeIcon, AgentIcon, type NexusIcon } from "../shared/ui/icons";
+import { AgentIcon, ApprovalIcon, ExecutionsIcon, HomeIcon, MachineIcon, MenuIcon, MoonIcon, SearchIcon, SettingsIcon, SignOutIcon, SunIcon, ThemeIcon, type NexusIcon } from "../shared/ui/icons";
+import { HeaderBar } from "../shared/ui/header-bar";
 import { StatusMark } from "../shared/ui/status-mark";
 import type { ConnectionState } from "../shared/ws/client";
+import { GlobalSearch } from "./global-search";
+import { NavDrawer } from "./nav-drawer";
 import { useApi, useWs, AUTH_STATE_KEY } from "./providers";
+import { PLACES, placeOf, type PlaceId } from "./sections";
 
-// Link names are part of the E2E contract (us1–us5): do not rename.
-const NAV: ReadonlyArray<{ to: string; label: string; Icon: NexusIcon }> = [
-  { to: "/", label: "Home", Icon: HomeIcon },
-  { to: "/agents", label: "Agents", Icon: AgentIcon },
-  { to: "/executions", label: "Executions", Icon: ExecutionsIcon },
-  { to: "/environments", label: "Environments", Icon: MachineIcon },
-  { to: "/resources", label: "Resources", Icon: PlugIcon },
-  { to: "/host", label: "Host access", Icon: ShieldIcon },
-  { to: "/integrations", label: "Integrations", Icon: ExternalLinkIcon },
-  { to: "/approvals", label: "Approvals", Icon: ApprovalIcon },
-  { to: "/audit", label: "Audit", Icon: AuditIcon },
-  { to: "/providers", label: "Providers", Icon: ProvidersIcon },
-  { to: "/settings", label: "Settings", Icon: SettingsIcon },
-];
+// Place names are part of the E2E contract: do not rename.
+const PLACE_ICON: Record<PlaceId, NexusIcon> = { home: HomeIcon, inbox: ApprovalIcon, agents: AgentIcon, machines: MachineIcon, activity: ExecutionsIcon, settings: SettingsIcon };
+const TOP: ReadonlyArray<PlaceId> = ["home", "inbox"];
 
 const CONNECTION_VALUE: Record<ConnectionState, string> = { open: "online", connecting: "connecting", reconnecting: "reconnecting", closed: "offline" };
 
@@ -77,60 +70,133 @@ function SignOut({ compact }: { compact?: boolean }) {
   );
 }
 
-const LINK_BASE = "relative flex shrink-0 items-center gap-2 rounded-[var(--nx-radius-md)] px-3 py-2 text-[var(--nx-ink-2)] transition-colors hover:bg-[var(--nx-surface-3)] hover:text-[var(--nx-ink-1)]";
-const LINK_ACTIVE = "relative flex shrink-0 items-center gap-2 rounded-[var(--nx-radius-md)] px-3 py-2 bg-[var(--nx-accent-soft)] font-medium text-[var(--nx-ink-1)]";
+const LINK = "relative flex shrink-0 items-center gap-2 px-3 py-2 transition-colors";
+const LINK_IDLE = `${LINK} text-[var(--nx-ink-2)] hover:bg-[var(--nx-row-hover)] hover:text-[var(--nx-ink-1)]`;
+const LINK_CURRENT = `${LINK} bg-[var(--nx-row-selected)] font-medium text-[var(--nx-ink-1)]`;
+
+const WIDE_QUERY = "(min-width: 768px)";
+function subscribeWide(cb: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => undefined;
+  const mq = window.matchMedia(WIDE_QUERY);
+  mq.addEventListener("change", cb);
+  return () => { mq.removeEventListener("change", cb); };
+}
+/** True from 768 px up (sidebar visible); without matchMedia the wide layout is assumed. */
+function useIsWide(): boolean {
+  return useSyncExternalStore(subscribeWide, () => (typeof window.matchMedia === "function" ? window.matchMedia(WIDE_QUERY).matches : true), () => true);
+}
+
+function PlaceLink({ id, onNavigate, pending }: { id: PlaceId; onNavigate?: (() => void) | undefined; pending: number }) {
+  const place = PLACES.find((p) => p.id === id);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  if (!place) return null;
+  const Icon = PLACE_ICON[id];
+  const current = placeOf(pathname) === id;
+  return (
+    <li>
+      <Link to={place.to} aria-current={current ? "page" : undefined} className={current ? LINK_CURRENT : LINK_IDLE} style={{ borderRadius: "var(--nx-radius-md)" }} onClick={onNavigate}>
+        <Icon />
+        <span>{place.label}</span>
+        {id === "inbox" && pending > 0 ? (
+          <span
+            data-testid="pending-badge"
+            aria-label={`${String(pending)} waiting for you`}
+            className="ml-auto inline-block rounded-full border border-[var(--nx-status-attention)] bg-[var(--nx-status-attention-soft)] px-2 text-xs font-medium text-[var(--nx-status-attention-ink)]"
+          >
+            {pending}
+          </span>
+        ) : null}
+      </Link>
+    </li>
+  );
+}
+
+function SidebarBody({ pending, onSearch, onNavigate, end }: { pending: number; onSearch: () => void; onNavigate?: (() => void) | undefined; end?: React.ReactNode }) {
+  return (
+    <>
+      <HeaderBar
+        start={
+          <Button isIconOnly variant="ghost" aria-label="Search" onPress={onSearch}>
+            <SearchIcon />
+          </Button>
+        }
+        title={<span className="text-xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }}>nexus</span>}
+        end={end}
+      />
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-3 overflow-y-auto px-2 py-2">
+        <ul className="flex flex-col gap-0.5">
+          {TOP.map((id) => <PlaceLink key={id} id={id} pending={pending} onNavigate={onNavigate} />)}
+        </ul>
+        <ul className="flex flex-col gap-0.5">
+          {PLACES.filter((p) => !TOP.includes(p.id)).map((p) => <PlaceLink key={p.id} id={p.id} pending={pending} onNavigate={onNavigate} />)}
+        </ul>
+      </nav>
+      <div className="flex flex-col gap-1 border-t border-[var(--nx-line)] px-2 py-2">
+        <ConnectionBadge />
+        <div className="flex items-center justify-between">
+          <ThemeSwitch />
+          <SignOut />
+        </div>
+      </div>
+    </>
+  );
+}
 
 export function AppLayout() {
-  // the one subscription to the `approvals` topic: every approval view and the nav badge share its query cache
+  // the one subscription to the `approvals` topic: every approval view and the Inbox badge share its query cache
   useApprovalsLive();
   const pending = usePendingCount();
+  const wide = useIsWide();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); };
+  }, []);
+  useEffect(() => { if (wide) setDrawerOpen(false); }, [wide]);
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--nx-bg)] text-[var(--nx-ink-1)] md:flex-row">
       <a href="#main" className="nx-skip-link">
         Skip to content
       </a>
-      {/* One landmark: a rail on wide screens, a compact scrolling top bar on small ones. */}
-      <nav aria-label="Main" className="flex shrink-0 flex-col gap-2 border-b border-[var(--nx-line)] bg-[var(--nx-surface-1)] p-2 md:w-[var(--nx-nav-width)] md:border-b-0 md:border-r md:p-4">
-        <div className="flex items-center justify-between md:mb-4">
-          <span className="px-2 text-xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }} aria-label="NEXUS">
-            NEXUS
-          </span>
-          <div className="flex items-center gap-1 md:hidden">
-            <ConnectionBadge />
-            <ThemeSwitch />
-            <SignOut compact />
-          </div>
-        </div>
-        <ul className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-visible">
-          {NAV.map(({ to, label, Icon }) => (
-            <li key={to} className="shrink-0">
-              <Link to={to} className={LINK_BASE} activeProps={{ "aria-current": "page", className: LINK_ACTIVE }} activeOptions={{ exact: true }}>
-                <Icon />
-                <span>{label}</span>
-                {to === "/approvals" && pending > 0 ? (
-                  <span
-                    data-testid="pending-badge"
-                    aria-label={`${String(pending)} waiting for you`}
-                    className="ml-1 inline-block rounded-full border border-[var(--nx-status-attention)] bg-[var(--nx-status-attention-soft)] px-2 text-xs font-medium text-[var(--nx-status-attention-ink)]"
-                  >
-                    {pending}
-                  </span>
-                ) : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <div className="hidden flex-col gap-1 md:flex">
-          <ConnectionBadge />
-          <div className="flex items-center justify-between">
-            <ThemeSwitch />
-            <SignOut />
-          </div>
-        </div>
-      </nav>
+      {wide ? (
+        <aside className="flex w-[var(--nx-nav-width)] shrink-0 flex-col border-r border-[var(--nx-line)] bg-[var(--nx-sidebar-bg)]">
+          <SidebarBody pending={pending} onSearch={() => { setSearchOpen(true); }} />
+        </aside>
+      ) : (
+        <>
+          <HeaderBar
+            className="border-b border-[var(--nx-line)] bg-[var(--nx-sidebar-bg)]"
+            start={
+              <Button ref={menuButton} isIconOnly variant="ghost" aria-label="Open navigation" onPress={() => { setDrawerOpen(true); }}>
+                <MenuIcon />
+              </Button>
+            }
+            title={<span className="text-xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }}>nexus</span>}
+            end={
+              <Button isIconOnly variant="ghost" aria-label="Search" onPress={() => { setSearchOpen(true); }}>
+                <SearchIcon />
+              </Button>
+            }
+          />
+          <NavDrawer open={drawerOpen} onClose={() => { setDrawerOpen(false); }} returnFocus={menuButton}>
+            <SidebarBody pending={pending} onSearch={() => { setDrawerOpen(false); setSearchOpen(true); }} onNavigate={() => { setDrawerOpen(false); }} />
+          </NavDrawer>
+        </>
+      )}
       <main id="main" className="min-w-0 flex-1">
         <Outlet />
       </main>
+      <GlobalSearch open={searchOpen} onClose={() => { setSearchOpen(false); }} />
     </div>
   );
 }

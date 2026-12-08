@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { AppLayout } from "./layout";
+import { withSection } from "./section-page";
 import { ApprovalsPage } from "../features/approvals/approvals-page";
 import { WorkspacePage } from "../features/workspace/workspace-page";
 import { parseConversationParam, parseOpen } from "../features/workspace/side/open-param";
@@ -28,18 +29,18 @@ const indexRoute = createRoute({
     return conversation ? { open, conversation } : { open };
   },
 });
-const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
+const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: withSection("settings", SettingsPage) });
 
-const providersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/providers", component: ProvidersPage });
+const providersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/providers", component: withSection("settings", ProvidersPage) });
 const agentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/agents", component: AgentsPage });
-const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: HistoryPage });
-const environmentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/environments", component: EnvironmentsPage });
-const resourcesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/resources", component: ResourcesPage });
-const hostRoute = createRoute({ getParentRoute: () => rootRoute, path: "/host", component: HostAccessPage });
-const integrationsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/integrations", component: IntegrationsPage });
+const executionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions", component: withSection("activity", HistoryPage) });
+const environmentsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/environments", component: withSection("machines", EnvironmentsPage) });
+const resourcesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/resources", component: withSection("machines", ResourcesPage) });
+const hostRoute = createRoute({ getParentRoute: () => rootRoute, path: "/host", component: withSection("machines", HostAccessPage) });
+const integrationsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/integrations", component: withSection("machines", IntegrationsPage) });
 const approvalsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/approvals", component: ApprovalsPage });
-const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: "/audit", component: AuditPage });
-const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: ExecutionPage });
+const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: "/audit", component: withSection("activity", AuditPage) });
+const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: withSection("activity", ExecutionPage) });
 
 const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, hostRoute, integrationsRoute, approvalsRoute, auditRoute, settingsRoute]);
 

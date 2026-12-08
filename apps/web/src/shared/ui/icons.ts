@@ -8,6 +8,7 @@
 import { createElement, type ComponentType, type CSSProperties, type SVGAttributes } from "react";
 import {
   Activity as LActivity,
+  Menu as LMenu,
   ScrollText as LScrollText,
   ArrowLeft as LArrowLeft,
   ArrowRight as LArrowRight,
@@ -132,6 +133,7 @@ export const KeyboardIcon = wrap(LKeyboard, "KeyboardIcon");
 export const EyeIcon = wrap(LEye, "EyeIcon");
 export const MoreIcon = wrap(LMoreHorizontal, "MoreIcon");
 export const CloseIcon = wrap(LX, "CloseIcon");
+export const MenuIcon = wrap(LMenu, "MenuIcon");
 export const CheckIcon = wrap(LCheck, "CheckIcon");
 export const ChevronDownIcon = wrap(LChevronDown, "ChevronDownIcon");
 export const ChevronLeftIcon = wrap(LChevronLeft, "ChevronLeftIcon");
