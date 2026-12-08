@@ -1,6 +1,6 @@
 # ADR-0008: Canvas workspace and visual identity (spec 002)
 
-- **Status**: Accepted (2026-11-17)
+- **Status**: Accepted (2026-11-17); the canvas as home and as the only way to grant access is superseded by ADR-0011 (2026-12-08). Identity, tokens and the grant rules still stand
 - **Source**: `specs/002-nexus-visual-redesign` (research R1–R14, `contracts/`); constitution Principles I, III, IV, V, VII, VIII, IX
 
 ## Decision
