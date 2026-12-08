@@ -3,18 +3,24 @@
  * (total ≈ 111 KB woff2, budget 250 KB — spec 002 R2). Variable faces, so weights cost nothing extra.
  *
  *   display  Bricolage Grotesque   titles and block names (the personality)
- *   ui       Geist                 body, labels, controls
+ *   ui       Inter                 body, labels, controls (the base of GNOME's Adwaita Sans)
  *   mono     Geist Mono            ids, keys, logs, masked params
- *   wordmark Geist Pixel           the NEXUS wordmark only, never body text
+ *   wordmark follows display (Geist Pixel is no longer loaded)
  */
-@import "@fontsource/geist-pixel/latin-400.css";
-
 @font-face {
   font-family: "Bricolage Grotesque Variable";
   font-style: normal;
   font-display: swap;
   font-weight: 200 800;
   src: url("../../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
@@ -36,7 +42,7 @@
 
 :root {
   --nx-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
-  --nx-font-ui: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --nx-font-ui: "Inter Variable", "Inter", "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --nx-font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --nx-font-wordmark: "Geist Pixel", "Geist Mono Variable", ui-monospace, monospace;
+  --nx-font-wordmark: var(--nx-font-display);
 }

@@ -57,6 +57,9 @@
   --nx-surface-1: var(--nx-p-n0);
   --nx-surface-2: var(--nx-p-n100);
   --nx-surface-3: var(--nx-p-n200);
+  --nx-sidebar-bg: var(--nx-surface-2);
+  --nx-row-hover: var(--nx-surface-3);
+  --nx-row-selected: var(--nx-accent-soft);
   --nx-overlay: oklch(0.17 0.007 85 / 0.45);
 
   /* ink */
@@ -124,6 +127,9 @@
   --nx-surface-1: var(--nx-p-n925);
   --nx-surface-2: var(--nx-p-n900);
   --nx-surface-3: var(--nx-p-n850);
+  --nx-sidebar-bg: var(--nx-surface-2);
+  --nx-row-hover: var(--nx-surface-3);
+  --nx-row-selected: var(--nx-accent-soft);
   --nx-overlay: oklch(0.1 0.005 85 / 0.62);
 
   --nx-ink-1: oklch(0.96 0.006 85);
@@ -234,6 +240,10 @@
   /* layout and stacking order (canvas layers, then panels and overlays) */
   --nx-nav-width: 15rem;
   --nx-content-max: 80rem;
+  --nx-column-max: 40rem;
+  --nx-headerbar-height: 2.75rem;
+  --nx-radius-window: var(--nx-radius-lg);
+  --nx-radius-pill: var(--nx-radius-full);
   --nx-z-canvas: 0;
   --nx-z-annotation: 1;
   --nx-z-edge: 2;
@@ -371,6 +381,9 @@ samp {
     --nx-surface-1: Canvas;
     --nx-surface-2: Canvas;
     --nx-surface-3: Canvas;
+    --nx-sidebar-bg: Canvas;
+    --nx-row-hover: Canvas;
+    --nx-row-selected: Canvas;
     --nx-ink-1: CanvasText;
     --nx-ink-2: CanvasText;
     --nx-ink-3: GrayText;

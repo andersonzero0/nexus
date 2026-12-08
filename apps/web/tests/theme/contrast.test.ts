@@ -4,7 +4,7 @@ import { ratio, rawValue, type Theme } from "./css-tokens";
 // contracts/design-tokens.md §4 — every required pair, both themes (FR-028, SC-005).
 const THEMES: Theme[] = ["light", "dark"];
 const STATUSES = ["active", "attention", "danger", "success", "progress", "paused", "neutral"] as const;
-const SURFACES = ["--nx-bg", "--nx-surface-1", "--nx-surface-2", "--nx-surface-3", "--nx-canvas-bg"] as const;
+const SURFACES = ["--nx-bg", "--nx-surface-1", "--nx-surface-2", "--nx-surface-3", "--nx-canvas-bg", "--nx-sidebar-bg", "--nx-row-hover", "--nx-row-selected"] as const;
 const ANNOTATIONS = ["paper", "sun", "mint", "sky", "rose", "ink"] as const;
 
 describe.each(THEMES)("contrast (%s)", (theme) => {
@@ -22,7 +22,7 @@ describe.each(THEMES)("contrast (%s)", (theme) => {
     expect(ratio(theme, `--nx-status-${s}`, "--nx-surface-2")).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(["--nx-bg", "--nx-surface-1", "--nx-surface-2", "--nx-surface-3", "--nx-canvas-bg", "--nx-accent-soft"] as const)("focus on %s ≥ 3:1", (surface) => {
+  it.each(["--nx-bg", "--nx-surface-1", "--nx-surface-2", "--nx-surface-3", "--nx-canvas-bg", "--nx-accent-soft", "--nx-sidebar-bg", "--nx-row-hover", "--nx-row-selected"] as const)("focus on %s ≥ 3:1", (surface) => {
     expect(ratio(theme, "--nx-focus", surface)).toBeGreaterThanOrEqual(3);
   });
 
