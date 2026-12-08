@@ -42,12 +42,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div aria-live="polite" role="status" className="pointer-events-none fixed bottom-4 left-1/2 flex -translate-x-1/2 justify-center" style={{ zIndex: "var(--nx-z-toast)" }}>
         {toast ? (
-          <div data-testid="toast" className="nx-card pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm" style={{ boxShadow: "var(--nx-shadow-3)" }}>
+          <div data-testid="toast" className="pointer-events-auto flex items-center gap-3 px-4 py-2 text-sm" style={{ borderRadius: "var(--nx-radius-pill)", background: "var(--nx-ink-1)", color: "var(--nx-surface-1)", boxShadow: "var(--nx-shadow-3)" }}>
             <span>{toast.message}</span>
             {toast.actionLabel && toast.onAction ? (
               <button
                 type="button"
-                className="rounded-[var(--nx-radius-sm)] px-2 py-1 font-medium text-[var(--nx-accent)] hover:bg-[var(--nx-accent-soft)]"
+                className="rounded-[var(--nx-radius-pill)] px-2 py-1 font-medium underline underline-offset-2"
                 onClick={() => {
                   toast.onAction?.();
                   setToast(null);
