@@ -36,7 +36,7 @@ async function seedAgent(page: Page, label: string, extra: Record<string, unknow
 }
 
 const openAgentCard = async (page: Page, agentId: string): Promise<Locator> => {
-  await page.goto(`/?open=agent:${agentId}`);
+  await page.goto(`/map?open=agent:${agentId}`);
   const card = page.getByTestId("agent-card");
   await expect(card).toBeVisible();
   return card;
@@ -136,7 +136,7 @@ test.describe("US1 — talk to an agent (V-C1)", () => {
     //    as one conversation entry, never as its turns
     await goTo(page, "Executions");
     await expect(page).toHaveURL(/\/executions$/);
-    await expect(page.getByText("script:chat-basic")).toHaveCount(0);
+    await expect(page.getByRole("main").getByText("script:chat-basic")).toHaveCount(0);
     await expect(page.locator(`[data-testid="history-conversation"][data-conversation-id="${toolConversationId}"]`)).toHaveCount(1);
     await expect(page.locator("li[data-state]").filter({ hasText: "script:chat-tool" })).toHaveCount(0);
     await expectNoAxeViolations(page);
@@ -400,7 +400,7 @@ test.describe("US4 — many conversations, clean history (V-C4)", () => {
 
     // 5. deleting the agent leaves its conversations readable and closed: the input is disabled with the reason
     expect((await api(page, "delete", `/agents/${seeded.agentId}`)).status).toBe(204);
-    await page.goto(`/?open=agent:${seeded.agentId}&conversation=${mixedId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}&conversation=${mixedId}`);
     await expect(page.getByTestId("deleted-agent-conversation")).toBeVisible();
     await expect(page.getByTestId("conversation-view")).toBeVisible();
     await expect(log(page).getByTestId("agent-message").first()).toBeVisible();
@@ -570,7 +570,7 @@ test.describe("V-C7 accessibility", () => {
       ] }));
 
       // create — keyboard only: the button, the field, Enter
-      await page.goto(`/?open=agent:${agent.body.id}`);
+      await page.goto(`/map?open=agent:${agent.body.id}`);
       const section = page.getByTestId("agent-card").getByTestId("agent-conversation");
       await keyboardPress(page, section.getByRole("button", { name: "New conversation" }));
       const first = section.getByLabel("Message");
@@ -639,7 +639,7 @@ test.describe("V-C7 accessibility", () => {
       await expect(log(page).getByTestId("turn-end").last()).toContainText("Stopped", { timeout: 10_000 });
 
       // delete — keyboard only; the first conversation goes
-      await page.goto(`/?open=agent:${agent.body.id}&conversation=${conversationId}`);
+      await page.goto(`/map?open=agent:${agent.body.id}&conversation=${conversationId}`);
       await expect(page.getByTestId("conversation-view")).toBeVisible();
       await keyboardPress(page, page.getByRole("button", { name: "Delete…" }));
       const confirm = page.getByRole("dialog", { name: "Delete conversation?" });

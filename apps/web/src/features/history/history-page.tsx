@@ -29,7 +29,7 @@ function ConversationHistoryItem({ item }: { item: Extract<HistoryItem, { kind: 
     <li className="nx-card p-4" data-testid="history-conversation" data-conversation-id={c.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>
-          <Link to="/" search={{ open: `agent:${c.agent.id}`, conversation: c.id }} className="font-medium underline">{c.title}</Link>{" "}
+          <Link to="/c/$conversationId" params={{ conversationId: c.id }} className="font-medium underline">{c.title}</Link>{" "}
           <span className="text-[var(--nx-ink-2)]">— conversation with {c.agent.name}</span>
           <span className="block text-xs text-[var(--nx-ink-2)]">
             <time dateTime={c.lastToolTurnAt}>{new Date(c.lastToolTurnAt).toLocaleString()}</time> · {String(c.toolTurns)} {c.toolTurns === 1 ? "reply" : "replies"} used tools · {fmtCost(c.costPartial ? null : c.costUsd)}

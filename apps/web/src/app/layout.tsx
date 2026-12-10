@@ -5,13 +5,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePendingCount, useApprovalsLive } from "../features/approvals/api";
 import { setThemePreference, type ThemePreference } from "../shared/theme";
 import { useThemePreference } from "../shared/theme/use-theme";
-import { AgentIcon, ApprovalIcon, ExecutionsIcon, HomeIcon, MachineIcon, MenuIcon, MoonIcon, SearchIcon, SettingsIcon, SignOutIcon, SunIcon, ThemeIcon, type NexusIcon } from "../shared/ui/icons";
+import { AgentIcon, ApprovalIcon, ExecutionsIcon, HomeIcon, MachineIcon, MenuIcon, MoonIcon, NewChatIcon, SearchIcon, SettingsIcon, SignOutIcon, SunIcon, ThemeIcon, type NexusIcon } from "../shared/ui/icons";
 import { HeaderBar } from "../shared/ui/header-bar";
 import { StatusMark } from "../shared/ui/status-mark";
 import type { ConnectionState } from "../shared/ws/client";
 import { GlobalSearch } from "./global-search";
 import { NavDrawer } from "./nav-drawer";
 import { useApi, useWs, AUTH_STATE_KEY } from "./providers";
+import { RecentChats } from "./recent-chats";
 import { PLACES, placeOf, type PlaceId } from "./sections";
 
 // Place names are part of the E2E contract: do not rename.
@@ -121,12 +122,20 @@ function SidebarBody({ pending, onSearch, onNavigate, end }: { pending: number; 
           </Button>
         }
         title={<span className="text-xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }}>nexus</span>}
-        end={end}
+        end={
+          <>
+            <Link to="/" aria-label="New chat" title="New chat" onClick={onNavigate} className="inline-flex min-h-10 min-w-10 items-center justify-center text-[var(--nx-ink-2)] transition-colors hover:bg-[var(--nx-row-hover)] hover:text-[var(--nx-ink-1)]" style={{ borderRadius: "var(--nx-radius-md)" }}>
+              <NewChatIcon />
+            </Link>
+            {end}
+          </>
+        }
       />
       <nav aria-label="Main" className="flex flex-1 flex-col gap-3 overflow-y-auto px-2 py-2">
         <ul className="flex flex-col gap-0.5">
           {TOP.map((id) => <PlaceLink key={id} id={id} pending={pending} onNavigate={onNavigate} />)}
         </ul>
+        <RecentChats {...(onNavigate ? { onNavigate } : {})} />
         <ul className="flex flex-col gap-0.5">
           {PLACES.filter((p) => !TOP.includes(p.id)).map((p) => <PlaceLink key={p.id} id={p.id} pending={pending} onNavigate={onNavigate} />)}
         </ul>
@@ -152,7 +161,7 @@ export function AppLayout() {
   const menuButton = useRef<HTMLButtonElement>(null);
 
   // the canvas is the home until phase 7 and owns Ctrl/Cmd+K there with its own palette; its listener is re-added every render, so it cannot be relied on to run first
-  const canvasOwnsSearch = useRouterState({ select: (s) => s.location.pathname === "/" });
+  const canvasOwnsSearch = useRouterState({ select: (s) => s.location.pathname === "/map" });
   useEffect(() => {
     if (canvasOwnsSearch) return;
     const onKey = (e: KeyboardEvent): void => {

@@ -12,10 +12,10 @@ const REASON_LABEL = { lesson_review: "waits for your review", verbatim_output: 
 const FIELD = "nx-field px-2 py-1";
 
 /** Where a note came from, as a link when it points at something the owner can open. */
-export function OriginCell({ item, agentId }: { item: MemoryItem; agentId: string }) {
+export function OriginCell({ item }: { item: MemoryItem }) {
   const { origin } = item;
   if (origin.kind === "owner") return <span>You{origin.conversationId || origin.executionId ? " (taught)" : ""}</span>;
-  if (origin.conversationId) return <Link to="/" search={{ open: `agent:${agentId}`, conversation: origin.conversationId }} className="underline">A conversation</Link>;
+  if (origin.conversationId) return <Link to="/c/$conversationId" params={{ conversationId: origin.conversationId }} className="underline">A conversation</Link>;
   if (origin.executionId) return <Link to="/executions/$executionId" params={{ executionId: origin.executionId }} className="underline">A task run</Link>;
   return <span className="text-[var(--nx-ink-2)]">Unknown</span>;
 }
@@ -99,7 +99,7 @@ function Row({ item, agentId, selected, onSelect }: { item: MemoryItem; agentId:
             <textarea aria-label={`Text of ${item.ref}`} className={`${FIELD} min-h-16 w-full`} value={text} maxLength={4000} onChange={(e) => { setText(e.target.value); }} />
           ) : <p className="whitespace-pre-wrap break-words text-sm">{item.content}</p>}
           <p className="text-xs text-[var(--nx-ink-2)]">
-            <strong>{item.ref}</strong> · {TYPE_LABEL[item.type]} · <OriginCell item={item} agentId={agentId} /> · {item.status === "pending" ? `pending: ${item.pendingReason ? REASON_LABEL[item.pendingReason] : "review"}` : "active"} · used {String(item.useCount)}×, last {when(item.lastUsedAt)} · last changed by {item.lastChangedBy}
+            <strong>{item.ref}</strong> · {TYPE_LABEL[item.type]} · <OriginCell item={item} /> · {item.status === "pending" ? `pending: ${item.pendingReason ? REASON_LABEL[item.pendingReason] : "review"}` : "active"} · used {String(item.useCount)}×, last {when(item.lastUsedAt)} · last changed by {item.lastChangedBy}
             {item.stale.unused ? " · not used for a long time" : ""}{item.stale.unconfirmed ? " · fact not confirmed for a long time" : ""}
           </p>
         </div>

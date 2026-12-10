@@ -53,7 +53,7 @@ export function ExecutionPage() {
           </div>
           {d.conversation ? (
             <p className="text-sm" data-testid="part-of-conversation">
-              Part of conversation <Link to="/" search={{ open: `agent:${d.agent.id}`, conversation: d.conversation.id }} className="underline">{d.conversation.title}</Link>
+              Part of conversation <Link to="/c/$conversationId" params={{ conversationId: d.conversation.id }} className="underline">{d.conversation.title}</Link>
               <span className="text-[var(--nx-ink-2)]"> · reply {String(d.conversation.turnNumber)}</span>
             </p>
           ) : null}

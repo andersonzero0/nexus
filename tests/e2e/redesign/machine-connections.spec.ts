@@ -38,7 +38,7 @@ test("setup: a running machine and an agent with desktop and browser tools", asy
 
 test("drop on the machine: choose screen + browser ⇒ ONE line labelled with both and two grants in the access view; change; remove all; undo", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(block(page, "environment", envName)).toBeVisible();
   await page.getByRole("button", { name: "Tidy up" }).click();
   await page.waitForTimeout(600); // the fit animation must finish before pointer coordinates are read
@@ -83,7 +83,7 @@ test("drop on the machine: choose screen + browser ⇒ ONE line labelled with bo
 
 test("a refused second grant withdraws the first: error names the resource, no line is drawn, nothing is left", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   let posts = 0;
   await page.route("**/api/grants", async (route) => {
     if (route.request().method() !== "POST") return route.continue();
@@ -105,7 +105,7 @@ test("a refused second grant withdraws the first: error names the resource, no l
 
 test("if the withdrawal also fails the panel says the access is still active and the line matches the server", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   let posts = 0;
   await page.route("**/api/grants", async (route) => {
     if (route.request().method() !== "POST") return route.continue();

@@ -45,7 +45,7 @@ test("setup: a running machine, an agent with the desktop and an approval policy
 test("an approval appears as a pin on the agent and the port within 2 s, the agent shows its activity, the port is in use, the line is busy; the pin keeps its size when zoomed out", async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(block(page, "agent", agentName)).toBeVisible();
   const started = await page.request.post(`/api/agents/${agentId}/executions`, { data: { task: "script:approval-click probe" }, headers: CSRF });
   expect(started.ok(), await started.text()).toBe(true);
@@ -90,7 +90,7 @@ test("while the workspace is out of date the pin shows but cannot decide; once i
     ws.connectToServer();
     sockets.push(ws);
   });
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   const agent = block(page, "agent", agentName);
   await expect(agent.getByTestId("approval-pin")).toBeVisible();
@@ -123,7 +123,7 @@ test("while the workspace is out of date the pin shows but cannot decide; once i
 test("pause then resume a running task from the activity line; opening the task reaches the live monitor and 'Back to workspace' returns to the same viewport", async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const started = await page.request.post(`/api/agents/${sleepyId}/executions`, { data: { task: "script:long-running wait a while" }, headers: CSRF });
   expect(started.ok(), await started.text()).toBe(true);
   const { executionId: id } = (await started.json()) as { executionId: string };

@@ -63,7 +63,7 @@ test("setup: three agents on an empty arrangement", async ({ page }) => {
 test("a note, a text label, an arrow, a rectangle and a group around three blocks in under a minute; nothing in the system changes", async () => {
   const page = shared;
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Tidy up" }).click();
   await page.waitForTimeout(700);
   const before = await systemState(page);
@@ -133,7 +133,7 @@ test("a note, a text label, an arrow, a rectangle and a group around three block
 
 test("moving the group moves the blocks inside; dragging one out detaches it; deleting the group keeps the blocks; reload restores everything", async () => {
   const page = shared;
-  await page.goto("/");
+  await page.goto("/map");
   const group = annotation(page, "group");
   await expect(group).toBeVisible();
   const containsAll = async (): Promise<boolean> => {
@@ -196,7 +196,7 @@ test("moving the group moves the blocks inside; dragging one out detaches it; de
 
 test("H hides and shows every annotation; N makes a note and typing edits it; arrows move it; Delete removes it", async () => {
   const page = shared;
-  await page.goto("/");
+  await page.goto("/map");
   await expect(annotation(page, "note")).toBeVisible();
   await page.locator("body").press("h");
   await expect(page.locator("[data-testid^='annotation-']")).toHaveCount(0);

@@ -36,7 +36,7 @@ test("setup", async ({ page }) => {
 test("new items, permission changes, status changes and approval requests reach the canvas within 2 s (95 %)", async ({ page, context }) => {
   test.setTimeout(420_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   await expect(block(page, "agent", "Sync agent")).toBeVisible();
   const other = await context.newPage();

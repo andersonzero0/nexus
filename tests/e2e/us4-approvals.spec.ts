@@ -134,9 +134,10 @@ test("V4: ask first, approve, reject, highlighted pending request, persistence",
 
   // 2. it is highlighted where the user lands (Home) and in the navigation, and survives a reload and a brand-new tab
   await page.getByRole("link", { name: "Home" }).click();
-  const home = page.getByTestId("home-approvals");
-  await expect(home).toBeVisible();
-  await expect(home).toContainText("1 action is waiting for your approval");
+  const needsYou = page.getByRole("list", { name: "Needs you" });
+  await expect(needsYou).toBeVisible();
+  await expect(needsYou).toContainText("desktop.mouse");
+  await expect(page.getByText(/1 needs you\./)).toBeVisible();
   await expect(page.getByTestId("pending-badge")).toHaveText("1");
   await expectNoAxeViolations(page);
   await page.goto(first);

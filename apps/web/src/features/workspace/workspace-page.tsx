@@ -89,7 +89,7 @@ export function WorkspacePage() {
   const templates = useEnvironmentTemplates();
   const arrangement = useArrangement();
   const navigate = useNavigate();
-  const { open, conversation: conversationParam } = useSearch({ from: "/" });
+  const { open, conversation: conversationParam } = useSearch({ from: "/map" });
   const [menu, setMenu] = useState<CreateSpot | null>(null);
   const [quick, setQuick] = useState<QuickDraft | null>(null);
   const [deleting, setDeleting] = useState<Block | null>(null);
@@ -170,14 +170,14 @@ export function WorkspacePage() {
   const target = useMemo(() => toTarget(open), [open]);
   const openPanel = useCallback(
     (next: OpenTarget): void => {
-      void navigate({ to: "/", search: { open: fromTarget(next) } });
+      void navigate({ to: "/map", search: { open: fromTarget(next) } });
     },
     [navigate],
   );
   const closePanel = useCallback((): void => {
     setScreenMax(false);
     const key = target ? blockKeyOf(target) : null;
-    void navigate({ to: "/", search: {} });
+    void navigate({ to: "/map", search: {} });
     // focus goes back to the block the panel was opened from; the viewport and selection are never touched
     if (key) {
       // the panel unmounts a moment after the navigation, which would drop focus to the page: keep returning it for a few frames

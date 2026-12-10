@@ -118,7 +118,17 @@ export class ConversationsQueryService implements OnModuleInit {
   }
 
   async list(ownerId: string, agentId: string, q: ConversationListQuery): Promise<Page<ConversationSummary>> {
-    const conds = [eq(conversations.ownerId, ownerId), eq(conversations.agentId, agentId), q.archived ? isNotNull(conversations.archivedAt) : isNull(conversations.archivedAt)];
+    return this.page(ownerId, q, agentId);
+  }
+
+  /** The owner's conversations over all agents, newest activity first (the sidebar's "Recent"; read-only). */
+  async listRecent(ownerId: string, q: ConversationListQuery): Promise<Page<ConversationSummary>> {
+    return this.page(ownerId, q, undefined);
+  }
+
+  private async page(ownerId: string, q: ConversationListQuery, agentId: string | undefined): Promise<Page<ConversationSummary>> {
+    const conds = [eq(conversations.ownerId, ownerId), q.archived ? isNotNull(conversations.archivedAt) : isNull(conversations.archivedAt)];
+    if (agentId !== undefined) conds.push(eq(conversations.agentId, agentId));
     if (q.cursor) {
       const c = decodeCursor(q.cursor);
       if (!c) throw new NexusError("VALIDATION_FAILED", "Invalid cursor", { issues: [{ path: ["cursor"], message: "invalid" }] });

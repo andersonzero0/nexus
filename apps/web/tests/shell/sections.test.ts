@@ -15,6 +15,8 @@ describe("places", () => {
 describe("placeOf", () => {
   it.each([
     ["/", "home"],
+    ["/map", "home"],
+    ["/c/0193a5a0-7c1e-7b2a-9d3e-1a2b3c4d5e6f", "home"],
     ["/approvals", "inbox"],
     ["/agents", "agents"],
     ["/environments", "machines"],

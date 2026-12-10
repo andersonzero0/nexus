@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pending = vi.hoisted(() => ({ count: 0 }));
 const live = vi.hoisted(() => ({ calls: 0 }));
+const recent = vi.hoisted(() => ({ items: [] as unknown[] }));
+vi.mock("@nexus/contracts", async (orig) => ({ ...(await orig<object>()), ConversationListSchema: { parse: (v: unknown) => v } }));
 vi.mock("../../src/features/approvals/api", () => ({
   usePendingCount: () => pending.count,
   useApprovalsLive: () => { live.calls += 1; },
@@ -15,7 +17,7 @@ vi.mock("../../src/features/agents/api", () => ({
 }));
 vi.mock("../../src/app/providers", () => ({
   AUTH_STATE_KEY: ["auth", "state"],
-  useApi: () => ({ post: () => Promise.resolve({}) }),
+  useApi: () => ({ post: () => Promise.resolve({}), get: () => Promise.resolve({ items: recent.items, nextCursor: null }) }),
   useWs: () => ({ state: "open", onState: () => () => undefined }),
 }));
 
@@ -24,6 +26,7 @@ import { AppLayout } from "../../src/app/layout";
 beforeEach(() => {
   pending.count = 0;
   live.calls = 0;
+  recent.items = [];
   window.scrollTo = () => undefined;
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) { this.removeAttribute("open"); this.dispatchEvent(new Event("close")); };
@@ -81,6 +84,22 @@ describe("AppLayout (wide)", () => {
     expect(screen.queryByTestId("pending-badge")).toBeNull();
   });
 
+  it("puts New chat in the sidebar header and takes you Home", async () => {
+    const router = await mount("/agents");
+    await screen.findByRole("navigation", { name: "Main" });
+    fireEvent.click(screen.getByRole("link", { name: "New chat" }));
+    await waitFor(() => { expect(router.state.location.pathname).toBe("/"); });
+  });
+
+  it("lists recent chats between Inbox and the other places", async () => {
+    recent.items = [{ id: "00000000-0000-4000-8000-000000000001", title: "Plan the move", status: "idle", pendingCount: 0, agent: { id: "a1", name: "Nori", deleted: false } }];
+    await mount("/");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await within(nav).findByRole("link", { name: /Plan the move/ });
+    const names = within(nav).getAllByRole("link").map((l) => l.textContent.replace(/\d+$/, ""));
+    expect(names).toEqual(["Home", "Inbox", "Plan the move", "Agents", "Machines", "Activity", "Settings"]);
+  });
+
   it("subscribes to approvals once per layout mount", async () => {
     await mount("/");
     await screen.findByRole("navigation", { name: "Main" });
@@ -102,8 +121,8 @@ describe("AppLayout (wide)", () => {
     await waitFor(() => { expect(router.state.location.pathname).toBe("/environments"); });
   });
 
-  it("leaves Ctrl+K to the canvas on the home route (it has its own palette until phase 7)", async () => {
-    await mount("/");
+  it("leaves Ctrl+K to the canvas on /map (it has its own palette until phase 7)", async () => {
+    await mount("/map");
     await screen.findByRole("navigation", { name: "Main" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     await act(async () => { await Promise.resolve(); });

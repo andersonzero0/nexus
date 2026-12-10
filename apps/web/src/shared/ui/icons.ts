@@ -64,6 +64,7 @@ import {
   ShieldCheck as LShieldCheck,
   Sparkles as LSparkles,
   Square as LSquare,
+  SquarePen as LSquarePen,
   StickyNote as LStickyNote,
   Sun as LSun,
   SunMoon as LSunMoon,
@@ -104,6 +105,7 @@ export const FolderIcon = wrap(LFolder, "FolderIcon");
 export const PlugIcon = wrap(LPlug, "PlugIcon");
 export const ShieldIcon = wrap(LShieldCheck, "ShieldIcon");
 export const PlayIcon = wrap(LPlay, "PlayIcon");
+export const NewChatIcon = wrap(LSquarePen, "NewChatIcon");
 export const StopIcon = wrap(LSquare, "StopIcon");
 export const RestartIcon = wrap(LRotateCw, "RestartIcon");
 export const EditIcon = wrap(LPencil, "EditIcon");

@@ -23,10 +23,11 @@ export const historyKeys = {
 const PAGE = 25;
 
 /** Filtered history, newest first, loaded page by page (`nextCursor`): tasks and tool-using conversations (spec 003, `GET /history`). */
-export function useHistory(filter: HistoryFilter) {
+export function useHistory(filter: HistoryFilter, poll = false) {
   const api = useApi();
   return useInfiniteQuery({
     queryKey: historyKeys.list(filter),
+    refetchInterval: poll ? 10_000 : false,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.get("/history", { query: { limit: PAGE, ...filter, ...(pageParam ? { cursor: pageParam } : {}) }, schema: HistoryPageSchema }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,

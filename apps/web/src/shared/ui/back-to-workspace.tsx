@@ -7,7 +7,7 @@ import { BackIcon } from "./icons";
  */
 export function BackToWorkspace() {
   return (
-    <Link to="/" className="nx-back-link" data-testid="back-to-workspace">
+    <Link to="/map" className="nx-back-link" data-testid="back-to-workspace">
       <BackIcon size="sm" />
       Back to workspace
     </Link>

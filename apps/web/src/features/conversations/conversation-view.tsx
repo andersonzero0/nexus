@@ -22,10 +22,10 @@ const RECENT_REJECTION_MS = 30_000;
 const STATUS_LABEL = { idle: "Ready", replying: "Replying", waiting_for_approval: "Waiting for your approval", closed: "Closed" } as const;
 
 /** Parses the events a turn came with; a malformed one is dropped (the contract is checked at the boundary). */
-const parseEvents = (raw: ReadonlyArray<Record<string, unknown>>): ExecutionEvent[] => raw.flatMap((e) => { const p = ExecutionEventSchema.safeParse(e); return p.success ? [p.data] : []; });
+export const parseEvents = (raw: ReadonlyArray<Record<string, unknown>>): ExecutionEvent[] => raw.flatMap((e) => { const p = ExecutionEventSchema.safeParse(e); return p.success ? [p.data] : []; });
 
-/** One conversation: header, the log (history + live), and the composer. */
-export function ConversationView({ conversationId, onClose, onOpenConversation, fill = false }: { conversationId: string; onClose?: () => void; onOpenConversation?: (id: string) => void; fill?: boolean }) {
+/** One conversation: header, the log (history + live), and the composer. `hideHeader` leaves the title and status to a page header; the manage actions stay. */
+export function ConversationView({ conversationId, onClose, onOpenConversation, fill = false, hideHeader = false }: { conversationId: string; onClose?: () => void; onOpenConversation?: (id: string) => void; fill?: boolean; hideHeader?: boolean }) {
   const detail = useConversation(conversationId);
   const turnsQuery = useTurns(conversationId);
   const events = useConversationEvents(conversationId);
@@ -75,12 +75,16 @@ export function ConversationView({ conversationId, onClose, onOpenConversation, 
   return (
     <section aria-label={`Conversation: ${d.title}`} className={fill ? "flex min-h-0 flex-1 flex-col gap-2" : "flex flex-col gap-3"} data-testid="conversation-view" data-status={d.status}>
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        {hideHeader ? null : (
+          <>
         <h3 className="text-base font-medium">{d.title}</h3>
         <div className="flex items-center gap-2 text-sm">
           <span data-testid="conversation-status">{STATUS_LABEL[d.status]}</span>
           {d.status === "replying" || d.status === "waiting_for_approval" ? <StatusMark domain="execution" value={d.status === "replying" ? "running" : "waiting_for_approval"} /> : null}
           {onClose ? <button type="button" className="nx-field px-2 py-1" onClick={onClose}>Back to conversations</button> : null}
         </div>
+          </>
+        )}
         {fill ? (
           <details className="w-full">
             <summary className="cursor-pointer text-sm text-[var(--nx-ink-2)]">Options and usage</summary>

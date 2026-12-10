@@ -51,6 +51,11 @@ export class ConversationsController {
     @Inject(HandoffService) private readonly handoffs: HandoffService,
   ) {}
 
+  @Get("conversations")
+  listRecent(@Req() req: AuthedRequest, @Query(new ZodValidationPipe(ConversationListQuerySchema)) q: ConversationListQuery): Promise<Page<ConversationSummary>> {
+    return this.queries.listRecent(owner(req), q);
+  }
+
   @Get("agents/:agentId/conversations")
   list(@Req() req: AuthedRequest, @Param("agentId", IdPipe) agentId: string, @Query(new ZodValidationPipe(ConversationListQuerySchema)) q: ConversationListQuery): Promise<Page<ConversationSummary>> {
     return this.queries.list(owner(req), agentId, q);
