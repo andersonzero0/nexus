@@ -47,6 +47,14 @@ async function mount(path: string) {
 describe("AppLayout (wide)", () => {
   beforeEach(() => { setWide(true); });
 
+  it("lays out as a row from the same decision that renders the sidebar, not a separate CSS breakpoint", async () => {
+    await mount("/agents");
+    await screen.findByRole("navigation", { name: "Main" });
+    const root = screen.getByRole("main").parentElement;
+    expect(root?.className).toContain("flex-row");
+    expect(root?.className).not.toContain("md:flex-row");
+  });
+
   it("has one Main navigation with the six places in order", async () => {
     await mount("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
@@ -113,6 +121,28 @@ describe("AppLayout (wide)", () => {
 
 describe("AppLayout (narrow)", () => {
   beforeEach(() => { setWide(false); });
+
+  it("shows how many approvals wait on the menu button, without opening the drawer", async () => {
+    pending.count = 3;
+    await mount("/agents");
+    const menu = await screen.findByRole("button", { name: /Open navigation/ });
+    expect(menu.getAttribute("aria-label")).toBe("Open navigation, 3 waiting for you");
+    expect(within(menu).getByTestId("menu-pending-badge").textContent).toBe("3");
+  });
+
+  it("adds no badge to the menu button when nothing waits", async () => {
+    await mount("/agents");
+    const menu = await screen.findByRole("button", { name: "Open navigation" });
+    expect(within(menu).queryByTestId("menu-pending-badge")).toBeNull();
+  });
+
+  it("lays out as a column, whatever the stylesheet breakpoint says", async () => {
+    await mount("/agents");
+    await screen.findByRole("button", { name: /Open navigation/ });
+    const root = screen.getByRole("main").parentElement;
+    expect(root?.className).toContain("flex-col");
+    expect(root?.className).not.toContain("md:flex-row");
+  });
 
   it("keeps the places in a drawer that Escape closes, returning focus to the menu button", async () => {
     await mount("/");

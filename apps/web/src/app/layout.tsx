@@ -167,7 +167,7 @@ export function AppLayout() {
   useEffect(() => { if (wide) setDrawerOpen(false); }, [wide]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--nx-bg)] text-[var(--nx-ink-1)] md:flex-row">
+    <div className={`flex min-h-screen bg-[var(--nx-bg)] text-[var(--nx-ink-1)] ${wide ? "flex-row" : "flex-col"}`}>
       <a href="#main" className="nx-skip-link">
         Skip to content
       </a>
@@ -180,8 +180,18 @@ export function AppLayout() {
           <HeaderBar
             className="border-b border-[var(--nx-line)] bg-[var(--nx-sidebar-bg)]"
             start={
-              <Button ref={menuButton} isIconOnly variant="ghost" aria-label="Open navigation" onPress={() => { setDrawerOpen(true); }}>
+              <Button ref={menuButton} isIconOnly variant="ghost" className="relative" aria-label={pending > 0 ? `Open navigation, ${String(pending)} waiting for you` : "Open navigation"} onPress={() => { setDrawerOpen(true); }}>
                 <MenuIcon />
+                {pending > 0 ? (
+                  // the Inbox lives in the closed drawer on a phone: the count must not hide with it
+                  <span
+                    aria-hidden="true"
+                    data-testid="menu-pending-badge"
+                    className="absolute -right-1 -top-1 min-w-5 rounded-full border border-[var(--nx-status-attention)] bg-[var(--nx-status-attention-soft)] px-1 text-center text-xs font-medium text-[var(--nx-status-attention-ink)]"
+                  >
+                    {pending}
+                  </span>
+                ) : null}
               </Button>
             }
             title={<span className="text-xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }}>nexus</span>}
