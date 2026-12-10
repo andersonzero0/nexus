@@ -28,6 +28,8 @@ const indexRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { open?: unknown; conversation?: unknown } => ({ open: search["open"], conversation: search["conversation"] }),
   beforeLoad: ({ search }) => {
     const target = legacyTarget(search);
+    // TanStack Router redirects are thrown by design (a Response-like, not an Error)
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
     if (target) throw redirect(target);
   },
 });

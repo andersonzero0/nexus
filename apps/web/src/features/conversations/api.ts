@@ -36,6 +36,15 @@ export function useConversationList(agentId: string, archived: boolean) {
   });
 }
 
+/** The newest conversations across every agent, for the sidebar. Sits under `conversationKeys.all`, so any conversation invalidation refreshes it. */
+export function useRecentConversations(limit = 8) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...conversationKeys.all, "recent", limit] as const,
+    queryFn: () => api.get("/conversations", { query: { limit }, schema: ConversationListSchema }),
+  });
+}
+
 export function useConversation(id: string) {
   const api = useApi();
   return useQuery({ queryKey: conversationKeys.detail(id), queryFn: () => api.get(`/conversations/${id}`, { schema: ConversationDetailSchema }) });
