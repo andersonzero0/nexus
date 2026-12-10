@@ -21,6 +21,7 @@ vi.mock("../../src/features/conversations/manage-dialogs", () => ({ RenameDialog
 vi.mock("../../src/features/conversations/handoff-dialog", () => ({ HandoffDialog: () => null }));
 vi.mock("../../src/features/conversations/context-meter", () => ({ ContextMeter: () => null }));
 vi.mock("../../src/features/conversations/inline-approval", () => ({ InlineApproval: ({ approvalRequestId }: { approvalRequestId: string }) => <div data-testid="approval-card">{approvalRequestId}</div> }));
+vi.mock("../../src/features/chat/agent-machines", () => ({ useMachinesOf: () => ({ machines: [], isPending: false }) }));
 vi.mock("../../src/shared/personality/agent-mascot", () => ({ AgentMascot: ({ state: s }: { state: string }) => <span data-testid="mascot" data-state={s} /> }));
 
 import { ChatPage } from "../../src/features/chat/chat-page";

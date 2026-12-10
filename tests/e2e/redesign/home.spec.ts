@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoAxeViolations, resetPlatform, seedAgent, seedProvider, signIn } from "./helpers.ts";
+import { CSRF, expectNoAxeViolations, listJson, resetPlatform, seedAgent, seedEnvironment, seedGrant, seedProvider, signIn } from "./helpers.ts";
 
 // Phase 2: the conversation-first home, the chat in the main pane, and the old deep links.
 test.describe.configure({ mode: "serial" });
@@ -65,6 +65,46 @@ test("two tabs: a chat started in tab A shows in tab B's Recent without a reload
   await expect(a).toHaveURL(/\/c\//);
   await expect(b.getByRole("list", { name: "Recent chats" }).getByRole("link")).toContainText([/from tab A|hello|scripted/i], { timeout: 30_000 });
   await context.close();
+});
+
+test("a machine chosen on Home opens its screen beside the chat; the approval is decided inline; control is taken and handed back before the screen closes", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page);
+  const provider = (await listJson<{ id: string }>(page.request, "/providers"))[0];
+  const machineName = `Home machine ${Date.now().toString(36)}`;
+  const env = await seedEnvironment(page.request, machineName);
+  const tools = await listJson<{ key: string; resourceType: string | null; kind: string }>(page.request, "/tools");
+  const desk = await seedAgent(page.request, "Desk agent", provider?.id ?? "", tools.filter((t) => t.kind === "resource" && t.resourceType === "desktop").map((t) => t.key));
+  const desktop = (await listJson<{ id: string; type: string }>(page.request, "/resources")).find((r) => r.type === "desktop");
+  await seedGrant(page.request, desk.id, desktop?.id ?? "", ["desktop.view", "desktop.input"]);
+  const policy = await page.request.post("/api/approval-policies", { data: { resourceType: "desktop", capabilityKey: "desktop.input", requiresApproval: true }, headers: CSRF });
+  expect([200, 201, 409]).toContain(policy.status());
+
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Agent" }).selectOption({ label: "Desk agent" });
+  await page.getByRole("combobox", { name: "Machine" }).selectOption({ label: machineName });
+  await page.getByRole("textbox", { name: "Message" }).fill("script:approval-click probe");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page).toHaveURL(new RegExp(`/c/[0-9a-f-]{36}\\?machine=${env.id}`));
+  const screen = page.getByRole("complementary", { name: "Machine screen" });
+  await expect(screen.getByTestId("live-view")).toBeVisible({ timeout: 60_000 });
+
+  const approval = page.getByTestId("inline-approval").getByTestId("approval-card");
+  await expect(approval).toHaveCount(1, { timeout: 90_000 });
+  await expect(page.getByTestId("pending-badge")).toHaveText("1");
+  await approval.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByTestId("pending-badge")).toHaveCount(0, { timeout: 30_000 });
+
+  await screen.getByRole("button", { name: "Expand" }).click();
+  await screen.getByRole("button", { name: "Take control" }).click();
+  await expect(screen.getByText("You are in control")).toBeVisible({ timeout: 20_000 });
+  await expect(screen.getByRole("button", { name: "Close screen" })).toBeDisabled();
+  await screen.getByRole("button", { name: "Hand back to the agent" }).click();
+  await expect(screen.getByRole("button", { name: "Close screen" })).toBeEnabled({ timeout: 15_000 });
+  await screen.getByRole("button", { name: "Close screen" }).click();
+  await expect(screen).toHaveCount(0);
+  await expectNoAxeViolations(page);
 });
 
 test("cleanup: remove what this spec seeded", async ({ page }) => {

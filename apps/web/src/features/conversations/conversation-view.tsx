@@ -22,7 +22,7 @@ const RECENT_REJECTION_MS = 30_000;
 const STATUS_LABEL = { idle: "Ready", replying: "Replying", waiting_for_approval: "Waiting for your approval", closed: "Closed" } as const;
 
 /** Parses the events a turn came with; a malformed one is dropped (the contract is checked at the boundary). */
-const parseEvents = (raw: ReadonlyArray<Record<string, unknown>>): ExecutionEvent[] => raw.flatMap((e) => { const p = ExecutionEventSchema.safeParse(e); return p.success ? [p.data] : []; });
+export const parseEvents = (raw: ReadonlyArray<Record<string, unknown>>): ExecutionEvent[] => raw.flatMap((e) => { const p = ExecutionEventSchema.safeParse(e); return p.success ? [p.data] : []; });
 
 /** One conversation: header, the log (history + live), and the composer. `hideHeader` leaves the title and status to a page header; the manage actions stay. */
 export function ConversationView({ conversationId, onClose, onOpenConversation, fill = false, hideHeader = false }: { conversationId: string; onClose?: () => void; onOpenConversation?: (id: string) => void; fill?: boolean; hideHeader?: boolean }) {
