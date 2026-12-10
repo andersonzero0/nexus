@@ -17,7 +17,7 @@ export function RecentChats({ onNavigate }: { onNavigate?: () => void }) {
   if (items.length === 0) return null;
   return (
     <section className="flex flex-col gap-1">
-      <h2 className="px-3 text-xs font-medium uppercase tracking-wide text-[var(--nx-ink-3)]">Recent</h2>
+      <h2 className="px-3 text-xs font-medium uppercase tracking-wide text-[var(--nx-ink-2)]">Recent</h2>
       <ul aria-label="Recent chats" className="flex flex-col gap-0.5">
         {items.map((c) => {
           const current = pathname === `/c/${c.id}`;
@@ -34,7 +34,7 @@ export function RecentChats({ onNavigate }: { onNavigate?: () => void }) {
                 onClick={onNavigate}
               >
                 <span className="min-w-0 flex-1 truncate">{c.title}</span>
-                {status ? <span className="shrink-0 text-xs text-[var(--nx-ink-3)]">{status}</span> : null}
+                {status ? <span className="shrink-0 text-xs text-[var(--nx-ink-2)]">{status}</span> : null}
               </Link>
             </li>
           );

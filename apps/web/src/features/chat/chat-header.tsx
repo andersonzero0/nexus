@@ -28,7 +28,7 @@ export function ChatHeader({ summary, modelId }: { summary: ConversationSummary;
             <AgentMascot agentId={summary.agent.id} state={chatState(summary)} />
             <div className="flex min-w-0 flex-col text-left leading-tight">
               <span className="truncate text-sm">{summary.agent.name}</span>
-              {modelId ? <span className="truncate font-mono text-xs text-[var(--nx-ink-3)]">{modelId}</span> : null}
+              {modelId ? <span className="truncate font-mono text-xs text-[var(--nx-ink-2)]">{modelId}</span> : null}
             </div>
           </>
         }

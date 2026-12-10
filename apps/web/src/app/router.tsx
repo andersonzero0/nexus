@@ -33,7 +33,14 @@ const indexRoute = createRoute({
     if (target) throw redirect(target);
   },
 });
-const chatRoute = createRoute({ getParentRoute: () => rootRoute, path: "/c/$conversationId", component: ChatPage });
+/** `machine` is the environment a chat opens with on screen (set by Home's machine chip); anything that is not a uuid is dropped. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const chatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/c/$conversationId",
+  component: ChatPage,
+  validateSearch: (search: Record<string, unknown>): { machine?: string } => (typeof search["machine"] === "string" && UUID.test(search["machine"]) ? { machine: search["machine"] } : {}),
+});
 
 /** The canvas, until phase 7 removes it. `?open=env:<id>|agent:<id>|res:<id>|models` mirrors the open side panel; anything invalid is dropped (never trusted). */
 const mapRoute = createRoute({
