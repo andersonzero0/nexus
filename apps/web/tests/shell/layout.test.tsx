@@ -102,8 +102,8 @@ describe("AppLayout (wide)", () => {
     await waitFor(() => { expect(router.state.location.pathname).toBe("/environments"); });
   });
 
-  it("leaves Ctrl+K to the canvas on the home route (it has its own palette until phase 7)", async () => {
-    await mount("/");
+  it("leaves Ctrl+K to the canvas on /map (it has its own palette until phase 7)", async () => {
+    await mount("/map");
     await screen.findByRole("navigation", { name: "Main" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     await act(async () => { await Promise.resolve(); });

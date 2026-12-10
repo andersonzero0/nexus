@@ -22,7 +22,7 @@ test("a machine block goes creating → running and shows its CPU and memory", a
   await resetPlatform(page.request);
   const templates = await listJson<{ id: string; key: string }>(page.request, "/environment-templates");
   const template = templates.find((t) => t.key === "linux-desktop") ?? templates[0];
-  await page.goto("/");
+  await page.goto("/map");
   const created = await page.request.post("/api/environments", { data: { name: envName, templateId: template?.id, cpuCores: 1, memoryMb: 2048, startNow: true }, headers: CSRF });
   expect(created.ok()).toBe(true);
   envId = ((await created.json()) as { id: string }).id;
@@ -52,7 +52,7 @@ test("Stop from the block while a task waits for approval: the confirmation list
   executionId = ((await started.json()) as { executionId: string }).executionId;
   await expect.poll(async () => ((await (await page.request.get(`/api/executions/${executionId}`)).json()) as { state: string }).state, { timeout: 90_000 }).toBe("waiting_for_approval");
 
-  await page.goto("/");
+  await page.goto("/map");
   const machine = block(page, "environment", envName);
   await expect(machine).toContainText(`Used by ${agentName}`, { timeout: 30_000 });
   await machine.getByRole("button", { name: `Stop ${envName}`, exact: true }).click();
@@ -77,7 +77,7 @@ test("Stop from the block while a task waits for approval: the confirmation list
 test("Edit from the block: the new name shows on the block; Delete lists the agents losing access, then the block, its ports and its lines go while the agent stays", async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const machine = block(page, "environment", envName);
   await expect(machine.getByTestId("port-resource").first()).toBeVisible();
   await expect(page.getByTestId("edge-connection")).toHaveCount(1);
@@ -110,7 +110,7 @@ test("a machine the host cannot hold fails IN PLACE with a readable reason, and 
   await signIn(page);
   const templates = await listJson<{ id: string; key: string }>(page.request, "/environment-templates");
   const template = templates.find((t) => t.key === "linux-desktop") ?? templates[0];
-  await page.goto("/");
+  await page.goto("/map");
   const created = await page.request.post("/api/environments", { data: { name: "Too big", templateId: template?.id, cpuCores: 8, memoryMb: 16384, startNow: true }, headers: CSRF });
   expect(created.ok()).toBe(true);
   const machine = block(page, "environment", "Too big");

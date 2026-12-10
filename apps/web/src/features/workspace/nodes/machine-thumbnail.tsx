@@ -9,7 +9,7 @@ export const THUMBNAIL_REFRESH_MS = 30_000;
  * instead, so there is never more than one stream or poll for a machine.
  */
 export function MachineThumbnail({ environmentId, name }: { environmentId: string; name: string }) {
-  const open = useSearch({ from: "/", select: (s) => s.open, shouldThrow: false });
+  const open = useSearch({ from: "/map", select: (s) => s.open, shouldThrow: false });
   const panelOpen = open === `env:${environmentId}`;
   const [url, setUrl] = useState<string | null>(null);
   const current = useRef<string | null>(null);

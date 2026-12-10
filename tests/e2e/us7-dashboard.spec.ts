@@ -25,7 +25,7 @@ test("V7: overview — empty states, live updates, one-step access, keyboard, wi
   await signIn(page);
   await resetPlatform(page.request);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/map");
 
   // ---- 1. fresh platform: every section explains itself ---------------------------------------------------------------
   await toolbar(page).getByRole("button", { name: "Overview" }).click();
@@ -60,7 +60,7 @@ test("V7: overview — empty states, live updates, one-step access, keyboard, wi
   expect(step).toMatch(/^[0-9a-f-]{36}$/);
   const inv = sql(`INSERT INTO nexus.tool_invocations (id, execution_id, step_id, tool_call_id, idempotency_key, tool_key, params, status) VALUES (gen_random_uuid(), '${running}', '${step}', 'ov1', '${running}:ov1', 'clock.now', '{}'::jsonb, 'awaiting_approval') RETURNING id`).split("\n")[0] ?? "";
   sql(`INSERT INTO nexus.approval_requests (id, owner_id, execution_id, agent_id, tool_invocation_id, capability_key, operation, params_masked, status) SELECT gen_random_uuid(), owner_id, id, agent_id, '${inv}', 'clock.read', 'clock.now', '{}'::jsonb, 'pending' FROM nexus.executions WHERE id = '${running}'`);
-  await page.goto("/?open=overview");
+  await page.goto("/map?open=overview");
   await expect(overview(page)).toBeVisible();
   const pending = page.getByTestId("ov-pending");
   await expect(pending).toContainText("clock.now");
@@ -70,7 +70,7 @@ test("V7: overview — empty states, live updates, one-step access, keyboard, wi
   await expect(page).toHaveURL(new RegExp(`/executions/${running}$`));
 
   // ---- 5. keyboard only: open the panel, reach a quick action, close with Escape ---------------------------------------
-  await page.goto("/");
+  await page.goto("/map");
   await toolbar(page).getByRole("button", { name: "Overview" }).focus();
   await page.keyboard.press("Enter");
   await expect(overview(page)).toBeVisible();
@@ -81,7 +81,7 @@ test("V7: overview — empty states, live updates, one-step access, keyboard, wi
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("quick-agent").first()).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.goto("/?open=overview");
+  await page.goto("/map?open=overview");
   await expect(overview(page)).toBeVisible();
   await overview(page).focus();
   await page.keyboard.press("Escape");
@@ -90,7 +90,7 @@ test("V7: overview — empty states, live updates, one-step access, keyboard, wi
   // ---- 6. widths 1366 – 2560: nothing overflows, no accessibility violations --------------------------------------------
   for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const) {
     await page.setViewportSize({ width, height });
-    await page.goto("/?open=overview");
+    await page.goto("/map?open=overview");
     await expect(overview(page)).toBeVisible();
     const overflow = await overview(page).evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow, `overview overflows horizontally at ${String(width)} px`).toBeLessThanOrEqual(1);
@@ -102,7 +102,7 @@ test("V7: overview — empty states, live updates, one-step access, keyboard, wi
   sql(`UPDATE nexus.approval_requests SET status = 'rejected', decided_at = now() WHERE execution_id = '${running}'`);
   const cancel = await page.request.post(`/api/executions/${running}/cancel`, { headers: CSRF });
   expect(cancel.status()).toBe(202);
-  await page.goto("/?open=overview");
+  await page.goto("/map?open=overview");
   await expect(metric(page, "active")).toHaveText("0", { timeout: 15_000 });
   await expect(metric(page, "success")).toHaveText("—");
   await expect(page.getByTestId("empty-active")).toBeVisible();

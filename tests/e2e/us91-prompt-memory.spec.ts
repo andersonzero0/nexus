@@ -91,7 +91,7 @@ test.describe("V-P2 control, preview and Test", () => {
   test("Prompt tab: switch to Custom and edit rule 3, preview the layers, run a side-by-side Test, switch Off, keyboard only, axe clean", async ({ page }) => {
     await signIn(page);
     const seeded = await seedAgent(page, "p2");
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     const card = page.getByTestId("agent-card");
     await expect(card).toBeVisible();
     await card.getByRole("tab", { name: "Prompt" }).click();
@@ -179,7 +179,7 @@ test.describe("V-P3 resource card", () => {
       await page.getByRole("button", { name: "Close" }).click();
 
       // the preview shows the card lines
-      await page.goto(`/?open=agent:${seeded.agentId}`);
+      await page.goto(`/map?open=agent:${seeded.agentId}`);
       const card = page.getByTestId("agent-card");
       await card.getByRole("tab", { name: "Prompt" }).click();
       await card.getByRole("button", { name: "Show preview" }).click();
@@ -193,7 +193,7 @@ test.describe("V-P3 resource card", () => {
       await page.getByRole("button", { name: "Tools of Billing P3" }).click();
       await page.getByRole("switch", { name: /Use the server's description/ }).click();
       await expect(page.getByRole("switch", { name: /Use the server's description/ })).not.toBeChecked();
-      await page.goto(`/?open=agent:${seeded.agentId}`);
+      await page.goto(`/map?open=agent:${seeded.agentId}`);
       await page.getByTestId("agent-card").getByRole("tab", { name: "Prompt" }).click();
       await page.getByTestId("agent-card").getByRole("button", { name: "Show preview" }).click();
       await page.getByTestId("agent-card").getByRole("button", { name: "Show the full text" }).click();
@@ -226,7 +226,7 @@ test.describe("V-P4 learning memory", () => {
     await expectNoAxeViolations(page);
 
     // the owner sees the note, how often it was used and where it came from
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     await page.getByTestId("agent-card").getByRole("tab", { name: "Memory" }).click();
     const row = page.getByTestId("memory-item").filter({ hasText: "When X fails, do Y" });
     await expect(row).toContainText("m1");
@@ -239,7 +239,7 @@ test.describe("V-P5 memory safety and Teach this", () => {
   test("lesson review: save, approve in the review list; a correction in chat is taught from the reply; stale notes are bulk deleted", async ({ page }) => {
     await signIn(page);
     const seeded = await seedAgent(page, "p5", { memoryMode: "persistent", toolKeys: MEMORY_TOOLS });
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     const card = page.getByTestId("agent-card");
     await card.getByRole("tab", { name: "Memory" }).click();
     await card.getByRole("switch", { name: /Review lessons/ }).click();
@@ -258,7 +258,7 @@ test.describe("V-P5 memory safety and Teach this", () => {
     await expect(page.getByTestId("memory-item").filter({ hasText: "When X fails, do Y" })).toContainText("active");
 
     // a conversation: the owner corrects the agent and teaches it from the reply
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     const section = page.getByTestId("agent-card").getByTestId("agent-conversation");
     await section.getByRole("button", { name: "New conversation" }).click();
     const first = section.getByLabel("Message");
@@ -283,7 +283,7 @@ test.describe("V-P5 memory safety and Teach this", () => {
     for (const content of ["old fact one", "old fact two"]) await api(page, "post", `/agents/${seeded.agentId}/memory`, { content, type: "fact" });
     const all = (await api<Array<{ id: string; content: string }>>(page, "get", `/agents/${seeded.agentId}/memory`)).body;
     expect(all.length).toBeGreaterThanOrEqual(4);
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     await page.getByTestId("agent-card").getByRole("tab", { name: "Memory" }).click();
     await page.getByTestId("memory-item").filter({ hasText: "old fact one" }).getByLabel(/Select m/).check();
     await page.getByTestId("memory-item").filter({ hasText: "old fact two" }).getByLabel(/Select m/).check();
@@ -299,7 +299,7 @@ test.describe("V-P6 recovery aids", () => {
   test("a failed last action earns one platform note in the conversation; with reminders off there is none", async ({ page }) => {
     await signIn(page);
     const seeded = await seedAgent(page, "p6");
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     const section = page.getByTestId("agent-card").getByTestId("agent-conversation");
     await section.getByRole("button", { name: "New conversation" }).click();
     const first = section.getByLabel("Message");
@@ -313,7 +313,7 @@ test.describe("V-P6 recovery aids", () => {
     await expectNoAxeViolations(page);
 
     // switch reminders off in the Prompt tab: the next run ends where it ends, with no note
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     const card = page.getByTestId("agent-card");
     await card.getByRole("tab", { name: "Prompt" }).click();
     const sw = card.getByRole("switch", { name: /Remind the agent/ });
@@ -338,7 +338,7 @@ test.describe("V-P7 tool selection", () => {
       for (const t of made.body.tools) expect((await api(page, "post", "/grants", { agentId: seeded.agentId, targetKind: "tool", toolId: t.id, capabilities: ["mcp.invoke"] })).status).toBe(201);
       expect((await api(page, "patch", `/agents/${seeded.agentId}/prompt-settings`, { tools: { limitCount: 3 } })).status).toBe(200);
 
-      await page.goto(`/?open=agent:${seeded.agentId}`);
+      await page.goto(`/map?open=agent:${seeded.agentId}`);
       const card = page.getByTestId("agent-card");
       await card.getByRole("tab", { name: "Prompt" }).click();
       await card.getByRole("button", { name: "Show preview" }).click();
@@ -410,7 +410,7 @@ test.describe("V-P9 quality view", () => {
     await expect(menu.getByRole("button", { name: /Said it was done without doing it/ })).toHaveAttribute("aria-pressed", "true");
     await expect.poll(async () => (await api<Array<{ label: string }>>(page, "get", `/executions/${run}/labels`)).body.map((l) => l.label)).toEqual(["done_without_doing"]);
 
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     const card = page.getByTestId("agent-card");
     await card.getByRole("tab", { name: "Quality" }).click();
     const quality = card.getByTestId("quality-tab");
@@ -437,7 +437,7 @@ test.describe("accessibility", () => {
     const seeded = await seedAgent(page, "a11y", { memoryMode: "persistent", toolKeys: MEMORY_TOOLS });
     const run = await runTask(page, seeded.agentId, "script:lesson-save");
 
-    await page.goto(`/?open=agent:${seeded.agentId}`);
+    await page.goto(`/map?open=agent:${seeded.agentId}`);
     const card = page.getByTestId("agent-card");
     // tabs by keyboard: focus the tab list, arrow to Prompt, then on to Quality and Memory
     await card.getByRole("tab", { name: "Details" }).focus();

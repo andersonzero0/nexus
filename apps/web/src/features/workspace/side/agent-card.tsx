@@ -28,14 +28,14 @@ export function AgentCard({ block, summary, onWiden, onWidenScreen, machines = [
   const enable = useEnableAgent();
   const { requestDelete } = useWorkspaceActions();
   const navigate = useNavigate();
-  const { conversation: conversationId } = useSearch({ from: "/" });
+  const { conversation: conversationId } = useSearch({ from: "/map" });
   const [tab, setTab] = useState(conversationId ? "conversation" : "details");
   const [editing, setEditing] = useState(false);
   const [running, setRunning] = useState(false);
   const [disabling, setDisabling] = useState(false);
   const [started, setStarted] = useState<string | null>(null);
   const openConversation = (id: string | undefined): void => {
-    void navigate({ to: "/", search: id ? { open: `agent:${block.id}`, conversation: id } : { open: `agent:${block.id}` } });
+    void navigate({ to: "/map", search: id ? { open: `agent:${block.id}`, conversation: id } : { open: `agent:${block.id}` } });
     setTab(id ? "conversation" : "details");
     if (id) onWiden?.();
   };

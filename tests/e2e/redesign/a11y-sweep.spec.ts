@@ -6,7 +6,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 30_000, viewport: { width: 1280, height: 900 } });
 
 let executionPath = "";
-const ROUTES = () => ["/", "/agents", "/executions", executionPath, "/environments", "/resources", "/approvals", "/providers", "/settings"].filter((r) => r !== "");
+const ROUTES = () => ["/map", "/agents", "/executions", executionPath, "/environments", "/resources", "/approvals", "/providers", "/settings"].filter((r) => r !== "");
 
 async function settle(page: Page, path: string): Promise<void> {
   await page.goto(path);
@@ -41,7 +41,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`axe: every route in ${theme}`, async ({ page }) => {
     test.setTimeout(240_000);
     await signIn(page);
-    await settle(page, "/");
+    await settle(page, "/map");
     await setTheme(page, theme);
     for (const path of ROUTES()) {
       await settle(page, path);
@@ -62,7 +62,7 @@ test("axe and layout at 200 % text zoom", async ({ page }) => {
     await expectNoAxeViolations(page).catch((e: unknown) => {
       throw new Error(`200% ${path}: ${e instanceof Error ? e.message : String(e)}`);
     });
-    if (path === "/") await expectLayoutIntact(page);
+    if (path === "/map") await expectLayoutIntact(page);
   }
 });
 
@@ -76,7 +76,7 @@ test("axe with forced colours active", async ({ page }) => {
       throw new Error(`forced-colors ${path}: ${e instanceof Error ? e.message : String(e)}`);
     });
   }
-  await settle(page, "/");
+  await settle(page, "/map");
   // the canvas keeps its structure: blocks stay visible and bordered
   await expect(page.getByTestId("block-agent").first()).toBeVisible();
   const border = await page.getByTestId("block-agent").first().evaluate((el) => getComputedStyle(el).borderTopWidth);
@@ -100,7 +100,7 @@ test("axe with reduced motion, and the busy line does not animate", async ({ pag
 test("axe on the canvas with the side panels, outline, menus and dialogs open", async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page);
-  await settle(page, "/");
+  await settle(page, "/map");
   await page.getByRole("toolbar", { name: "Canvas tools" }).getByRole("button", { name: "Outline", exact: true }).click();
   await expect(page.getByTestId("workspace-outline")).toBeVisible();
   await expectNoAxeViolations(page);
@@ -113,6 +113,6 @@ test("axe on the canvas with the side panels, outline, menus and dialogs open", 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Models" }).click();
   await expectNoAxeViolations(page);
-  await page.goto("/?open=env:00000000-0000-4000-8000-000000000000"); // an unknown machine: the panel says so, and is clean too
+  await page.goto("/map?open=env:00000000-0000-4000-8000-000000000000"); // an unknown machine: the panel says so, and is clean too
   await expectNoAxeViolations(page);
 });

@@ -152,7 +152,7 @@ export function AppLayout() {
   const menuButton = useRef<HTMLButtonElement>(null);
 
   // the canvas is the home until phase 7 and owns Ctrl/Cmd+K there with its own palette; its listener is re-added every render, so it cannot be relied on to run first
-  const canvasOwnsSearch = useRouterState({ select: (s) => s.location.pathname === "/" });
+  const canvasOwnsSearch = useRouterState({ select: (s) => s.location.pathname === "/map" });
   useEffect(() => {
     if (canvasOwnsSearch) return;
     const onKey = (e: KeyboardEvent): void => {

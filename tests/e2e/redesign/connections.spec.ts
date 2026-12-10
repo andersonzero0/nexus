@@ -41,7 +41,7 @@ test("setup: a running machine and an agent with a desktop tool", async ({ page 
 
 test("drag the agent to the Desktop port: connect panel with defaults, Confirm draws the line and the grant is in the agent's access view", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(block(page, "environment", envName)).toBeVisible();
   await expect(block(page, "agent", agentName)).toBeVisible();
   await page.getByRole("button", { name: "Tidy up" }).click();
@@ -68,7 +68,7 @@ test("drag the agent to the Desktop port: connect panel with defaults, Confirm d
 
 test("an agent without a browser tool is refused on a Browser port: nothing is created", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const before = (await activeGrants(page)).length;
   const browser = resourceIds["browser"];
   if (!browser) test.skip(true, "template exposes no browser");
@@ -83,7 +83,7 @@ test("an agent without a browser tool is refused on a Browser port: nothing is c
 
 test("connect panel for a pair that gets connected meanwhile shows the existing connection ('already uses')", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   // remove the line first so the pair is free again, then connect it behind the panel's back
   await page.getByTestId("edge-connection").first().click();
   await page.getByRole("button", { name: "Remove all access" }).click();
@@ -98,7 +98,7 @@ test("connect panel for a pair that gets connected meanwhile shows the existing 
 
 test("remove: the line goes, Undo is offered for 8 s and restores the same access; changes show in the access view", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const edge = page.getByTestId("edge-connection").first();
   await expect(edge).toBeVisible();
   await edge.click();
@@ -115,7 +115,7 @@ test("remove: the line goes, Undo is offered for 8 s and restores the same acces
 
 test("Delete/Backspace on a focused line or block never removes it: it only opens the connection panel", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const edge = page.getByTestId("edge-connection").first();
   await expect(edge).toBeVisible();
   const before = await activeGrants(page);
@@ -135,7 +135,7 @@ test("Delete/Backspace on a focused line or block never removes it: it only open
 
 test("keyboard: C on the agent block opens 'Connect to…'; the machine is listed as 'all resources'", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByTestId("edge-connection").first().click();
   await page.getByRole("button", { name: "Remove all access" }).click();
   await expect(page.getByTestId("edge-connection")).toHaveCount(0);

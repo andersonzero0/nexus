@@ -34,7 +34,7 @@ test("empty platform: + Agent offers 'Connect a model' inline (base URL prefille
   await signIn(page);
   await resetPlatform(page.request);
   await clearWorkspace(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(page.getByTestId("first-run")).toBeVisible();
 
   await page.getByRole("button", { name: "New…" }).click();
@@ -83,7 +83,7 @@ test("empty platform: + Agent offers 'Connect a model' inline (base URL prefille
 test("+ Machine: three actions, name 'Machine N', Medium preset equal to the clamped template limits; the created machine has exactly those values", async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const templates = await listJson<Template>(page.request, "/environment-templates");
   const template = templates.find((t) => t.key === "linux-desktop") ?? templates[0];
   if (!template) throw new Error("no template");
@@ -116,7 +116,7 @@ test("+ Machine: three actions, name 'Machine N', Medium preset equal to the cla
 test("drag the agent's line into empty space: cancel creates nothing; 'New machine' is created, the line appears once it is running", async ({ page }) => {
   test.setTimeout(300_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Tidy up" }).click();
   await page.waitForTimeout(600);
   const agent = "Agent 1";
@@ -163,7 +163,7 @@ test("drag the agent's line into empty space: cancel creates nothing; 'New machi
 test("machine panel: Add resource → terminal; Approvals tab sets an action to ask and /approvals shows the same", async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const machine = block(page, "environment", "Machine 1");
   await expect(machine).toBeVisible();
   const before = await viewport(page);
@@ -204,7 +204,7 @@ test("machine panel: Add resource → terminal; Approvals tab sets an action to 
 
 test("models panel: add, verify, edit and remove a model connection without leaving the canvas", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Models" }).click();
   const panel = panelOf(page, "Model connections");
   await expect(panel).toBeVisible();
@@ -234,7 +234,7 @@ test("models panel: add, verify, edit and remove a model connection without leav
 
 test("status strip and 'Back to workspace': Settings, the executions list and the live monitor return to the same viewport and selection", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const strip = page.getByTestId("status-strip");
   await expect(strip.getByTestId("strip-machines")).toContainText("1 of 1 machine up");
   await expect(strip.getByTestId("strip-approvals")).toContainText("0 approvals waiting");

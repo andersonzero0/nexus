@@ -43,7 +43,7 @@ test("setup: a machine and an agent with the desktop tool", async ({ page }) => 
 
 test("create an agent and a note without the mouse: Shift+A, choose Agent, name it, Enter; N makes a note", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const menu = page.getByRole("menu", { name: "Create" });
   await expect(page.getByRole("toolbar", { name: "Canvas tools" })).toBeVisible();
   await expect(async () => { // the page may still be settling (live connection): press again until the menu opens
@@ -67,7 +67,7 @@ test("create an agent and a note without the mouse: Shift+A, choose Agent, name 
 
 test("Tab goes toolbar → blocks and on to the rest of the page; it never traps", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   await expect(block(page, "agent", agentName)).toBeVisible();
   await page.getByRole("button", { name: "New…" }).focus();
@@ -94,7 +94,7 @@ test("Tab goes toolbar → blocks and on to the rest of the page; it never traps
 
 test("arrow keys move a focused block 10 px (Shift: 50 px) and announce where it is; Esc is not needed", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const node = nodeOf(page, agentName);
   await expect(node).toBeVisible();
   await page.waitForTimeout(700); // a first layout is saved 300 ms after it is made
@@ -113,7 +113,7 @@ test("arrow keys move a focused block 10 px (Shift: 50 px) and announce where it
 
 test("keyboard-only connect and disconnect: C, choose the machine, Confirm; then Delete on the line and Enter removes it (two key actions)", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(page.getByTestId("workspace-stale")).toBeHidden({ timeout: 30_000 }); // connecting is paused while the workspace is out of date
   await expect(page.getByRole("status", { name: "Connection" })).toContainText("online");
   const combo = page.getByRole("dialog", { name: "Connect to…" });
@@ -145,7 +145,7 @@ test("keyboard-only connect and disconnect: C, choose the machine, Confirm; then
 
 test("O opens the machine panel, Esc closes it and focus returns to the block; Delete/Backspace on a block only opens its confirmation", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const node = nodeOf(page, envName);
   await focusNode(page, envName);
   await page.keyboard.press("o");
@@ -166,7 +166,7 @@ test("A opens the approval waiting on a focused block; the pin and the card are 
   test.setTimeout(180_000);
   await signIn(page);
   await page.request.post("/api/grants", { data: { agentId, targetKind: "resource", resourceId: desktopId, capabilities: ["desktop.view", "desktop.input"] }, headers: CSRF });
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   const started = await page.request.post(`/api/agents/${agentId}/executions`, { data: { task: "script:approval-click probe" }, headers: CSRF });
   expect(started.ok(), await started.text()).toBe(true);
@@ -184,7 +184,7 @@ test("A opens the approval waiting on a focused block; the pin and the card are 
 
 test("Ctrl+K, Shift+1, Shift+T, + / - / 0, Shift+A, N-less keys and ? work from the keyboard alone", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByTestId("workspace-canvas").click({ position: { x: 5, y: 5 } }).catch(() => undefined);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: /Search|Command|Jump/i }).or(page.getByRole("combobox")).first()).toBeVisible();
@@ -229,7 +229,7 @@ test("Ctrl+K, Shift+1, Shift+T, + / - / 0, Shift+A, N-less keys and ? work from 
 
 test("ABNT2 key events: Shift+Digit1 producing '!' fits the view and '?' from the IntlRo key opens the help", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.locator("body").press("-");
   await page.locator("body").press("-");
   await page.locator("body").press("-");

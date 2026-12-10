@@ -22,7 +22,7 @@ test("first run: empty workspace shows the guide; creating an agent and a machin
   await resetPlatform(page.request);
   const provider = await seedProvider(page.request, "Canvas scripted");
   await clearWorkspace(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(page.getByTestId("first-run")).toBeVisible();
   await expect(page.getByRole("region", { name: "Get started" })).toBeVisible();
 
@@ -61,7 +61,7 @@ test("first run: empty workspace shows the guide; creating an agent and a machin
 
 test("agent block shows name, model, effort; machine block shows system, CPU, memory", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const agent = block(page, "agent", "Canvas agent");
   await expect(agent).toContainText("Model");
   await expect(agent).toContainText("Effort");
@@ -73,7 +73,7 @@ test("agent block shows name, model, effort; machine block shows system, CPU, me
 
 test("drag, pan and zoom persist across a reload", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const agent = block(page, "agent", "Canvas agent");
   await expect(agent).toBeVisible();
   const box = await agent.boundingBox();
@@ -103,7 +103,7 @@ test("drag, pan and zoom persist across a reload", async ({ page }) => {
 
 test("search jumps to a block; fit everything and tidy up work", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(block(page, "agent", "Canvas agent")).toBeVisible();
   await page.keyboard.press("Control+k");
   const dialog = page.getByRole("dialog", { name: "Search the workspace" });
@@ -120,6 +120,7 @@ test("a new browser context gets a non-overlapping automatic layout", async ({ b
   const context = await browser.newContext();
   const page = await context.newPage();
   await signIn(page);
+  await page.goto("/map");
   await expect(page.getByTestId("workspace-canvas")).toBeVisible();
   await expect(block(page, "agent", "Canvas agent")).toBeVisible();
   await expect(block(page, "environment", "Canvas machine")).toBeVisible();
@@ -129,7 +130,7 @@ test("a new browser context gets a non-overlapping automatic layout", async ({ b
 
 test("an agent created through the API in another tab appears within 2 s, without overlap", async ({ page, context }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(block(page, "agent", "Canvas agent")).toBeVisible();
   const providers = await listJson<{ id: string }>(page.request, "/providers");
   const other = await context.newPage();
@@ -144,7 +145,7 @@ test("an agent created through the API in another tab appears within 2 s, withou
 
 test("deleting from a block menu removes the block (confirmed by the server, not optimistic)", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const late = block(page, "agent", "Late agent");
   await expect(late).toBeVisible();
   await late.getByRole("button", { name: "Actions for Late agent" }).click();
@@ -158,7 +159,7 @@ test("deleting from a block menu removes the block (confirmed by the server, not
 
 test("keyboard: Delete on a focused block never removes it", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   const wrapper = page.locator(".react-flow__node").filter({ hasText: "Canvas agent" });
   await wrapper.focus();
   await page.keyboard.press("Delete");
@@ -172,6 +173,7 @@ test("small screen: touch viewport renders the canvas and keeps list pages reach
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await context.newPage();
   await signIn(page);
+  await page.goto("/map");
   await expect(page.getByTestId("workspace-canvas")).toBeVisible();
   await expect(block(page, "agent", "Canvas agent")).toBeVisible();
   await block(page, "agent", "Canvas agent").tap();
@@ -185,7 +187,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`the workspace is axe-clean in ${theme}`, async ({ page }) => {
     await signIn(page);
     await setTheme(page, theme);
-    await page.goto("/");
+    await page.goto("/map");
     await expect(block(page, "agent", "Canvas agent")).toBeVisible();
     await expectNoAxeViolations(page);
   });
@@ -193,7 +195,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("right-click on the empty canvas opens the create menu, and the minimap and zoom controls follow the dark theme", async ({ page }) => {
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await setTheme(page, "dark");
   const canvas = await page.getByTestId("workspace-canvas").boundingBox();
   if (!canvas) throw new Error("no canvas");

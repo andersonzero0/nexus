@@ -15,7 +15,7 @@ const FIELD = "nx-field px-2 py-1";
 export function OriginCell({ item, agentId }: { item: MemoryItem; agentId: string }) {
   const { origin } = item;
   if (origin.kind === "owner") return <span>You{origin.conversationId || origin.executionId ? " (taught)" : ""}</span>;
-  if (origin.conversationId) return <Link to="/" search={{ open: `agent:${agentId}`, conversation: origin.conversationId }} className="underline">A conversation</Link>;
+  if (origin.conversationId) return <Link to="/c/$conversationId" params={{ conversationId: origin.conversationId }} className="underline">A conversation</Link>;
   if (origin.executionId) return <Link to="/executions/$executionId" params={{ executionId: origin.executionId }} className="underline">A task run</Link>;
   return <span className="text-[var(--nx-ink-2)]">Unknown</span>;
 }

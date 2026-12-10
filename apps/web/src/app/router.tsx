@@ -1,8 +1,11 @@
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { AppLayout } from "./layout";
+import { legacyTarget } from "./legacy-redirects";
 import { withSection } from "./section-page";
 import { ApprovalsPage } from "../features/approvals/approvals-page";
 import { WorkspacePage } from "../features/workspace/workspace-page";
+import { HomePage } from "../features/home/home-page";
+import { ChatPage } from "../features/chat/chat-page";
 import { parseConversationParam, parseOpen } from "../features/workspace/side/open-param";
 import { AgentsPage } from "../features/agents/agents-page";
 import { ExecutionPage } from "../features/executions/execution-page";
@@ -17,10 +20,23 @@ import { HostAccessPage } from "../features/host-access/host-access-page";
 
 const rootRoute = createRootRoute({ component: AppLayout });
 
-/** `?open=env:<id>|agent:<id>|res:<id>|models` mirrors the open side panel; anything invalid is dropped (never trusted). */
+/** Home is the conversation. Old `/?open=…&conversation=…` links are carried to `/c/<id>` or `/map?open=…`. */
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
+  component: HomePage,
+  validateSearch: (search: Record<string, unknown>): { open?: unknown; conversation?: unknown } => ({ open: search["open"], conversation: search["conversation"] }),
+  beforeLoad: ({ search }) => {
+    const target = legacyTarget(search);
+    if (target) throw redirect(target);
+  },
+});
+const chatRoute = createRoute({ getParentRoute: () => rootRoute, path: "/c/$conversationId", component: ChatPage });
+
+/** The canvas, until phase 7 removes it. `?open=env:<id>|agent:<id>|res:<id>|models` mirrors the open side panel; anything invalid is dropped (never trusted). */
+const mapRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/map",
   component: WorkspacePage,
   validateSearch: (search: Record<string, unknown>): { open?: string; conversation?: string } => {
     const open = parseOpen(search["open"]);
@@ -42,7 +58,7 @@ const approvalsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/ap
 const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: "/audit", component: withSection("activity", AuditPage) });
 const executionRoute = createRoute({ getParentRoute: () => rootRoute, path: "/executions/$executionId", component: withSection("activity", ExecutionPage) });
 
-const routeTree = rootRoute.addChildren([indexRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, hostRoute, integrationsRoute, approvalsRoute, auditRoute, settingsRoute]);
+const routeTree = rootRoute.addChildren([indexRoute, chatRoute, mapRoute, providersRoute, agentsRoute, executionsRoute, executionRoute, environmentsRoute, resourcesRoute, hostRoute, integrationsRoute, approvalsRoute, auditRoute, settingsRoute]);
 
 export const router = createRouter({ routeTree, defaultPreload: "intent" });
 

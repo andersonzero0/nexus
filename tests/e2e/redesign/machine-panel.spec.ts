@@ -47,7 +47,7 @@ test("setup: a running machine, an agent that can use its desktop, and an approv
 test("block facts, then a task given from the agent card is followed live; the machine opens on its screen in one action and shows who is using what", async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   const agent = block(page, "agent", agentName);
   await expect(agent).toContainText("Model");
@@ -91,7 +91,7 @@ test("block facts, then a task given from the agent card is followed live; the m
 test("a second approval is decided from the agent card; take control and hand back; close leaves the canvas as it was; ?open= reopens the panel", async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   const agent = block(page, "agent", agentName);
   const machine = block(page, "environment", envName);

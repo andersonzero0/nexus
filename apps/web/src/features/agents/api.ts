@@ -8,7 +8,8 @@ export const AGENTS_KEY = ["agents"] as const;
 
 export function useAgents() {
   const api = useApi();
-  return useQuery({ queryKey: AGENTS_KEY, queryFn: () => api.get("/agents", { schema: z.array(AgentSummarySchema) }) });
+  // the list is edited from many places (conversations, the API, other tabs): look again whenever a screen opens
+  return useQuery({ queryKey: AGENTS_KEY, refetchOnMount: "always", queryFn: () => api.get("/agents", { schema: z.array(AgentSummarySchema) }) });
 }
 
 export function useAgent(id: string | null) {

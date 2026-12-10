@@ -21,7 +21,7 @@ test("SC-014: from no model connection to an approved, watched task using only t
   await resetPlatform(page.request);
   await clearWorkspace(page);
   watch(page);
-  await page.goto("/");
+  await page.goto("/map");
   const started = Date.now();
 
   // 1. a model connection and an agent, inline
@@ -120,7 +120,7 @@ test("SC-015: every row of the canvas inventory is reachable from the canvas", a
   const desktop = (await listJson<{ id: string; type: string }>(page.request, "/resources")).find((r) => r.type === "desktop");
   await seedGrant(page.request, sleepy.id, desktop?.id ?? "", ["desktop.view"]);
   watch(page);
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   const toolbar = page.getByRole("toolbar", { name: "Canvas tools" });
 

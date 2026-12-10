@@ -25,7 +25,7 @@ test("characters show on the empty agents page and the empty canvas, and nowhere
   expect(await characters(page).first().evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
   await expectNoAxeViolations(page);
 
-  await page.goto("/");
+  await page.goto("/map");
   await expect(page.getByTestId("first-run")).toBeVisible();
   await expect(page.getByTestId("first-run").locator(".nx-personality[data-loaded='true'] piix-sprite")).toHaveCount(1, { timeout: 15_000 });
   // the character does not cover the guide's buttons
@@ -68,7 +68,7 @@ test("a creation wait shows a small friend after 600 ms, outside the form; a fin
   await page.unroute("**/api/environments");
 
   // a finished task: celebrate on the canvas
-  await page.goto("/");
+  await page.goto("/map");
   await page.getByRole("button", { name: "Fit everything" }).click();
   const started = await page.request.post(`/api/agents/${agent.id}/executions`, { data: { task: "say hello" }, headers: CSRF });
   const { executionId } = (await started.json()) as { executionId: string };
@@ -102,7 +102,7 @@ test("switched off, no character exists anywhere and the layout does not move; s
   await page.waitForTimeout(500);
   await expect(characters(page)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(heightOn);
-  await page.goto("/");
+  await page.goto("/map");
   await expect(page.getByTestId("first-run")).toBeVisible();
   await expect(characters(page)).toHaveCount(0);
   await page.goto("/settings");

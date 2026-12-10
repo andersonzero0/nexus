@@ -50,7 +50,7 @@ export function ApprovalCard({ approval, showExecutionLink = true, highlight = f
             {approval.resource ? <>on <span data-testid="approval-resource">{approval.resource.name}</span> ({approval.resource.type})</> : "no resource"} · needs <code className="[font-family:var(--nx-font-mono)]">{approval.capabilityKey}</code> · asked {new Date(approval.requestedAt).toLocaleTimeString()}
             {showExecutionLink ? (
               approval.conversation ? (
-                <> · <Link to="/" search={{ open: `agent:${approval.agent.id}`, conversation: approval.conversation.id }} className="underline" data-testid="approval-conversation-link">open the conversation</Link></>
+                <> · <Link to="/c/$conversationId" params={{ conversationId: approval.conversation.id }} className="underline" data-testid="approval-conversation-link">open the conversation</Link></>
               ) : (
                 <> · <Link to="/executions/$executionId" params={{ executionId: approval.executionId }} className="underline">open the task</Link></>
               )
