@@ -151,7 +151,10 @@ export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
 
+  // the canvas is the home until phase 7 and owns Ctrl/Cmd+K there with its own palette; its listener is re-added every render, so it cannot be relied on to run first
+  const canvasOwnsSearch = useRouterState({ select: (s) => s.location.pathname === "/" });
   useEffect(() => {
+    if (canvasOwnsSearch) return;
     const onKey = (e: KeyboardEvent): void => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -160,7 +163,7 @@ export function AppLayout() {
     };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); };
-  }, []);
+  }, [canvasOwnsSearch]);
   useEffect(() => { if (wide) setDrawerOpen(false); }, [wide]);
 
   return (

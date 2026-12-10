@@ -83,7 +83,7 @@ describe("AppLayout (wide)", () => {
   });
 
   it("opens search with Ctrl+K, finds a place by typing and goes there on Enter", async () => {
-    const router = await mount("/");
+    const router = await mount("/agents");
     await screen.findByRole("navigation", { name: "Main" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const input = await screen.findByRole("combobox", { name: "Search by name" });
@@ -94,8 +94,16 @@ describe("AppLayout (wide)", () => {
     await waitFor(() => { expect(router.state.location.pathname).toBe("/environments"); });
   });
 
-  it("finds an agent by name", async () => {
+  it("leaves Ctrl+K to the canvas on the home route (it has its own palette until phase 7)", async () => {
     await mount("/");
+    await screen.findByRole("navigation", { name: "Main" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole("dialog", { name: "Search NEXUS" })).toBeNull();
+  });
+
+  it("finds an agent by name", async () => {
+    await mount("/agents");
     await screen.findByRole("navigation", { name: "Main" });
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     fireEvent.change(await screen.findByRole("combobox", { name: "Search by name" }), { target: { value: "research" } });
