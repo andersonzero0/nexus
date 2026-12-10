@@ -52,6 +52,7 @@ const noContent = (status = 204): { readonly status: number; readonly schema: z.
 
 /** Spec 003 (agent conversations, contracts/rest-api.md). */
 const CONVERSATION_OPERATIONS: readonly RestOperation[] = [
+  { method: "get", path: "/conversations", tag: "conversations", summary: "List the owner's conversations over all agents, newest activity first (archived=false|true, cursor paged)", response: { status: 200, schema: ConversationListSchema } },
   { method: "get", path: "/agents/{agentId}/conversations", tag: "conversations", summary: "List an agent's conversations, newest activity first (archived=false|true)", response: { status: 200, schema: ConversationListSchema } },
   { method: "post", path: "/agents/{agentId}/conversations", tag: "conversations", summary: "Start a conversation with its first message (same refusals as a send)", body: CreateConversationBodySchema, response: { status: 201, schema: CreateConversationResponseSchema } },
   { method: "get", path: "/conversations/{id}", tag: "conversations", summary: "Conversation detail: status, meter, pending messages, canSend", response: { status: 200, schema: ConversationDetailSchema } },
