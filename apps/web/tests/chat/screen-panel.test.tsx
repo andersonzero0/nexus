@@ -115,6 +115,27 @@ describe("ScreenPanel", () => {
     expect(screen.getByTestId("live-view")).toBeTruthy();
   });
 
+  it("on a narrow screen says when the agent is using the screen while the Chat tab is showing", () => {
+    const view = render(<ScreenPanel machines={machines} openRequested={false} wide={false}>{chat}</ScreenPanel>);
+    expect(screen.queryByText("in use")).toBeNull();
+    view.rerender(<ScreenPanel machines={machines} openRequested wide={false}>{chat}</ScreenPanel>);
+    expect(within(screen.getByRole("tablist", { name: "Chat and screen" })).getByText("in use")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Chat and screen" })).getByRole("tab", { name: /Screen/ }));
+    expect(screen.queryByText("in use")).toBeNull();
+  });
+
+  it("a machine asked for that the agent cannot use opens nothing", () => {
+    render(<ScreenPanel machines={machines} openRequested={false} initialMachineId={U(77)} wide>{chat}</ScreenPanel>);
+    expect(screen.queryByTestId("live-view")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show screen" })).toBeTruthy();
+  });
+
+  it("opens on the asked-for machine once the machines have arrived", () => {
+    const view = render(<ScreenPanel machines={[]} openRequested={false} initialMachineId={U(2)} wide>{chat}</ScreenPanel>);
+    view.rerender(<ScreenPanel machines={machines} openRequested={false} initialMachineId={U(2)} wide>{chat}</ScreenPanel>);
+    expect(screen.getByTestId("live-view").getAttribute("data-env")).toBe(U(2));
+  });
+
   it("narrow width renders a Screen tab above the chat", () => {
     render(<ScreenPanel machines={machines} openRequested={false} wide={false}>{chat}</ScreenPanel>);
     const tabs = screen.getByRole("tablist", { name: "Chat and screen" });

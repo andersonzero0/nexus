@@ -34,7 +34,7 @@ export function ChatHeader({ summary, modelId }: { summary: ConversationSummary;
             </span>
           </>
         }
-        title={<span title={summary.title}>{summary.title}</span>}
+        title={<h1 className="truncate text-base" title={summary.title}>{summary.title}</h1>}
         end={
           <span className="flex items-center gap-1 text-sm text-[var(--nx-ink-2)]" data-testid="conversation-status">
             {summary.agent.deleted ? "Agent deleted" : STATUS_TEXT[summary.status]}

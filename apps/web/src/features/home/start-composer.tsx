@@ -2,6 +2,7 @@ import { Button } from "@heroui/react";
 import type { AgentSummary } from "@nexus/contracts";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { NEW_CHAT_EVENT } from "../../app/new-chat";
 import { errorMessage } from "../../shared/ui/states";
 import { useMachinesOf } from "../chat/agent-machines";
 import { useCreateConversation } from "../conversations/api";
@@ -21,6 +22,11 @@ export function StartComposer({ agents, preferredAgentId, modelConnected, onStar
   const create = useCreateConversation(current);
   const { machines } = useMachinesOf(current || null);
   useEffect(() => { field.current?.focus(); }, []);
+  useEffect(() => {
+    const fresh = (): void => { setText(""); setMachineId(""); setPicked(""); field.current?.focus(); };
+    window.addEventListener(NEW_CHAT_EVENT, fresh);
+    return () => { window.removeEventListener(NEW_CHAT_EVENT, fresh); };
+  }, []);
   const machine = machines.some((m) => m.id === machineId) ? machineId : "";
   const canSend = modelConnected && current !== "" && text.trim().length > 0 && !create.isPending;
 
@@ -43,12 +49,16 @@ export function StartComposer({ agents, preferredAgentId, modelConnected, onStar
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-1 text-sm text-[var(--nx-ink-2)]">
-          <span className="sr-only">Agent</span>
-          <select aria-label="Agent" className={CHIP} value={current} onChange={(e) => { setPicked(e.target.value); setMachineId(""); }}>
-            {offered.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
+        {offered.length > 0 ? (
+          <label className="flex items-center gap-1 text-sm text-[var(--nx-ink-2)]">
+            <span className="sr-only">Agent</span>
+            <select aria-label="Agent" className={CHIP} value={current} onChange={(e) => { setPicked(e.target.value); setMachineId(""); }}>
+              {offered.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+        ) : (
+          <span className="text-sm text-[var(--nx-ink-2)]">No agent is enabled. <Link to="/agents" className="underline">Enable an agent</Link></span>
+        )}
         {machines.length > 0 ? (
           <select aria-label="Machine" className={CHIP} value={machine} onChange={(e) => { setMachineId(e.target.value); }}>
             <option value="">No machine</option>

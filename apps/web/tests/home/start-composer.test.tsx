@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { AgentSummary } from "@nexus/contracts";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const U = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -27,6 +27,24 @@ describe("StartComposer", () => {
     await waitFor(() => { expect(onStarted).toHaveBeenCalled(); });
     expect(d.createdFor).toEqual([U(2)]);
     expect(d.machinesFor[d.machinesFor.length - 1]).toBe(U(2));
+  });
+
+  it("says why nothing can be sent when no agent is enabled", () => {
+    render(<StartComposer agents={[agent(1, { enabled: false, status: "disabled" })]} modelConnected onStarted={vi.fn()} />);
+    expect(screen.queryByRole("combobox", { name: "Agent" })).toBeNull();
+    expect(screen.getByText(/No agent is enabled/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Enable an agent" }).getAttribute("href")).toBe("/agents");
+    expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("starts fresh and takes focus when New chat is asked for", () => {
+    render(<StartComposer agents={[agent(1)]} modelConnected onStarted={vi.fn()} />);
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "half a thought" } });
+    (document.activeElement as HTMLElement | null)?.blur();
+    act(() => { window.dispatchEvent(new Event("nexus:new-chat")); });
+    expect(box.value).toBe("");
+    expect(document.activeElement).toBe(box);
   });
 
   it("takes the agent of the most recent chat even when that chat arrives after the agents", () => {

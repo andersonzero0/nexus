@@ -126,6 +126,16 @@ describe("Home states", () => {
     expect(row.getAttribute("href")).toBe("/approvals");
   });
 
+  it("a Needs you row opens the chat it came from when it has one, the Inbox otherwise", async () => {
+    d.approvals = [
+      { id: U(70), agent: { id: U(1), name: "Agent 1" }, resource: null, operation: "desktop.mouse", status: "pending", conversation: { id: U(300), title: "Plan" } },
+      { id: U(71), agent: { id: U(1), name: "Agent 1" }, resource: null, operation: "browser.click", status: "pending" },
+    ];
+    await mount();
+    const rows = within(await screen.findByRole("list", { name: "Needs you" })).getAllByRole("link");
+    expect(rows.map((r) => r.getAttribute("href"))).toEqual([`/c/${U(300)}`, "/approvals"]);
+  });
+
   it("Running lists replying chats and running tasks with status text, and says nothing when idle", async () => {
     await mount();
     await screen.findByRole("textbox", { name: "Message" });

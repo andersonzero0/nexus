@@ -100,6 +100,31 @@ describe("AppLayout (wide)", () => {
     expect(names).toEqual(["Home", "Inbox", "Plan the move", "Agents", "Machines", "Activity", "Settings"]);
   });
 
+  it("marks only the chat in Recent as current while a chat is open, not Home too", async () => {
+    recent.items = [{ id: "00000000-0000-4000-8000-000000000001", title: "Plan the move", status: "idle", pendingCount: 0, agent: { id: "a1", name: "Nori", deleted: false } }];
+    await mount("/c/00000000-0000-4000-8000-000000000001");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await within(nav).findByRole("link", { name: /Plan the move/ });
+    const current = within(nav).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent);
+    expect(current).toEqual(["Plan the move"]);
+  });
+
+  it("New chat asks Home for a fresh composer, even when already there", async () => {
+    await mount("/");
+    await screen.findByRole("navigation", { name: "Main" });
+    const asked = vi.fn();
+    window.addEventListener("nexus:new-chat", asked);
+    fireEvent.click(screen.getByRole("link", { name: "New chat" }));
+    window.removeEventListener("nexus:new-chat", asked);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("header icon controls are 44 px touch targets", async () => {
+    await mount("/agents");
+    await screen.findByRole("navigation", { name: "Main" });
+    for (const name of ["Search", "New chat"]) expect(screen.getByRole(name === "New chat" ? "link" : "button", { name }).className).toContain("min-h-11");
+  });
+
   it("subscribes to approvals once per layout mount", async () => {
     await mount("/");
     await screen.findByRole("navigation", { name: "Main" });
