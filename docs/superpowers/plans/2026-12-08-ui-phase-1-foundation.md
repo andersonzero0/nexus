@@ -152,4 +152,20 @@ Layout (< 768 px): a top `HeaderBar` with a menu button (aria-label "Open naviga
 
 ## Gate result
 
-(filled in by Task 6)
+Phase 1 (foundation), 2026-12-10. DESIGN.md §9 walked for the shell:
+
+- [x] `pnpm --filter @nexus/web typecheck` clean; build OK (fonts 138.8 KB of 250, personality chunks 98.8 KB of 150); unit tests 604/604.
+- [~] Lint: 2 errors, both pre-existing and in files this branch does not touch (`tests/conversations/tool-entry-captures.test.tsx:20`, `tests/providers/model-vision.test.tsx:43`). Nothing new.
+- [x] Screenshots at 375 and 1280 px, light and dark, for /agents /environments /resources /executions /settings plus the open drawer at 375 (22 PNGs, `test-results/shell/`): looked at; six places, current place highlighted, section tabs scroll sideways at 375.
+- [x] No horizontal scroll at 375 px and no console errors: asserted by `shell-screens.spec.ts` (passes in 4 combinations).
+- [x] Focus visible and nothing traps keyboard focus: `a11y-all-views` keyboard test passes; axe passes at 1366/1920/2560 px in both themes.
+- [x] Contrast test green (new surfaces `--nx-sidebar-bg`, `--nx-row-hover`, `--nx-row-selected` added to it).
+- [x] Reduced motion: the drawer has no transition at all, so it opens instantly; token motion block unchanged.
+- [x] Personality off: the shell renders no mascots or stickers.
+- [x] Flows that worked before still work: e2e `pnpm test:e2e` and `pnpm test:e2e:redesign` pass, apart from the item below.
+- [-] Required states per screen: not applicable in phase 1 (old pages keep their own states); each later phase owns its screens.
+- [ ] `anti-ui-slop` finish gate: not run in phase 1 (no new screen content yet); due in phase 2 with the conversation home.
+
+Known failure, not caused by this branch: `us90-conversations` US2 (V-C2) fails the same way on master (`toHaveValue` after Stop), and its serial followers do not run. Needs its own triage.
+
+Bugs found by the e2e pass and fixed here with unit tests: provider "Deleted" confirmation lost when the list refetch removed the row (`mutateAsync`), and the shell Ctrl+K stealing the key from the canvas palette on `/`.
