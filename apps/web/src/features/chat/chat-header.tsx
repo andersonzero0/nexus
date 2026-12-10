@@ -25,17 +25,19 @@ export function ChatHeader({ summary, modelId }: { summary: ConversationSummary;
             <Link to="/" aria-label="Back to Home" className="inline-flex min-h-10 min-w-10 items-center justify-center text-[var(--nx-ink-2)] hover:bg-[var(--nx-row-hover)] md:hidden" style={{ borderRadius: "var(--nx-radius-md)" }}>
               <BackIcon />
             </Link>
-            <AgentMascot agentId={summary.agent.id} state={chatState(summary)} />
-            <div className="flex min-w-0 flex-col text-left leading-tight">
-              <span className="truncate text-sm">{summary.agent.name}</span>
-              {modelId ? <span className="truncate font-mono text-xs text-[var(--nx-ink-2)]">{modelId}</span> : null}
-            </div>
+            <span className="flex min-w-0 items-center gap-2">
+              <AgentMascot agentId={summary.agent.id} state={chatState(summary)} />
+              <span className="flex min-w-0 flex-col text-left leading-tight">
+                <span className="truncate text-sm">{summary.agent.name}</span>
+                {modelId ? <span className="truncate font-mono text-xs text-[var(--nx-ink-2)]">{modelId}</span> : null}
+              </span>
+            </span>
           </>
         }
         title={<span title={summary.title}>{summary.title}</span>}
         end={
           <span className="flex items-center gap-1 text-sm text-[var(--nx-ink-2)]" data-testid="conversation-status">
-            {STATUS_TEXT[summary.status]}
+            {summary.agent.deleted ? "Agent deleted" : STATUS_TEXT[summary.status]}
             {summary.status === "replying" || summary.status === "waiting_for_approval" ? <StatusMark domain="execution" value={summary.status === "replying" ? "running" : "waiting_for_approval"} /> : null}
           </span>
         }

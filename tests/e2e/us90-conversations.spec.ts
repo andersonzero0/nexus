@@ -136,7 +136,7 @@ test.describe("US1 — talk to an agent (V-C1)", () => {
     //    as one conversation entry, never as its turns
     await goTo(page, "Executions");
     await expect(page).toHaveURL(/\/executions$/);
-    await expect(page.getByText("script:chat-basic")).toHaveCount(0);
+    await expect(page.getByRole("main").getByText("script:chat-basic")).toHaveCount(0);
     await expect(page.locator(`[data-testid="history-conversation"][data-conversation-id="${toolConversationId}"]`)).toHaveCount(1);
     await expect(page.locator("li[data-state]").filter({ hasText: "script:chat-tool" })).toHaveCount(0);
     await expectNoAxeViolations(page);

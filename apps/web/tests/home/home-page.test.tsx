@@ -108,7 +108,7 @@ describe("Home states", () => {
     await mount();
     expect(await screen.findByRole("link", { name: "Connect a model" })).toBeTruthy();
     expect((await box()).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByText(/Connect a model to start chatting/)).toBeTruthy();
+    expect(screen.getByText(/No model is connected yet/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
   });
 

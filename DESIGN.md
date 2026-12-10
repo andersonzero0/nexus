@@ -57,6 +57,10 @@ Sidebar (top to bottom): header bar (Search, product mark, New chat) · Home · 
 | Activity | — | Gate pulse; filterable timeline (agent, machine, kind, outcome) |
 | Settings | — | Sub-navigation: Models · Permissions (approval policies) · General (live view, waiting limits, retention) · Appearance (theme, personality, accent) · Account |
 
+Routes (phase 2): Home `/`, a chat `/c/:conversationId` (optional `?machine=<environmentId>` opens that machine's screen first), the old canvas `/map` until phase 7. Old `/?open=agent:<id>&conversation=<id>` links redirect to the chat, other `/?open=…` links to `/map?open=…`.
+
+Not built yet in the machine screen panel (needs execution correlation, planned with the Activity work): the action caption ("Clicking Create folder…") and the recent captures strip. The panel today wraps the existing live view (take over, hand back, Expand, Close).
+
 Creation uses sheets with 2–3 short steps (agent: name and model → what it can use → done).
 
 ## 5. Required states

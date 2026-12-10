@@ -57,7 +57,7 @@ export function StartComposer({ agents, preferredAgentId, modelConnected, onStar
           <Link to="/agents" className="text-sm text-[var(--nx-ink-2)] underline">Give an agent a machine</Link>
         )}
         {!modelConnected ? (
-          <span className="text-sm text-[var(--nx-ink-2)]">Connect a model to start chatting. <Link to="/providers" className="underline">Connect a model</Link></span>
+          <span className="text-sm text-[var(--nx-ink-2)]">No model is connected yet. <Link to="/providers" className="underline">Connect a model</Link></span>
         ) : null}
         <Button type="submit" variant="primary" className="ml-auto" isDisabled={!canSend}>Send</Button>
       </div>

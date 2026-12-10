@@ -68,6 +68,7 @@ describe("ChatPage", () => {
     await mount();
     expect(await screen.findByText("This agent was deleted, so the chat is read-only.")).toBeTruthy();
     expect((await screen.findByTestId("mascot")).getAttribute("data-state")).toBe("asleep");
+    expect(within(await screen.findByRole("group", { name: "Chat header" })).getByText("Agent deleted")).toBeTruthy();
   });
 
   it("a pending approval shows inline in the log", async () => {

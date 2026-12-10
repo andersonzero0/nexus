@@ -157,4 +157,11 @@
 
 ## Gate result
 
-(filled in by Task 7)
+Run 2026-12-10 on branch `ui-phase-2-home`.
+
+- typecheck clean; build ok; unit tests 85 files / 671 tests; control-plane `conversations-recent` 5/5; lint: only the 2 older errors (`tool-entry-captures.test.tsx:20`, `model-vision.test.tsx:43`).
+- `pnpm test:e2e:redesign`: 93 passed, 1 failed (`live-work` pause menu, a canvas screen this phase does not touch); the spec passes alone 4/4, so it is a flake of the full run.
+- `pnpm test:e2e`: one failure in `us90` US1 (the sidebar's Recent list now shows the chat title, so `getByText("script:chat-basic")` found it); the assertion is now scoped to `main`, and `us90` passes 7/7 alone, including US2 that failed on master before. The other specs of the main suite passed.
+- Screenshots at 375 and 1280 px, light and dark, looked at: Home with data, Home first run, no model, error, offline; chat with data, loading, error, unknown id, deleted agent. Take-control active and machine stopped are exercised by `home.spec` (assertions, no screenshot). Fixes made after looking: chat header says "Agent deleted" for a deleted agent, header spacing, "No model is connected yet" wording, more space above Home's composer.
+- Section 9: focus visible, contrast (axe) and reduced motion covered by the a11y specs; no console errors and no sideways scroll in the screenshot spec; layout shift under 0.1 on Home and chat (measured in the spec).
+- Deferred: machine screen action caption and captures strip (needs execution correlation); a global "API down" banner with retry (screens show their own error state with retry, the sidebar shows the connection badge); full title of a long chat on a phone is only reachable through hover or the Recent row's tooltip; chat actions (rename, archive, delete, hand-off) stay in "Options and usage" instead of the header bar; touch targets of header icon buttons are 40 px, not 44.

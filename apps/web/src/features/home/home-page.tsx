@@ -41,7 +41,7 @@ export function HomePage() {
   const modelConnected = (providers.data ?? []).some((p) => p.status !== "invalid");
 
   return (
-    <div className="mx-auto flex w-full max-w-[var(--nx-column-max)] flex-col gap-6 px-4 py-8">
+    <div className="mx-auto flex w-full max-w-[var(--nx-column-max)] flex-col gap-6 px-4 pb-8 pt-8 md:pt-[12vh]">
       <div className="flex items-center gap-3">
         {first ? <AgentMascot agentId={first.id} state={waiting.length > 0 ? "needs_you" : working > 0 ? "working" : "idle"} /> : null}
         <div>
