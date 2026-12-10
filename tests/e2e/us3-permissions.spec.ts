@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_WEB_PORT } from "./env.ts";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 const suffix = `p${Date.now().toString(36)}`;
@@ -20,7 +21,7 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 }
 
 async function addScriptedProvider(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await page.getByRole("button", { name: "Add provider" }).first().click();
   const add = page.getByRole("dialog", { name: "Add model provider" });
   await add.getByLabel("Provider kind").selectOption("scripted");
@@ -33,19 +34,19 @@ async function addScriptedProvider(page: Page): Promise<void> {
 
 /** A running desktop environment must exist; earlier specs may have created one, otherwise this creates it. */
 async function ensureDesktop(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   const desktop = page.getByTestId("resource-row").filter({ hasText: "desktop ·" }).first();
   if (await desktop.isVisible({ timeout: 3_000 }).catch(() => false)) return;
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await page.getByRole("button", { name: "New environment" }).first().click();
   const dlg = page.getByRole("dialog", { name: "New environment" });
-  await dlg.getByLabel("Name").fill(`Perm ${suffix}`);
+  await dlg.getByLabel(/^Name\b/).fill(`Perm ${suffix}`);
   await dlg.getByLabel(/CPU cores/).fill("1");
   await dlg.getByLabel(/Memory in MB/).fill("2048");
   await expect(dlg.getByRole("button", { name: "Create and start" })).toBeEnabled({ timeout: 60_000 });
   await dlg.getByRole("button", { name: "Create and start" }).click();
   await expect(page.getByTestId("environment-row").filter({ hasText: `Perm ${suffix}` }).getByText("running", { exact: true })).toBeVisible({ timeout: 150_000 });
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   await expect(page.getByTestId("resource-row").filter({ hasText: "desktop ·" }).first().getByText("available", { exact: true })).toBeVisible();
 }
 
@@ -53,11 +54,11 @@ async function createAgent(page: Page, name: string, tools: RegExp[]): Promise<L
   await page.getByRole("link", { name: "Agents" }).click();
   await page.getByRole("button", { name: "Create agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Create agent" });
-  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel(/^Name\b/).fill(name);
   await dialog.getByLabel("Provider").selectOption({ label: `Scripted ${suffix}` });
   await expect(dialog.getByLabel("Model")).toBeEnabled();
   await dialog.getByLabel("Model").selectOption({ index: 1 });
-  for (const t of tools) await dialog.getByRole("checkbox", { name: t }).check();
+  for (const t of tools) await dialog.getByRole("checkbox", { name: new RegExp(`^${t.source}`) }).check();
   await dialog.getByRole("button", { name: "Create agent" }).click();
   const row = page.getByTestId("agent-row").filter({ hasText: name });
   await expect(row).toBeVisible();
@@ -124,7 +125,7 @@ test("V3: grant, denied write, revoke mid-run, resource and agent access views",
   await access.getByRole("button", { name: "Close" }).click();
 
   // the resource's own view lists the same relationship
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   await page.getByTestId("resource-row").filter({ hasText: "desktop ·" }).first().getByRole("button", { name: "Access" }).click();
   const resourceView = page.getByRole("dialog").filter({ has: page.getByTestId("resource-detail") });
   const agentRow = resourceView.getByTestId("resource-agent").filter({ hasText: name });
@@ -185,7 +186,7 @@ test("V3: grant, denied write, revoke mid-run, resource and agent access views",
   await expectNoAxeViolations(page);
 
   // the resource view no longer lists the agent
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   await page.getByTestId("resource-row").filter({ hasText: "desktop ·" }).first().getByRole("button", { name: "Access" }).click();
   const after = page.getByRole("dialog").filter({ has: page.getByTestId("resource-detail") });
   await expect(after.getByTestId("resource-agent").filter({ hasText: name })).toHaveCount(0);

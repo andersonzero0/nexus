@@ -84,7 +84,7 @@ test("Edit from the block: the new name shows on the block; Delete lists the age
 
   await machine.getByRole("button", { name: `Edit ${envName}` }).click();
   const edit = page.getByRole("dialog", { name: `Edit ${envName}` });
-  await edit.getByLabel("Name").fill(`${envName} 2`);
+  await edit.getByLabel(/^Name\b/).fill(`${envName} 2`);
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(block(page, "environment", `${envName} 2`)).toBeVisible();
 

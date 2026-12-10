@@ -12,7 +12,8 @@ export async function signIn(page: Page): Promise<void> {
   await field.waitFor();
   await field.fill(PASSPHRASE);
   await page.getByRole("button", { name: /continue|create|sign in|set up|start/i }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  // below 768 px the navigation lives in a drawer, so the header-bar button is the visible sign of the shell
+  await expect(page.getByRole("navigation", { name: "Main" }).or(page.getByRole("button", { name: "Open navigation" }))).toBeVisible();
 }
 
 export async function expectNoAxeViolations(page: Page): Promise<void> {

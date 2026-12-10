@@ -94,8 +94,12 @@ test("keyboard only: every view can be tabbed through, focus is always visible, 
     expect(invisible, `${v.path}: focused controls with no visible indicator`).toEqual([]);
     // and Shift+Tab walks back out: focus is not trapped
     const before = await page.evaluate(() => [...document.querySelectorAll("*")].indexOf(document.activeElement as Element));
-    await page.keyboard.press("Shift+Tab");
-    const after = await page.evaluate(() => [...document.querySelectorAll("*")].indexOf(document.activeElement as Element));
+    // a native date field keeps focus on itself while Shift+Tab walks its segments, so allow a few presses
+    let after = before;
+    for (let i = 0; i < 6 && after === before; i++) {
+      await page.keyboard.press("Shift+Tab");
+      after = await page.evaluate(() => [...document.querySelectorAll("*")].indexOf(document.activeElement as Element));
+    }
     expect(after, `${v.path}: Shift+Tab moves focus`).not.toBe(before);
   }
 });

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 const suffix = `a${Date.now().toString(36)}`;
@@ -19,7 +20,7 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 }
 
 async function addScriptedProvider(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await page.getByRole("button", { name: "Add provider" }).first().click();
   const add = page.getByRole("dialog", { name: "Add model provider" });
   await add.getByLabel("Provider kind").selectOption("scripted");
@@ -32,19 +33,19 @@ async function addScriptedProvider(page: Page): Promise<void> {
 
 /** A running desktop environment must exist; earlier specs may have created one, otherwise this creates it. */
 async function ensureDesktop(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   const desktop = page.getByTestId("resource-row").filter({ hasText: "desktop ·" }).first();
   if (await desktop.isVisible({ timeout: 3_000 }).catch(() => false)) return;
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await page.getByRole("button", { name: "New environment" }).first().click();
   const dlg = page.getByRole("dialog", { name: "New environment" });
-  await dlg.getByLabel("Name").fill(`Approvals ${suffix}`);
+  await dlg.getByLabel(/^Name\b/).fill(`Approvals ${suffix}`);
   await dlg.getByLabel(/CPU cores/).fill("1");
   await dlg.getByLabel(/Memory in MB/).fill("2048");
   await expect(dlg.getByRole("button", { name: "Create and start" })).toBeEnabled({ timeout: 60_000 });
   await dlg.getByRole("button", { name: "Create and start" }).click();
   await expect(page.getByTestId("environment-row").filter({ hasText: `Approvals ${suffix}` }).getByText("running", { exact: true })).toBeVisible({ timeout: 150_000 });
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   await expect(page.getByTestId("resource-row").filter({ hasText: "desktop ·" }).first().getByText("available", { exact: true })).toBeVisible();
 }
 
@@ -52,11 +53,11 @@ async function createAgent(page: Page, name: string, tools: RegExp[]): Promise<v
   await page.getByRole("link", { name: "Agents" }).click();
   await page.getByRole("button", { name: "Create agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Create agent" });
-  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel(/^Name\b/).fill(name);
   await dialog.getByLabel("Provider").selectOption({ label: `Scripted ${suffix}` });
   await expect(dialog.getByLabel("Model")).toBeEnabled();
   await dialog.getByLabel("Model").selectOption({ index: 1 });
-  for (const t of tools) await dialog.getByRole("checkbox", { name: t }).check();
+  for (const t of tools) await dialog.getByRole("checkbox", { name: new RegExp(`^${t.source}`) }).check();
   await dialog.getByRole("button", { name: "Create agent" }).click();
   await expect(page.getByTestId("agent-row").filter({ hasText: name })).toBeVisible();
 }
@@ -86,7 +87,7 @@ async function runScript(page: Page, agentName: string, script: string): Promise
 
 /** Approvals page → "Add a setting": desktop input asks first. */
 async function askFirstForDesktopInput(page: Page): Promise<Locator> {
-  await page.getByRole("link", { name: "Approvals" }).click();
+  await goTo(page, "Approvals");
   await expect(page.getByTestId("policies-panel")).toBeVisible();
   const existing = page.getByTestId("policy-row").filter({ hasText: "desktop.input" });
   if ((await existing.count()) === 0) {
@@ -157,7 +158,7 @@ test("V4: ask first, approve, reject, highlighted pending request, persistence",
   await expect(timeline.locator('[data-type="approval.decided"]')).toContainText("go ahead");
   await expect(timeline.locator('[data-type="tool.succeeded"]')).toHaveCount(1);
   await expect(page.getByTestId("pending-badge")).toHaveCount(0);
-  await page.getByRole("link", { name: "Approvals" }).click();
+  await goTo(page, "Approvals");
   const done = page.getByTestId("approval-card").filter({ hasText: "Approved" }).first();
   await expect(done).toContainText("Ran and succeeded");
   await expect(done).toContainText("“go ahead”");
@@ -176,7 +177,7 @@ test("V4: ask first, approve, reject, highlighted pending request, persistence",
   await expectNoAxeViolations(page);
 
   // 5. the decision history keeps both, newest first, with what became of the action
-  await page.getByRole("link", { name: "Approvals" }).click();
+  await goTo(page, "Approvals");
   const recent = page.getByRole("list", { name: "Decided approvals" }).getByTestId("approval-card");
   await expect(recent).toHaveCount(2);
   await expect(recent.first()).toContainText("Rejected");

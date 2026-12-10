@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DB_NAME, POSTGRES_CONTAINER } from "./env.ts";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 test.use({ actionTimeout: 15_000 });
@@ -78,7 +79,7 @@ test("V6: filters, failed-run diagnosis, interrupted view, model-call inspection
   await waitState(page, dying, ["interrupted"], 40_000);
 
   // ---- 1. history list: status badges tell the endings apart, filters narrow it ---------------------------------------
-  await nav(page, "Executions").click();
+  await goTo(page, "Executions");
   await expect(page.getByRole("heading", { name: "Executions", level: 1 })).toBeVisible();
   await filters(page).getByLabel("Agent").selectOption({ label: nameA });
   await expect(rows(page)).toHaveCount(3);
@@ -185,7 +186,7 @@ test("V6: filters, failed-run diagnosis, interrupted view, model-call inspection
   expect(sql(`SELECT count(*) FROM nexus.executions WHERE id = '${cancelled}'`)).toBe("0");
   expect(sql(`SELECT count(*) FROM nexus.audit_records WHERE execution_id = '${cancelled}' AND action = 'execution.submitted'`)).toBe("1");
 
-  await nav(page, "Audit").click();
+  await goTo(page, "Audit");
   await expect(page.getByRole("heading", { name: "Audit", level: 1 })).toBeVisible();
   await page.getByRole("form", { name: "Filter audit records" }).getByLabel("Action").selectOption({ label: "Executions (submitted, cancelled, deleted)" });
   const deletedRow = page.getByTestId("audit-row").filter({ hasText: cancelled.slice(-8) }).filter({ hasText: "execution.deleted" });

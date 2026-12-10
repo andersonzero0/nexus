@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { E2E_WEB_PORT } from "./env.ts";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 const suffix = `h${Date.now().toString(36)}`;
@@ -27,7 +28,7 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 }
 
 async function addScriptedProvider(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await page.getByRole("button", { name: "Add provider" }).first().click();
   const add = page.getByRole("dialog", { name: "Add model provider" });
   await add.getByLabel("Provider kind").selectOption("scripted");
@@ -42,7 +43,7 @@ async function createAgent(page: Page, name: string, tools: RegExp[]): Promise<s
   await page.getByRole("link", { name: "Agents" }).click();
   await page.getByRole("button", { name: "Create agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Create agent" });
-  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel(/^Name\b/).fill(name);
   await dialog.getByLabel("Provider").selectOption({ label: `Scripted ${suffix}` });
   await expect(dialog.getByLabel("Model")).toBeEnabled();
   await dialog.getByLabel("Model").selectOption({ index: 1 });
@@ -92,7 +93,7 @@ test("V8: host access — nothing by default, a read-only folder, escapes reject
   await addScriptedProvider(page);
 
   // 1. fresh install: nothing is shared (FR-031)
-  await page.getByRole("link", { name: "Host access" }).click();
+  await goTo(page, "Host access");
   await expect(page.getByRole("heading", { name: "Host access" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Nothing on this computer is shared with agents" })).toBeVisible();
   await expect(page.getByTestId("bridge-status")).toContainText("Nothing is shared");
@@ -102,7 +103,7 @@ test("V8: host access — nothing by default, a read-only folder, escapes reject
   // 2. the form refuses what would share too much, and says why
   await page.getByRole("button", { name: "Share a folder" }).first().click();
   const folder = page.getByRole("dialog", { name: "Share a folder with agents" });
-  await folder.getByLabel("Name").fill("Whole computer");
+  await folder.getByLabel(/^Name\b/).fill("Whole computer");
   await folder.getByLabel("Folder on this computer").fill("/");
   await folder.getByRole("button", { name: "Share folder" }).click();
   await expect(folder).toContainText("The whole computer cannot be shared");
@@ -112,7 +113,7 @@ test("V8: host access — nothing by default, a read-only folder, escapes reject
   await expectNoAxeViolations(page);
 
   // 3. share one folder, read only (recommended default)
-  await folder.getByLabel("Name").fill("Shared notes");
+  await folder.getByLabel(/^Name\b/).fill("Shared notes");
   await folder.getByLabel("Folder on this computer").fill(SHARE);
   await expect(folder.getByRole("radio", { name: /Read only/ })).toBeChecked();
   await folder.getByRole("button", { name: "Share folder" }).click();
@@ -128,7 +129,7 @@ test("V8: host access — nothing by default, a read-only folder, escapes reject
   // 4. allow a restricted terminal: only ls and a bounded sleep, only in the shared folder
   await page.getByRole("button", { name: "Allow a terminal" }).first().click();
   const term = page.getByRole("dialog", { name: "Allow a restricted terminal" });
-  await term.getByLabel("Name").fill("List files");
+  await term.getByLabel(/^Name\b/).fill("List files");
   await term.getByLabel(/Commands agents may run/).fill("/bin/sh");
   await term.getByLabel(/Folders they may run in/).fill(SHARE);
   await term.getByRole("button", { name: "Allow terminal" }).click();
@@ -159,7 +160,7 @@ test("V8: host access — nothing by default, a read-only folder, escapes reject
   await expectNoAxeViolations(page);
 
   // 6. the rejections are in the audit trail with the contract's codes
-  await page.getByRole("link", { name: "Audit" }).click();
+  await goTo(page, "Audit");
   await page.getByLabel("Action").selectOption("operation.*");
   const rows = page.getByTestId("audit-row");
   await expect(rows.filter({ hasText: "HOST_PATH_OUTSIDE_ROOT" })).toHaveCount(1);
@@ -190,7 +191,7 @@ test("V8: host access — nothing by default, a read-only folder, escapes reject
   await page.getByTestId("approval-panel").getByRole("button", { name: "Approve" }).click();
   await expect(page.getByTestId("timeline").locator('[data-type="tool.executing"]')).toHaveCount(1, { timeout: 30_000 });
   const running = page.url();
-  await page.getByRole("link", { name: "Host access" }).click();
+  await goTo(page, "Host access");
   await page.getByTestId("host-capability").filter({ hasText: "List files" }).getByRole("button", { name: "Stop sharing List files" }).click();
   const revoke = page.getByRole("dialog", { name: "Stop sharing List files?" });
   await expect(revoke).toContainText("immediately");
@@ -201,7 +202,7 @@ test("V8: host access — nothing by default, a read-only folder, escapes reject
   await expect(page.getByTestId("execution-status")).toContainText("completed", { timeout: 120_000 });
 
   // 9. stop sharing the folder: gone from the list and from the resources; the empty state is back
-  await page.getByRole("link", { name: "Host access" }).click();
+  await goTo(page, "Host access");
   await page.getByTestId("host-capability").filter({ hasText: "Shared notes" }).getByRole("button", { name: "Stop sharing Shared notes" }).click();
   const revokeFolder = page.getByRole("dialog", { name: "Stop sharing Shared notes?" });
   await expectNoAxeViolations(page);

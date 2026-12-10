@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { block, clearWorkspace, expectNoAxeViolations, listJson, resetPlatform, seedAgent, seedProvider, setTheme, signIn, CSRF } from "./helpers.ts";
+import { goTo } from "../nav.ts";
 
 // Spec 002 US2: see and arrange everything on an infinite canvas (quickstart R2).
 test.describe.configure({ mode: "serial" });
@@ -30,7 +31,7 @@ test("first run: empty workspace shows the guide; creating an agent and a machin
   await page.getByRole("menu", { name: "Create" }).getByRole("menuitem", { name: /Agent/ }).click();
   await page.getByTestId("quick-create").getByRole("button", { name: "Advanced…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create agent" });
-  await dialog.getByLabel("Name").fill("Canvas agent");
+  await dialog.getByLabel(/^Name\b/).fill("Canvas agent");
   await dialog.getByLabel("Provider").selectOption({ label: "Canvas scripted" });
   await expect(dialog.getByLabel("Model")).toBeEnabled();
   await dialog.getByLabel("Model").selectOption({ index: 1 });
@@ -43,7 +44,7 @@ test("first run: empty workspace shows the guide; creating an agent and a machin
   await page.getByRole("menu", { name: "Create" }).getByRole("menuitem", { name: /Machine/ }).click();
   await page.getByTestId("quick-create").getByRole("button", { name: "Advanced…" }).click();
   const env = page.getByRole("dialog", { name: "New environment" });
-  await env.getByLabel("Name").fill("Canvas machine");
+  await env.getByLabel(/^Name\b/).fill("Canvas machine");
   await env.getByLabel(/CPU cores/).fill("1");
   await env.getByLabel(/Memory in MB/).fill("2048");
   await expect(env.getByRole("button", { name: "Create and start" })).toBeEnabled({ timeout: 60_000 });
@@ -54,7 +55,7 @@ test("first run: empty workspace shows the guide; creating an agent and a machin
 
   await page.getByRole("link", { name: "Agents" }).click();
   await expect(page.getByTestId("agent-row").filter({ hasText: "Canvas agent" })).toBeVisible();
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await expect(page.getByTestId("environment-row").filter({ hasText: "Canvas machine" })).toBeVisible();
 });
 
@@ -174,7 +175,9 @@ test("small screen: touch viewport renders the canvas and keeps list pages reach
   await expect(page.getByTestId("workspace-canvas")).toBeVisible();
   await expect(block(page, "agent", "Canvas agent")).toBeVisible();
   await block(page, "agent", "Canvas agent").tap();
-  await expect(page.getByRole("link", { name: "Agents" })).toBeVisible();
+  // below 768 px the places live in the navigation drawer
+  await page.getByRole("button", { name: "Open navigation" }).tap();
+  await expect(page.getByRole("dialog", { name: "Navigation" }).getByRole("link", { name: "Agents" })).toBeVisible();
   await context.close();
 });
 

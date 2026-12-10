@@ -36,7 +36,7 @@ test("sign-in screen uses the identity (wordmark, display title) and is axe-clea
   const page = await context.newPage();
   await page.goto("/");
   await page.getByLabel("Passphrase").waitFor();
-  expect(await fontOf(page, "main span[aria-hidden]")).toContain("Geist Pixel");
+  expect(await fontOf(page, "main span[aria-hidden]")).toContain("Bricolage Grotesque");
   await expectNoAxeViolations(page);
   await context.close();
 });

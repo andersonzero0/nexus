@@ -32,7 +32,7 @@ test("SC-014: from no model connection to an approved, watched task using only t
   await connect.getByLabel("Kind").selectOption({ label: "Scripted (deterministic, local)" });
   await connect.getByRole("button", { name: "Connect" }).click();
   const form = quick.getByRole("form", { name: "New agent" });
-  await form.getByLabel("Name").fill(agentName);
+  await form.getByLabel(/^Name\b/).fill(agentName);
   await form.getByRole("button", { name: "Create agent" }).click();
   const agent = block(page, "agent", agentName);
   await expect(agent).toBeVisible();

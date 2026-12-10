@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_WEB_PORT } from "./env.ts";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 const suffix = Date.now().toString(36);
@@ -35,11 +36,11 @@ async function createAgent(page: Page, name: string, tools: RegExp[]): Promise<L
   await page.getByRole("link", { name: "Agents" }).click();
   await page.getByRole("button", { name: "Create agent" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Create agent" });
-  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel(/^Name\b/).fill(name);
   await dialog.getByLabel("Provider").selectOption({ label: `Scripted ${suffix}` });
   await expect(dialog.getByLabel("Model")).toBeEnabled();
   await dialog.getByLabel("Model").selectOption({ index: 1 });
-  for (const t of tools) await dialog.getByRole("checkbox", { name: t }).check();
+  for (const t of tools) await dialog.getByRole("checkbox", { name: new RegExp(`^${t.source}`) }).check();
   await dialog.getByRole("button", { name: "Create agent" }).click();
   const row = page.getByTestId("agent-row").filter({ hasText: name });
   await expect(row).toBeVisible();
@@ -58,7 +59,7 @@ test("V2: environment → desktop run → live monitor, correlation, fallback, t
   await signIn(page);
 
   // provider
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await page.getByRole("button", { name: "Add provider" }).first().click();
   const add = page.getByRole("dialog", { name: "Add model provider" });
   await add.getByLabel("Provider kind").selectOption("scripted");
@@ -69,12 +70,12 @@ test("V2: environment → desktop run → live monitor, correlation, fallback, t
   await expect(providerRow.getByText("valid", { exact: true })).toBeVisible();
 
   // environment: created from the UI, started for real
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await expect(page.getByRole("heading", { name: "No environments yet" })).toBeVisible();
   await expectNoAxeViolations(page);
   await page.getByRole("button", { name: "New environment" }).first().click();
   const envDialog = page.getByRole("dialog", { name: "New environment" });
-  await envDialog.getByLabel("Name").fill(`Desk ${suffix}`);
+  await envDialog.getByLabel(/^Name\b/).fill(`Desk ${suffix}`);
   // manifest minimum: the host also runs the rest of the stack, and capacity counts what is actually free
   await envDialog.getByLabel(/CPU cores/).fill("1");
   await envDialog.getByLabel(/Memory in MB/).fill("2048");
@@ -84,7 +85,7 @@ test("V2: environment → desktop run → live monitor, correlation, fallback, t
   await expect(envRow.getByText("running", { exact: true })).toBeVisible({ timeout: 150_000 });
 
   // its desktop and browser appear as resources
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   const desktop = page.getByTestId("resource-row").filter({ hasText: "Desktop" });
   const browser = page.getByTestId("resource-row").filter({ hasText: "Browser" });
   await expect(desktop.getByText("available", { exact: true })).toBeVisible();

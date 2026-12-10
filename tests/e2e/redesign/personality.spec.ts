@@ -55,7 +55,7 @@ test("a creation wait shows a small friend after 600 ms, outside the form; a fin
   await page.goto("/environments");
   await page.getByRole("button", { name: "New environment" }).first().click();
   const dialog = page.getByRole("dialog", { name: "New environment" });
-  await dialog.getByLabel("Name").fill("Waiting room");
+  await dialog.getByLabel(/^Name\b/).fill("Waiting room");
   await dialog.getByLabel(/CPU cores/).fill("1");
   await dialog.getByLabel(/Memory in MB/).fill("2048");
   await expect(dialog.getByRole("button", { name: "Create and start" })).toBeEnabled({ timeout: 60_000 });
@@ -63,7 +63,7 @@ test("a creation wait shows a small friend after 600 ms, outside the form; a fin
   await expect(dialog.getByRole("status")).toContainText("Creating your machine…");
   await expect(dialog.locator("[data-personality='wait']")).toHaveCount(0); // not before 600 ms
   await expect(dialog.locator("[data-personality='wait']")).toHaveCount(1, { timeout: 5_000 });
-  expect(await dialog.getByLabel("Name").count()).toBe(0); // never next to a field
+  expect(await dialog.getByLabel(/^Name\b/).count()).toBe(0); // never next to a field
   await expect(dialog).toBeHidden({ timeout: 15_000 });
   await page.unroute("**/api/environments");
 

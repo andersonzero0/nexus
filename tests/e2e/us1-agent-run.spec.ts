@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 
@@ -23,7 +24,7 @@ test("V1: provider → agent → run → live timeline → cancel → delete cre
   const suffix = Date.now().toString(36);
 
   // 1. add a provider (scripted kind: deterministic, nothing leaves the machine)
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "No providers yet" })).toBeVisible();
   await expectNoAxeViolations(page);
@@ -41,7 +42,7 @@ test("V1: provider → agent → run → live timeline → cancel → delete cre
   await page.getByRole("link", { name: "Agents" }).click();
   await page.getByRole("button", { name: "Create agent" }).first().click();
   const agentDialog = page.getByRole("dialog", { name: "Create agent" });
-  await agentDialog.getByLabel("Name").fill(`Assistant ${suffix}`);
+  await agentDialog.getByLabel(/^Name\b/).fill(`Assistant ${suffix}`);
   await agentDialog.getByLabel("Provider").selectOption({ label: `Scripted ${suffix}` });
   await expect(agentDialog.getByLabel("Model")).toBeEnabled();
   await agentDialog.getByLabel("Model").selectOption({ index: 1 });
@@ -74,7 +75,7 @@ test("V1: provider → agent → run → live timeline → cancel → delete cre
   await expect(page.getByTestId("execution-status")).toContainText("cancelled", { timeout: 10_000 });
 
   // 5. deleting the credential leaves the agent unrunnable: PROVIDER_CREDENTIAL_MISSING
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await providerRow.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete credential" }).click();
   await expect(page.getByText(`Deleted “Scripted ${suffix}”`)).toBeVisible();

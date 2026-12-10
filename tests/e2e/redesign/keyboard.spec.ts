@@ -53,7 +53,7 @@ test("create an agent and a note without the mouse: Shift+A, choose Agent, name 
   await page.keyboard.press("Enter"); // the first entry (Agent) has focus
   const form = page.getByTestId("quick-create").getByRole("form", { name: "New agent" });
   await expect(form).toBeVisible();
-  await form.getByLabel("Name").fill("Keyboard agent");
+  await form.getByLabel(/^Name\b/).fill("Keyboard agent");
   await page.keyboard.press("Enter");
   await expect(block(page, "agent", "Keyboard agent")).toBeVisible({ timeout: 15_000 });
   await page.locator("body").press("n");

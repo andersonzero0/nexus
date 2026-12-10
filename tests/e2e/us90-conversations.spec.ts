@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { startTestMcpServer, type TestMcpServer } from "@nexus/testkit";
 import { REPO_ROOT } from "./env.ts";
 import { CSRF, expectNoAxeViolations, setTheme, signIn } from "./redesign/helpers.ts";
+import { goTo } from "./nav.ts";
 
 /**
  * Spec 003 — agent conversations (quickstart V-C1…V-C7). One file on purpose: Playwright runs files alphabetically with one worker on one
@@ -133,7 +134,7 @@ test.describe("US1 — talk to an agent (V-C1)", () => {
 
     // 7. chat is not the task list: plain chat never appears on the Executions page; the conversation that used a tool appears ONCE,
     //    as one conversation entry, never as its turns
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Executions" }).click();
+    await goTo(page, "Executions");
     await expect(page).toHaveURL(/\/executions$/);
     await expect(page.getByText("script:chat-basic")).toHaveCount(0);
     await expect(page.locator(`[data-testid="history-conversation"][data-conversation-id="${toolConversationId}"]`)).toHaveCount(1);
@@ -181,7 +182,7 @@ test.describe("US2 — keep talking, then Stop (V-C2)", () => {
     for (const text of ["first waiting", "second waiting"]) expect((await api(page, "post", `/conversations/${conversationId}/messages`, { text, clientMessageId: crypto.randomUUID() })).status).toBe(202);
     await expect(page.getByTestId("pending-chip")).toHaveCount(2);
     const t0 = Date.now();
-    await page.getByRole("button", { name: "Stop" }).click();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
     await expect(page.getByTestId("conversation-status")).toHaveText("Ready", { timeout: 5_000 });
     expect(Date.now() - t0).toBeLessThan(5_000);
     await expect(page.getByTestId("pending-chip")).toHaveCount(0);
@@ -364,7 +365,7 @@ test.describe("US4 — many conversations, clean history (V-C4)", () => {
     const mine = hist.body.items.filter((x) => x.kind === "conversation" && x.conversation?.id === mixedId);
     expect(mine).toHaveLength(1);
     expect(mine[0]?.conversation?.replies).toHaveLength(2);
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Executions" }).click();
+    await goTo(page, "Executions");
     const entry = page.getByTestId("history-conversation").filter({ hasText: "script:chat-mixed message 1" });
     await expect(entry).toHaveCount(1);
     await expect(entry).toContainText("2 replies used tools");
@@ -632,7 +633,7 @@ test.describe("V-C7 accessibility", () => {
 
       // Stop — keyboard only, during a reply that takes a few steps
       await startConversation(page, agent.body.id, "script:chat-multistep stop with the keyboard");
-      const stopButton = page.getByRole("button", { name: "Stop" });
+      const stopButton = page.getByRole("button", { name: "Stop", exact: true });
       await expect(stopButton).toBeVisible({ timeout: 30_000 });
       await keyboardPress(page, stopButton);
       await expect(log(page).getByTestId("turn-end").last()).toContainText("Stopped", { timeout: 10_000 });

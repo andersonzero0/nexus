@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_WEB_PORT } from "./env.ts";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 const suffix = `l${Date.now().toString(36)}`;
@@ -21,7 +22,7 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 }
 
 async function addScriptedProvider(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await page.getByRole("button", { name: "Add provider" }).first().click();
   const add = page.getByRole("dialog", { name: "Add model provider" });
   await add.getByLabel("Provider kind").selectOption("scripted");
@@ -37,13 +38,13 @@ async function addScriptedProvider(page: Page): Promise<void> {
  * running is reused; one is created (at the manifest minimum) only when there is none. Returns its name.
  */
 async function ensureEnvironment(page: Page): Promise<string> {
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   const rows = page.getByTestId("environment-row");
   await expect(rows.first().or(page.getByRole("heading", { name: "No environments yet" }))).toBeVisible();
   if ((await rows.count()) === 0) {
     await page.getByRole("button", { name: "New environment" }).first().click();
     const dlg = page.getByRole("dialog", { name: "New environment" });
-    await dlg.getByLabel("Name").fill(`Lifecycle ${suffix}`);
+    await dlg.getByLabel(/^Name\b/).fill(`Lifecycle ${suffix}`);
     await dlg.getByLabel(/CPU cores/).fill("1");
     await dlg.getByLabel(/Memory in MB/).fill("2048");
     await expect(dlg.getByRole("button", { name: "Create and start" })).toBeEnabled({ timeout: 60_000 });
@@ -77,16 +78,16 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await page.getByRole("link", { name: "Agents" }).click();
   await page.getByRole("button", { name: "Create agent" }).first().click();
   const create = page.getByRole("dialog", { name: "Create agent" });
-  await create.getByLabel("Name").fill(agentName);
+  await create.getByLabel(/^Name\b/).fill(agentName);
   await create.getByLabel("Provider").selectOption({ label: `Scripted ${suffix}` });
   await expect(create.getByLabel("Model")).toBeEnabled();
   await create.getByLabel("Model").selectOption({ index: 1 });
-  for (const t of [/desktop\.screenshot/, /desktop\.mouse/]) await create.getByRole("checkbox", { name: t }).check();
+  for (const t of [/desktop\.screenshot/, /desktop\.mouse/]) await create.getByRole("checkbox", { name: new RegExp(`^${t.source}`) }).check();
   await create.getByRole("button", { name: "Create agent" }).click();
   await expect(page.getByTestId("agent-row").filter({ hasText: agentName })).toBeVisible();
 
   // 1. details: status, parameters, exposed resources (desktop, browser, terminal, files), utilization (or an explicit "unavailable"), logs
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   const detail = await openDetails(page, name);
   await expect(detail.getByText("running", { exact: true })).toBeVisible();
   await expect(detail.getByTestId("env-resource")).toHaveCount(4);
@@ -125,7 +126,7 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await envRow(page, name).getByRole("button", { name: "Stop" }).click();
   await expect(envRow(page, name).getByText("stopped", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   await page.getByLabel("Status").selectOption("unavailable");
   await expect(page.getByTestId("resource-row").filter({ hasText: "Desktop" }).getByText("unavailable", { exact: true })).toBeVisible();
   await expect(page.getByTestId("filter-count")).toContainText(/\d+ of \d+ resources/);
@@ -135,19 +136,19 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await expect(page.getByTestId("agent-row").filter({ hasText: agentName })).toBeVisible();
 
   // 5. start again: the container is REPLACED with the saved parameters (real Docker), resources come back, grants are intact
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await envRow(page, name).getByRole("button", { name: "Start" }).click();
   await expect(envRow(page, name).getByText("running", { exact: true })).toBeVisible({ timeout: 150_000 });
   await expect(envRow(page, name)).toContainText("2 CPU");
   await expect(envRow(page, name)).toContainText("1366×768");
   await expect(envRow(page, name)).not.toContainText("new settings apply on next start");
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   await expect(page.getByTestId("resource-row").filter({ hasText: "Desktop" }).getByText("available", { exact: true })).toBeVisible();
 
   // 6. a manual resource: extra terminal bound to this environment; edit and delete it
   await page.getByRole("button", { name: "Register a resource" }).first().click();
   const reg = page.getByRole("dialog", { name: "Register a resource" });
-  await reg.getByLabel("Name").fill(`Extra shell ${suffix}`);
+  await reg.getByLabel(/^Name\b/).fill(`Extra shell ${suffix}`);
   await reg.getByLabel("Environment").selectOption({ label: name });
   await reg.getByRole("button", { name: "Register" }).click();
   await expect(reg).toBeHidden();
@@ -156,7 +157,7 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await expect(manual.getByText("available", { exact: true })).toBeVisible();
   await manual.getByRole("button", { name: "Edit" }).click();
   const rename = page.getByRole("dialog", { name: `Edit Extra shell ${suffix}` });
-  await rename.getByLabel("Name").fill(`Build shell ${suffix}`);
+  await rename.getByLabel(/^Name\b/).fill(`Build shell ${suffix}`);
   await rename.getByRole("button", { name: "Save changes" }).click();
   await expect(rename).toBeHidden();
   const renamed = page.getByTestId("resource-row").filter({ hasText: `Build shell ${suffix}` });
@@ -175,7 +176,7 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await expect(page.getByTestId("execution-status")).toContainText("waiting for approval", { timeout: 60_000 });
 
   // 8. stopping it asks first and lists the task; cancel changes nothing; confirming stops it and tells the task
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await envRow(page, name).getByRole("button", { name: "Stop" }).click();
   const stopDialog = page.getByRole("dialog", { name: "Stop this environment?" });
   await expect(stopDialog).toBeVisible();
@@ -192,7 +193,7 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await expect(page.getByTestId("execution-status")).toContainText("waiting for approval");
 
   // 9. delete: first the plain warning (agents that lose access), then — because the task is still live — the stronger one
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await openDetails(page, name);
   await expect(page.getByTestId("active-executions")).toContainText(agentName);
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
@@ -205,7 +206,7 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await expect(envRow(page, name)).toHaveCount(0, { timeout: 60_000 });
 
   // its resources are gone, the agent is not, and its access to the environment is
-  await page.getByRole("link", { name: "Resources" }).click();
+  await goTo(page, "Resources");
   await expect(page.getByTestId("resource-row").filter({ hasText: `${name} Desktop` })).toHaveCount(0);
   await page.getByRole("link", { name: "Agents" }).click();
   await expect(page.getByTestId("agent-row").filter({ hasText: agentName })).toBeVisible();
@@ -217,10 +218,10 @@ test("V5: environment lifecycle independent of agents — details, edit, stop, s
   await expect(page.getByTestId("execution-status")).toContainText("cancelled", { timeout: 30_000 });
 
   // 10. an environment the machine cannot host fails with the reason and registers no resources
-  await page.getByRole("link", { name: "Environments" }).click();
+  await goTo(page, "Environments");
   await page.getByRole("button", { name: "New environment" }).first().click();
   const big = page.getByRole("dialog", { name: "New environment" });
-  await big.getByLabel("Name").fill(`Too big ${suffix}`);
+  await big.getByLabel(/^Name\b/).fill(`Too big ${suffix}`);
   await big.getByLabel(/CPU cores/).fill("8");
   await big.getByLabel(/Memory in MB/).fill("16384");
   await expect(big.getByRole("button", { name: "Create and start" })).toBeEnabled({ timeout: 60_000 });

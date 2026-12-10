@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { block, clearWorkspace, expectNoAxeViolations, listJson, resetPlatform, signIn, CSRF } from "./helpers.ts";
+import { goTo } from "../nav.ts";
 
 // Spec 002 US10: do everything from the canvas, quickly (quickstart R10). One platform, serial.
 test.describe.configure({ mode: "serial" });
@@ -47,7 +48,7 @@ test("empty platform: + Agent offers 'Connect a model' inline (base URL prefille
 
   const form = quick.getByRole("form", { name: "New agent" });
   await expect(form).toBeVisible();
-  await expect(form.getByLabel("Name")).toHaveValue("Agent 1");
+  await expect(form.getByLabel(/^Name\b/)).toHaveValue("Agent 1");
   await expect(form.getByLabel("Model", { exact: true })).toBeEnabled();
   await form.getByRole("button", { name: "Create agent" }).click();
   await expect(block(page, "agent", "Agent 1")).toBeVisible();
@@ -92,7 +93,7 @@ test("+ Machine: three actions, name 'Machine N', Medium preset equal to the cla
   await page.getByRole("button", { name: "New…" }).click(); // action 1
   await page.getByRole("menu", { name: "Create" }).getByRole("menuitem", { name: "Machine" }).click(); // action 2
   const form = page.getByTestId("quick-create").getByRole("form", { name: "New machine" });
-  await expect(form.getByLabel("Name")).toHaveValue("Machine 1");
+  await expect(form.getByLabel(/^Name\b/)).toHaveValue("Machine 1");
   await expect(form.getByTestId("quick-machine-cpu")).toHaveText(String(cpu));
   await expect(form.getByTestId("quick-machine-memory")).toHaveText(memoryLabel(mem));
   const create = form.getByRole("button", { name: "Create", exact: true });
@@ -196,7 +197,7 @@ test("machine panel: Add resource → terminal; Approvals tab sets an action to 
   await expect(page.locator(`.react-flow__node[data-id="env:${envId}"]`)).toBeFocused();
   expect(await viewport(page)).toEqual(before);
 
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Approvals" }).click();
+  await goTo(page, "Approvals");
   const row = page.getByTestId("policy-row").filter({ has: page.locator("code", { hasText: "browser.interact" }) }).first();
   await expect(row).toContainText("Ask me first");
 });

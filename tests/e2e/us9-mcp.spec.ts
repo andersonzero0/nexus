@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { startTestMcpServer, type TestMcpServer } from "@nexus/testkit";
 import { expect, test, type Page } from "@playwright/test";
+import { goTo } from "./nav.ts";
 
 const PASSPHRASE = process.env["NEXUS_E2E_PASSPHRASE"] ?? "e2e-local-passphrase-123";
 const suffix = `m${Date.now().toString(36)}`;
@@ -21,7 +22,7 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 }
 
 async function addScriptedProvider(page: Page): Promise<void> {
-  await page.getByRole("link", { name: "Providers" }).click();
+  await goTo(page, "Providers");
   await page.getByRole("button", { name: "Add provider" }).first().click();
   const add = page.getByRole("dialog", { name: "Add model provider" });
   await add.getByLabel("Provider kind").selectOption("scripted");
@@ -50,7 +51,7 @@ test("V9: MCP integration — register, tools listed ungranted, per-agent grant,
   await page.getByRole("link", { name: "Agents" }).click();
   await page.getByRole("button", { name: "Create agent" }).first().click();
   const create = page.getByRole("dialog", { name: "Create agent" });
-  await create.getByLabel("Name").fill(agentName);
+  await create.getByLabel(/^Name\b/).fill(agentName);
   await create.getByLabel("Provider").selectOption({ label: `Scripted ${suffix}` });
   await expect(create.getByLabel("Model")).toBeEnabled();
   await create.getByLabel("Model").selectOption({ index: 1 });
@@ -58,14 +59,14 @@ test("V9: MCP integration — register, tools listed ungranted, per-agent grant,
   await expect(page.getByTestId("agent-row").filter({ hasText: agentName })).toBeVisible();
 
   // 1. nothing connected yet
-  await page.getByRole("link", { name: "Integrations" }).click();
+  await goTo(page, "Integrations");
   await expect(page.getByRole("region", { name: "No integrations yet" })).toBeVisible();
   await expectNoAxeViolations(page);
 
   // 2. the form refuses an unencrypted remote address
   await page.getByRole("button", { name: "Connect a server" }).first().click();
   const form = page.getByRole("dialog", { name: "Connect an MCP server" });
-  await form.getByLabel("Name").fill("Test server");
+  await form.getByLabel(/^Name\b/).fill("Test server");
   await form.getByLabel("Server address").fill("http://example.com/mcp");
   await form.getByRole("button", { name: "Connect" }).click();
   await expect(form).toContainText("Use an https:// address");
