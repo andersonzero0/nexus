@@ -1,6 +1,6 @@
 import { Button } from "@heroui/react";
 import type { EnvironmentSummary, ExecutionEvent } from "@nexus/contracts";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEnvironment, useEnvironmentAction } from "../environments/api";
 import { LiveView } from "../monitor/live-view";
 import { useTakeControlState } from "../monitor/take-control";
@@ -40,8 +40,8 @@ function Screen({ machine, status, resolution, desktopId, held, expanded, onClos
  * when the turn ends. While the person holds control nothing can hide the screen: Close, the machine picker and the Chat tab are locked.
  */
 export function ScreenPanel({ machines, openRequested, initialMachineId, wide, onClose, children }: { machines: ReadonlyArray<EnvironmentSummary>; openRequested: boolean; initialMachineId?: string | undefined; wide: boolean; onClose?: () => void; children: ReactNode }) {
-  const [open, setOpen] = useState(openRequested || initialMachineId !== undefined);
-  const [tab, setTab] = useState<"chat" | "screen">(initialMachineId !== undefined ? "screen" : "chat");
+  const [open, setOpen] = useState(openRequested);
+  const [tab, setTab] = useState<"chat" | "screen">("chat");
   const [expanded, setExpanded] = useState(false);
   const [machineId, setMachineId] = useState(initialMachineId ?? "");
   const machine = machines.find((m) => m.id === machineId) ?? machines[0];
@@ -50,6 +50,15 @@ export function ScreenPanel({ machines, openRequested, initialMachineId, wide, o
   const held = useTakeControlState(desktopId).held;
   // only the moment it starts asking opens the screen: closing it mid-turn must stick
   useEffect(() => { if (openRequested) setOpen(true); }, [openRequested]);
+  // a machine asked for in the link opens once, and only when this agent can really use it (the list may arrive after the chat)
+  const asked = useRef(false);
+  const askedAvailable = initialMachineId !== undefined && machines.some((m) => m.id === initialMachineId);
+  useEffect(() => {
+    if (asked.current || !askedAvailable) return;
+    asked.current = true;
+    setOpen(true);
+    setTab("screen");
+  }, [askedAvailable]);
 
   const close = (): void => { setOpen(false); setExpanded(false); setTab("chat"); onClose?.(); };
   const showScreen = machine !== undefined && open && (wide || tab === "screen");
@@ -80,6 +89,7 @@ export function ScreenPanel({ machines, openRequested, initialMachineId, wide, o
           {(["chat", "screen"] as const).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} disabled={t === "chat" && held} className={`px-3 py-1.5 text-sm ${tab === t ? "border-b-2 border-[var(--nx-accent)] font-medium" : "text-[var(--nx-ink-2)]"}`} onClick={() => { setTab(t); if (t === "screen") setOpen(true); }}>
               {t === "chat" ? "Chat" : "Screen"}
+              {t === "screen" && open && tab === "chat" ? <span className="ml-1 text-xs text-[var(--nx-ink-2)]">in use</span> : null}
             </button>
           ))}
         </div>

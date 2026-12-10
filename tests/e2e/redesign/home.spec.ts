@@ -42,6 +42,12 @@ test("an old canvas deep link lands on the same chat", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/c/${conversationId}$`));
   await page.goto(`/?open=agent:${agentId}`);
   await expect(page).toHaveURL(/\/map\?open=agent/);
+  await page.goto("/?open=env:00000000-0000-4000-8000-000000000001");
+  await expect(page).toHaveURL(/\/map\?open=env/);
+  await page.goto("/?open=res:00000000-0000-4000-8000-000000000001");
+  await expect(page).toHaveURL(/\/map\?open=res/);
+  await page.goto("/?open=models");
+  await expect(page).toHaveURL(/\/map\?open=models/);
 });
 
 test("a chat that does not exist says so and leads home", async ({ page }) => {

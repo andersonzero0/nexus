@@ -28,6 +28,14 @@ const conversation = (toolTurns = 2, replies = 2): HistoryItem => ({
 });
 
 describe("history with conversations (SC-007)", () => {
+  it("the conversation title opens the chat in the main pane", () => {
+    pages = [{ items: [conversation()], nextCursor: null }];
+    render(<HistoryPage />);
+    const link = within(screen.getByTestId("history-conversation")).getByRole("link", { name: "Planning chat" });
+    expect(link.getAttribute("href")).toContain("/c/$conversationId");
+    expect(link.getAttribute("href")).toContain(U(20));
+  });
+
   it("renders a conversation as ONE entry that expands to its tool-using replies, each opening the execution page", () => {
     pages = [{ items: [conversation(), task], nextCursor: null }];
     render(<HistoryPage />);

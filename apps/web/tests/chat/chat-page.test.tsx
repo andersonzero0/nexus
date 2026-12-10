@@ -105,6 +105,24 @@ describe("ChatPage", () => {
     expect(screen.queryByTestId("live-view")).toBeNull();
   });
 
+  it("has the chat title as the page heading", async () => {
+    await mount();
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Plan the move");
+  });
+
+  it("a closed chat opens read-only with the reason beside the composer and the mascot asleep", async () => {
+    state.detail = detail({ status: "closed", canSend: false, sendBlockedReason: { code: "NOT_FOUND", message: "This chat was closed." } });
+    await mount();
+    expect(await screen.findByText("This chat was closed.")).toBeTruthy();
+    expect((await screen.findByTestId("mascot")).getAttribute("data-state")).toBe("asleep");
+  });
+
+  it("a chat whose agent has no model opens read-only with the reason beside the composer", async () => {
+    state.detail = detail({ canSend: false, sendBlockedReason: { code: "AGENT_MISCONFIGURED", message: "This agent has no model connected." } });
+    await mount();
+    expect(await screen.findByText("This agent has no model connected.")).toBeTruthy();
+  });
+
   it("has a Back to Home link for narrow screens", async () => {
     await mount();
     await waitFor(() => { expect(screen.getByRole("link", { name: "Back to Home" }).getAttribute("href")).toBe("/"); });

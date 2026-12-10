@@ -12,6 +12,7 @@ import type { ConnectionState } from "../shared/ws/client";
 import { GlobalSearch } from "./global-search";
 import { NavDrawer } from "./nav-drawer";
 import { useApi, useWs, AUTH_STATE_KEY } from "./providers";
+import { requestNewChat } from "./new-chat";
 import { RecentChats } from "./recent-chats";
 import { PLACES, placeOf, type PlaceId } from "./sections";
 
@@ -92,7 +93,8 @@ function PlaceLink({ id, onNavigate, pending }: { id: PlaceId; onNavigate?: (() 
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (!place) return null;
   const Icon = PLACE_ICON[id];
-  const current = placeOf(pathname) === id;
+  // a chat open from Recent is the current page, not Home as well
+  const current = placeOf(pathname) === id && !(id === "home" && pathname.startsWith("/c/"));
   return (
     <li>
       <Link to={place.to} aria-current={current ? "page" : undefined} className={current ? LINK_CURRENT : LINK_IDLE} style={{ borderRadius: "var(--nx-radius-md)" }} onClick={onNavigate}>
@@ -117,14 +119,14 @@ function SidebarBody({ pending, onSearch, onNavigate, end }: { pending: number; 
     <>
       <HeaderBar
         start={
-          <Button isIconOnly variant="ghost" aria-label="Search" onPress={onSearch}>
+          <Button isIconOnly variant="ghost" className="min-h-11 min-w-11" aria-label="Search" onPress={onSearch}>
             <SearchIcon />
           </Button>
         }
         title={<span className="text-xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }}>nexus</span>}
         end={
           <>
-            <Link to="/" aria-label="New chat" title="New chat" onClick={onNavigate} className="inline-flex min-h-10 min-w-10 items-center justify-center text-[var(--nx-ink-2)] transition-colors hover:bg-[var(--nx-row-hover)] hover:text-[var(--nx-ink-1)]" style={{ borderRadius: "var(--nx-radius-md)" }}>
+            <Link to="/" aria-label="New chat" title="New chat" onClick={() => { requestNewChat(); onNavigate?.(); }} className="inline-flex min-h-11 min-w-11 items-center justify-center text-[var(--nx-ink-2)] transition-colors hover:bg-[var(--nx-row-hover)] hover:text-[var(--nx-ink-1)]" style={{ borderRadius: "var(--nx-radius-md)" }}>
               <NewChatIcon />
             </Link>
             {end}
@@ -189,7 +191,7 @@ export function AppLayout() {
           <HeaderBar
             className="border-b border-[var(--nx-line)] bg-[var(--nx-sidebar-bg)]"
             start={
-              <Button ref={menuButton} isIconOnly variant="ghost" className="relative" aria-label={pending > 0 ? `Open navigation, ${String(pending)} waiting for you` : "Open navigation"} onPress={() => { setDrawerOpen(true); }}>
+              <Button ref={menuButton} isIconOnly variant="ghost" className="relative min-h-11 min-w-11" aria-label={pending > 0 ? `Open navigation, ${String(pending)} waiting for you` : "Open navigation"} onPress={() => { setDrawerOpen(true); }}>
                 <MenuIcon />
                 {pending > 0 ? (
                   // the Inbox lives in the closed drawer on a phone: the count must not hide with it
@@ -205,7 +207,7 @@ export function AppLayout() {
             }
             title={<span className="text-xl tracking-wide" style={{ fontFamily: "var(--nx-font-wordmark)" }}>nexus</span>}
             end={
-              <Button isIconOnly variant="ghost" aria-label="Search" onPress={() => { setSearchOpen(true); }}>
+              <Button isIconOnly variant="ghost" className="min-h-11 min-w-11" aria-label="Search" onPress={() => { setSearchOpen(true); }}>
                 <SearchIcon />
               </Button>
             }
