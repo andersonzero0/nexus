@@ -161,12 +161,14 @@ export function ProviderRow({ provider, onDeleted, onEdit }: { provider: Provide
             variant="danger"
             isDisabled={del.isPending}
             onPress={() => {
-              del.mutate(provider.id, {
-                onSuccess: (result) => {
+              // mutateAsync, not mutate(…, { onSuccess }): the list refetch removes this row, and an unmounted row never runs per-call callbacks
+              void del.mutateAsync(provider.id).then(
+                (result) => {
                   setConfirming(false);
                   onDeleted(result, provider.label);
                 },
-              });
+                () => undefined, // del.isError renders the failure above
+              );
             }}
           >
             Delete credential
