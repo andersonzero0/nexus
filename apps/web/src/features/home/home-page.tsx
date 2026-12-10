@@ -18,7 +18,7 @@ export function HomePage() {
   const providers = useProviders();
   const recent = useRecentConversations(8);
   const approvals = useApprovals({ status: "pending" });
-  const history = useHistory({ state: "running" });
+  const history = useHistory({ state: "running" }, true);
 
   if (agents.isPending || providers.isPending) return <div className="mx-auto max-w-[var(--nx-column-max)] p-6"><LoadingState label="Opening home…" skeleton /></div>;
   if (agents.isError) return <div className="mx-auto max-w-[var(--nx-column-max)] p-6"><ErrorState error={agents.error} title="Could not load your agents" onRetry={() => void agents.refetch()} /></div>;

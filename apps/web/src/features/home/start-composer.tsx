@@ -11,15 +11,16 @@ const CHIP = "nx-field px-2 py-1 text-sm";
 /** Starts a chat: say what you want, pick which agent hears it and, if it has one, which machine's screen to watch. */
 export function StartComposer({ agents, preferredAgentId, modelConnected, onStarted }: { agents: ReadonlyArray<AgentSummary>; preferredAgentId?: string | undefined; modelConnected: boolean; onStarted: (conversationId: string, machineId: string | undefined) => void }) {
   const offered = agents.filter((a) => a.enabled && a.status === "enabled");
-  const [agentId, setAgentId] = useState(() => offered.find((a) => a.id === preferredAgentId)?.id ?? offered[0]?.id ?? "");
+  // what the person picked wins; until then the agent of the latest chat (which may arrive after the agents), then the first one offered
+  const [picked, setPicked] = useState("");
   const [machineId, setMachineId] = useState("");
   const [text, setText] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
-  const create = useCreateConversation(agentId);
-  const { machines } = useMachinesOf(agentId || null);
+  // an agent chosen earlier may stop being offered (disabled in another tab): the chip, the machines and the send all follow the one it falls back to
+  const current = offered.find((a) => a.id === picked)?.id ?? offered.find((a) => a.id === preferredAgentId)?.id ?? offered[0]?.id ?? "";
+  const create = useCreateConversation(current);
+  const { machines } = useMachinesOf(current || null);
   useEffect(() => { field.current?.focus(); }, []);
-  // an agent chosen earlier may stop being offered (disabled in another tab): fall back to one that still is
-  const current = offered.some((a) => a.id === agentId) ? agentId : (offered[0]?.id ?? "");
   const machine = machines.some((m) => m.id === machineId) ? machineId : "";
   const canSend = modelConnected && current !== "" && text.trim().length > 0 && !create.isPending;
 
@@ -44,7 +45,7 @@ export function StartComposer({ agents, preferredAgentId, modelConnected, onStar
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1 text-sm text-[var(--nx-ink-2)]">
           <span className="sr-only">Agent</span>
-          <select aria-label="Agent" className={CHIP} value={current} onChange={(e) => { setAgentId(e.target.value); setMachineId(""); }}>
+          <select aria-label="Agent" className={CHIP} value={current} onChange={(e) => { setPicked(e.target.value); setMachineId(""); }}>
             {offered.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>

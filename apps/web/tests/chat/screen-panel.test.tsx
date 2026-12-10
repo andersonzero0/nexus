@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const U = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -86,6 +87,32 @@ describe("ScreenPanel", () => {
     render(<ScreenPanel machines={[]} openRequested wide>{chat}</ScreenPanel>);
     expect(screen.getByText("the chat")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /screen/i })).toBeNull();
+  });
+
+  it("keeps the chat mounted (draft included) when the machines arrive and when the width changes", () => {
+    function Draft() { const [t, setT] = useState(""); return <input aria-label="draft" value={t} onChange={(e) => { setT(e.target.value); }} />; }
+    const view = render(<ScreenPanel machines={[]} openRequested={false} wide><Draft /></ScreenPanel>);
+    fireEvent.change(screen.getByLabelText("draft"), { target: { value: "typing" } });
+    view.rerender(<ScreenPanel machines={machines} openRequested={false} wide><Draft /></ScreenPanel>);
+    expect(screen.getByLabelText<HTMLInputElement>("draft").value).toBe("typing");
+    view.rerender(<ScreenPanel machines={machines} openRequested={false} wide={false}><Draft /></ScreenPanel>);
+    expect(screen.getByLabelText<HTMLInputElement>("draft").value).toBe("typing");
+    view.rerender(<ScreenPanel machines={[]} openRequested={false} wide={false}><Draft /></ScreenPanel>);
+    expect(screen.getByLabelText<HTMLInputElement>("draft").value).toBe("typing");
+  });
+
+  it("while control is held the machine picker is locked", () => {
+    s.held = true;
+    render(<ScreenPanel machines={machines} openRequested wide>{chat}</ScreenPanel>);
+    expect(screen.getByRole("combobox", { name: "Machine screen" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("while control is held the Chat tab cannot hide the screen", () => {
+    s.held = true;
+    render(<ScreenPanel machines={machines} openRequested={false} initialMachineId={U(1)} wide={false}>{chat}</ScreenPanel>);
+    const tabs = screen.getByRole("tablist", { name: "Chat and screen" });
+    expect(within(tabs).getByRole("tab", { name: "Chat" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("live-view")).toBeTruthy();
   });
 
   it("narrow width renders a Screen tab above the chat", () => {

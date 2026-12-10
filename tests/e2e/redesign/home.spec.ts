@@ -63,7 +63,8 @@ test("two tabs: a chat started in tab A shows in tab B's Recent without a reload
   await a.getByRole("textbox", { name: "Message" }).fill("script:chat-basic from tab A");
   await a.getByRole("button", { name: "Send" }).click();
   await expect(a).toHaveURL(/\/c\//);
-  await expect(b.getByRole("list", { name: "Recent chats" }).getByRole("link")).toContainText([/from tab A|hello|scripted/i], { timeout: 30_000 });
+  // the title is the new message: an older chat from this spec cannot satisfy it
+  await expect(b.getByRole("list", { name: "Recent chats" }).getByRole("link").filter({ hasText: /from tab A/ })).toHaveCount(1, { timeout: 30_000 });
   await context.close();
 });
 

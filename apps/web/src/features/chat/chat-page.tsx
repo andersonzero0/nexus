@@ -33,7 +33,8 @@ export function ChatPage() {
   const turns = useTurns(conversationId).turns;
   const live = useLiveTurnEvents(turns.map((t) => t.id));
   const lastTurn = turns[turns.length - 1];
-  const openRequested = lastTurn ? shouldOpenScreen(mergeBySeq(parseEvents(lastTurn.events), live[lastTurn.id] ?? []), lastTurn.id) : false;
+  // only a turn that is still going opens the screen: an old chat whose last reply used the desktop must not start a stream on load
+  const openRequested = lastTurn && detail.data?.activeTurn?.id === lastTurn.id ? shouldOpenScreen(mergeBySeq(parseEvents(lastTurn.events), live[lastTurn.id] ?? []), lastTurn.id) : false;
 
   if (detail.isPending) return <div className="p-6"><LoadingState label="Opening the chat…" skeleton /></div>;
   if (detail.isError) {
@@ -50,7 +51,7 @@ export function ChatPage() {
   return (
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-var(--nx-headerbar-height))]" data-testid="chat-page">
       <ChatHeader summary={detail.data} modelId={agent.data?.modelId ?? undefined} />
-      <ScreenPanel machines={machines} openRequested={openRequested} initialMachineId={search.machine} wide={wide}>
+      <ScreenPanel key={conversationId} machines={machines} openRequested={openRequested} initialMachineId={search.machine} wide={wide}>
         <div className="mx-auto flex min-h-0 w-full max-w-[var(--nx-column-max)] flex-1 flex-col px-4 py-3">
           <ConversationView
             conversationId={conversationId}
